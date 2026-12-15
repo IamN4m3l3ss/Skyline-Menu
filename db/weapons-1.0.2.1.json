@@ -1,0 +1,791 @@
+{
+"schema":"skyline.weapons.v1",
+"build":"1.0.2.1",
+"source":"VISE kWeaponCatalog (MIT)",
+"classes":[
+{
+"id":"pistols",
+"label":"Pistols"
+},
+{
+"id":"revolvers",
+"label":"Revolvers"
+},
+{
+"id":"smgs",
+"label":"SMGs"
+},
+{
+"id":"shotguns",
+"label":"Shotguns"
+},
+{
+"id":"rifles",
+"label":"Rifles"
+},
+{
+"id":"snipers",
+"label":"Snipers"
+},
+{
+"id":"heavy",
+"label":"Heavy & Launchers"
+},
+{
+"id":"explosives",
+"label":"Explosives"
+},
+{
+"id":"melee",
+"label":"Melee"
+},
+{
+"id":"tools_sports",
+"label":"Tools & Sports"
+}
+],
+"weapons":[
+{
+"key":"0x63701876",
+"name":"Duke 1922",
+"class":"pistols",
+"ammo":120,
+"special":false
+},
+{
+"key":"0x29EB8AE0",
+"name":"Fairview Kalinga .50",
+"class":"pistols",
+"ammo":120,
+"special":false
+},
+{
+"key":"0xB46F4EFE",
+"name":"Girardi ES18",
+"class":"pistols",
+"ammo":150,
+"special":false
+},
+{
+"key":"0x362C337E",
+"name":"Girardi ES9",
+"class":"pistols",
+"ammo":120,
+"special":false
+},
+{
+"key":"0x5875B5DC",
+"name":"Klose K17",
+"class":"pistols",
+"ammo":120,
+"special":false
+},
+{
+"key":"0x58A6DAA2",
+"name":"Klose K17 MCD",
+"class":"pistols",
+"ammo":150,
+"special":false
+},
+{
+"key":"0x9FCAD864",
+"name":"Schlamm DRX",
+"class":"pistols",
+"ammo":120,
+"special":false
+},
+{
+"key":"0xA0F6D6A7",
+"name":"Scorpio Nipper .38",
+"class":"pistols",
+"ammo":120,
+"special":false
+},
+{
+"key":"0x63900E61",
+"name":"Duke Mustang .357",
+"class":"revolvers",
+"ammo":90,
+"special":false
+},
+{
+"key":"0xB0942FB7",
+"name":"Hawk & Little .38",
+"class":"revolvers",
+"ammo":90,
+"special":false
+},
+{
+"key":"0x796A1F2A",
+"name":"Hawk & Little Morgan",
+"class":"revolvers",
+"ammo":90,
+"special":false
+},
+{
+"key":"0xA96D4140",
+"name":"Scorpio Akulus",
+"class":"revolvers",
+"ammo":90,
+"special":false
+},
+{
+"key":"0x40C2BFB8",
+"name":"Wortham WCR1",
+"class":"revolvers",
+"ammo":90,
+"special":false
+},
+{
+"key":"0x78F78BAD",
+"name":"AdB PD-90",
+"class":"smgs",
+"ammo":250,
+"special":false
+},
+{
+"key":"0x5EA6E528",
+"name":"BZI Vatra",
+"class":"smgs",
+"ammo":250,
+"special":false
+},
+{
+"key":"0x3B209582",
+"name":"Deever Tech DSG",
+"class":"smgs",
+"ammo":250,
+"special":false
+},
+{
+"key":"0x42A2194A",
+"name":"Schlamm DW-9",
+"class":"smgs",
+"ammo":250,
+"special":false
+},
+{
+"key":"0x9B877501",
+"name":"Vom Feuer VF5",
+"class":"smgs",
+"ammo":250,
+"special":false
+},
+{
+"key":"0xEDDA1BF8",
+"name":"Vom Feuer VF5C",
+"class":"smgs",
+"ammo":250,
+"special":false
+},
+{
+"key":"0x241C85A2",
+"name":"Wortham W-10",
+"class":"smgs",
+"ammo":250,
+"special":false
+},
+{
+"key":"0x817F229B",
+"name":"Zhang Wu Type 9",
+"class":"smgs",
+"ammo":250,
+"special":false
+},
+{
+"key":"0x73C0E6BD",
+"name":"Fortune & Son Gorse 425",
+"class":"shotguns",
+"ammo":80,
+"special":false
+},
+{
+"key":"0xF238661C",
+"name":"Fortune & Son Moreland 850",
+"class":"shotguns",
+"ammo":80,
+"special":false
+},
+{
+"key":"0x2E40179C",
+"name":"Girardi AZ1200",
+"class":"shotguns",
+"ammo":80,
+"special":false
+},
+{
+"key":"0xA4C51AAE",
+"name":"Girardi Super400",
+"class":"shotguns",
+"ammo":80,
+"special":false
+},
+{
+"key":"0x218CBD7D",
+"name":"Girardi Verro",
+"class":"shotguns",
+"ammo":80,
+"special":false
+},
+{
+"key":"0x8A47693C",
+"name":"Goodwin Comshot 12",
+"class":"shotguns",
+"ammo":80,
+"special":false
+},
+{
+"key":"0x62315124",
+"name":"Kozlov KVGA-12",
+"class":"shotguns",
+"ammo":80,
+"special":false
+},
+{
+"key":"0x6EE185AC",
+"name":"Mason & Keen Longshot",
+"class":"shotguns",
+"ammo":80,
+"special":false
+},
+{
+"key":"0xDD26FA33",
+"name":"Mason & Keen Shortstraw",
+"class":"shotguns",
+"ammo":80,
+"special":false
+},
+{
+"key":"0x3A7F4DE1",
+"name":"Shrewsbury Drifter",
+"class":"shotguns",
+"ammo":80,
+"special":false
+},
+{
+"key":"0xF6A49C8C",
+"name":"Shrewsbury Hobo",
+"class":"shotguns",
+"ammo":80,
+"special":false
+},
+{
+"key":"0xD20C3144",
+"name":"AdB FRA",
+"class":"rifles",
+"ammo":240,
+"special":false
+},
+{
+"key":"0x298D4E30",
+"name":"Duke 556",
+"class":"rifles",
+"ammo":240,
+"special":false
+},
+{
+"key":"0xE685E32F",
+"name":"Hawk & Little Mediator",
+"class":"rifles",
+"ammo":180,
+"special":false
+},
+{
+"key":"0x1CDD313E",
+"name":"Hillinger Heathen",
+"class":"rifles",
+"ammo":240,
+"special":false
+},
+{
+"key":"0xACBF3E81",
+"name":"Hillinger M306",
+"class":"rifles",
+"ammo":180,
+"special":false
+},
+{
+"key":"0xCF339C0D",
+"name":"Hillinger M306 TMR",
+"class":"rifles",
+"ammo":180,
+"special":false
+},
+{
+"key":"0x01B42DD9",
+"name":"Kozlov Hind",
+"class":"rifles",
+"ammo":240,
+"special":false
+},
+{
+"key":"0x5DD5E66D",
+"name":"Kozlov KZ-59",
+"class":"rifles",
+"ammo":240,
+"special":false
+},
+{
+"key":"0xB371B958",
+"name":"Vom Feuer VF-G1",
+"class":"rifles",
+"ammo":240,
+"special":false
+},
+{
+"key":"0x77080F3E",
+"name":"Wortham W-14",
+"class":"rifles",
+"ammo":180,
+"special":false
+},
+{
+"key":"0x5694B416",
+"name":"Wortham W-22",
+"class":"rifles",
+"ammo":180,
+"special":false
+},
+{
+"key":"0xF6F083A9",
+"name":"Fairview FF-50",
+"class":"snipers",
+"ammo":60,
+"special":false
+},
+{
+"key":"0x2F824957",
+"name":"Fairview FF-SR",
+"class":"snipers",
+"ammo":60,
+"special":false
+},
+{
+"key":"0x13A8DC79",
+"name":"Fortune & Son Laird 350",
+"class":"snipers",
+"ammo":60,
+"special":false
+},
+{
+"key":"0x3DB03763",
+"name":"Shrewsbury SM-69",
+"class":"snipers",
+"ammo":60,
+"special":false
+},
+{
+"key":"0xC4E9D4ED",
+"name":"Shrewsbury SMS-01",
+"class":"snipers",
+"ammo":60,
+"special":false
+},
+{
+"key":"0xD1882243",
+"name":"AdB M350 Combat MG",
+"class":"heavy",
+"ammo":300,
+"special":true
+},
+{
+"key":"0x9C7767FE",
+"name":"Arras Bullhead",
+"class":"heavy",
+"ammo":20,
+"special":true
+},
+{
+"key":"0xCECD88AB",
+"name":"Arras Flasher",
+"class":"heavy",
+"ammo":25,
+"special":true
+},
+{
+"key":"0xF591E1D5",
+"name":"Coil Shocker",
+"class":"heavy",
+"ammo":25,
+"special":true
+},
+{
+"key":"0x7115D13A",
+"name":"Deever Tech GLR40",
+"class":"heavy",
+"ammo":20,
+"special":true
+},
+{
+"key":"0xF2FB85F4",
+"name":"Goodwin LMG 6",
+"class":"heavy",
+"ammo":300,
+"special":true
+},
+{
+"key":"0x1FEF3CBD",
+"name":"Hauners H-AT RPG",
+"class":"heavy",
+"ammo":20,
+"special":true
+},
+{
+"key":"0x9A605B86",
+"name":"Hillinger Boomer",
+"class":"heavy",
+"ammo":20,
+"special":true
+},
+{
+"key":"0x82ACE2D4",
+"name":"Flash Grenade",
+"class":"explosives",
+"ammo":10,
+"special":false
+},
+{
+"key":"0xC24E18BF",
+"name":"Frag Grenade",
+"class":"explosives",
+"ammo":10,
+"special":false
+},
+{
+"key":"0x517AB3F0",
+"name":"Molotov",
+"class":"explosives",
+"ammo":10,
+"special":false
+},
+{
+"key":"0x25EAE03C",
+"name":"Sticky Bomb",
+"class":"explosives",
+"ammo":10,
+"special":false
+},
+{
+"key":"0xA856495A",
+"name":"Aluminum Bat",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x29E48687",
+"name":"Baseball Bat",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x304358ED",
+"name":"Baton",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0xE9578D10",
+"name":"Brass Knuckles",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x8D6185FC",
+"name":"Bushcraft Knife",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x98E79C22",
+"name":"Chef's Knife",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0xF59F9D17",
+"name":"Claw Hammer",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0xD5B28DE0",
+"name":"Cleaver",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x92B24A47",
+"name":"Club Hammer",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x4969611C",
+"name":"Combat Knife",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0xD39BACD9",
+"name":"Crowbar",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0xEC26DA4A",
+"name":"Diving Knife",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0xBB98E9A9",
+"name":"EDC Knife",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x1F1A340C",
+"name":"Fillet Knife",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x6B992EEE",
+"name":"Hunting Knife",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0xED6E6008",
+"name":"Machete",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x72E7B75C",
+"name":"Mallet",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x2EDAFB4B",
+"name":"Pipe",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0xDC972F17",
+"name":"Pipe Wrench",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x25DCBACC",
+"name":"Pool Cue",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0xFB1F3128",
+"name":"Shovel",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x027DF103",
+"name":"Sledgehammer",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x44B3E022",
+"name":"Spade",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0xA17B7528",
+"name":"Survival Knife",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x3DEF9F33",
+"name":"Switchblade",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0xC64CC482",
+"name":"Torque Wrench",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x8A545EC9",
+"name":"Vegetable Knife",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x6531E559",
+"name":"Wrench",
+"class":"melee",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x665A20B5",
+"name":"Basketball",
+"class":"tools_sports",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x9B1C613C",
+"name":"Binoculars",
+"class":"tools_sports",
+"ammo":1,
+"special":false
+},
+{
+"key":"0xA6023444",
+"name":"Camera",
+"class":"tools_sports",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x0208AC5F",
+"name":"Driver",
+"class":"tools_sports",
+"ammo":1,
+"special":false
+},
+{
+"key":"0xB77A8708",
+"name":"Easter Egg",
+"class":"tools_sports",
+"ammo":1,
+"special":false
+},
+{
+"key":"0xCCCA787D",
+"name":"Fishing Rod",
+"class":"tools_sports",
+"ammo":1,
+"special":false
+},
+{
+"key":"0xEBA4BBDE",
+"name":"Flashlight",
+"class":"tools_sports",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x300AEA9F",
+"name":"Football",
+"class":"tools_sports",
+"ammo":1,
+"special":false
+},
+{
+"key":"0xA2FB1CAE",
+"name":"Gas Can",
+"class":"tools_sports",
+"ammo":100,
+"special":false
+},
+{
+"key":"0x2B14D923",
+"name":"Iron",
+"class":"tools_sports",
+"ammo":1,
+"special":false
+},
+{
+"key":"0xD17E2826",
+"name":"Metal Detector",
+"class":"tools_sports",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x9BFBEA47",
+"name":"Mini Football",
+"class":"tools_sports",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x74FBF8D2",
+"name":"Mini Putter",
+"class":"tools_sports",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x1D1EABBB",
+"name":"Putter",
+"class":"tools_sports",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x7B806ACE",
+"name":"Tennis Racket",
+"class":"tools_sports",
+"ammo":1,
+"special":false
+},
+{
+"key":"0xC35C9BF1",
+"name":"Volleyball",
+"class":"tools_sports",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x6D3C24F6",
+"name":"Wedge",
+"class":"tools_sports",
+"ammo":1,
+"special":false
+},
+{
+"key":"0x48281305",
+"name":"Wheee Disc",
+"class":"tools_sports",
+"ammo":1,
+"special":false
+}
+]
+}

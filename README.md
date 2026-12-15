@@ -1,2 +1,35 @@
-# Skyline-Menu
-A gta6 mod menu.
+# Skyline Menu
+
+In-game menu for GTA VI (Xbox Series build **1.0.2.1** only) running under LARP on Linux (Wine / Proton).
+No game files are included.
+
+## Build
+
+Needs `cmake`, `ninja` and `mingw-w64` (with C++23).
+
+```
+./build.sh
+```
+
+## Install
+
+Close the game, then:
+
+```
+./install.sh <LARP mods folder> <GTA VI game folder>
+```
+
+LARP loads DLLs from the `mods` folder next to `larp.exe` or one folder above it.
+
+## Use
+
+Open the menu with **F4**, or **RB + D-pad left** on a controller. Switch tabs with Q / E or LB / RB.
+
+Music for Skyline Radio goes into `<game folder>/skyline/music/` (MP3, FLAC, WAV).
+
+## Credits
+
+- [VISE](https://github.com/letilav0/VISE) (MIT) and [openRAGE gta6-natives](https://github.com/openRAGE-org/gta6-natives) (CC0): native database, see `db/NOTICE.md`
+- Kerosene by ACDevkit (MIT): research several features follow
+- Save Garage by NotHGM: outfit and fitness research
+- Dear ImGui, Zydis, miniaudio, nlohmann/json, Barlow font: licences in `third_party/`
