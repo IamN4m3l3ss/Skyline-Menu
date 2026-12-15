@@ -1,15 +1,14 @@
-# Skyline Menu
+# Skyline Menu (Alpha)
 
 In-game mod menu.
-No game files are included.
 
 <img src="images/menu.png" alt="The menu, Player tab" height="430"> <img src="images/chams.png" alt="Chams: purple in sight, pink behind cover, with weak spots" height="430">
 
-*Right: chams coloured by visibility, with weak spots.*
+*Right: chams coloured based of visibility, with weak spots.*
 
 <img src="images/silent-aim.webp" alt="Silent aim hitting people behind a closed garage door" width="840">
 
-*Silent aim with Through Walls, shooting people behind a closed garage door.*
+*Silent aim + Wallbang.*
 
 ## Features
 
