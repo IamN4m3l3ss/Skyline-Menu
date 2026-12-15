@@ -305,7 +305,7 @@ bool SwapName(bool on, std::string& why) {
               checked > 0 ? "matches" : "DIFFERS: name UNAVAILABLE");
     }
     if (checked < 0) {
-        why = "the game's text lookup isn't the 1.0.2.1 code";
+        why = "the game's text lookup isn't the expected code";
         return false;
     }
     uint64_t h = handle;

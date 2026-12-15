@@ -147,7 +147,7 @@ bool SigOk(uintptr_t at, const char* sig, bool& rehook, std::string& why) {
     }
     for (size_t i = 0; i < pat.size(); i++)
         if (pat[i] >= 0 && shipped[i] != uint8_t(pat[i])) {
-            why = "shipped bytes differ from 1.0.2.1's";
+            why = "shipped bytes differ from the expected ones";
             return false;
         }
     rehook = live[0] == 0xE9 && std::memcmp(live.data() + 5, shipped.data() + 5, live.size() - 5) == 0;
@@ -196,7 +196,7 @@ bool Ready(double now) {
     // The switch's only caller is the component's update, slot 5 of the vtable (read live).
     uintptr_t slot5 = 0;
     if (!probe::Read(g_vtable + 5 * 8, &slot5, 8) || slot5 != g_base + 0x42240E0) {
-        g_why = "the camera component's vtable is not 1.0.2.1's";
+        g_why = "the camera component's vtable is not the expected one";
         g_state = -1;
         LOG_W("camera: first person UNAVAILABLE: %s", g_why.c_str());
         return false;

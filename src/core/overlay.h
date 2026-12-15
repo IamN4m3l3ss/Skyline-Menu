@@ -1,7 +1,7 @@
 #pragma once
-// The menu overlay: draws the menu (menu.h) with Dear ImGui into LARP's swapchain back buffer from the loader's
-// Present hook (gfx.cpp), on LARP's graphics queue. Its own input thread reads the keyboard (while the game window
-// has focus) and XInput pads, and has the loader hide the menu's keys and buttons from LARP while the menu is open.
+// The menu overlay: draws the menu (menu.h) with Dear ImGui into the host's swapchain back buffer from the loader's
+// Present hook (gfx.cpp), on the host's graphics queue. Its own input thread reads the keyboard (while the game window
+// has focus) and XInput pads, and has the loader hide the menu's keys and buttons from the host while the menu is open.
 #include <nlohmann/json.hpp>
 
 #include <string>

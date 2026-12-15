@@ -224,7 +224,7 @@ static bool ImageReadable(uintptr_t a, size_t n) {
 }
 
 // ========================================================= pristine image
-// LARP maps the title from its prepared copy on disk and only then patches code in memory, so the file holds the
+// the host maps the title from its prepared copy on disk and only then patches code in memory, so the file holds the
 // title's code as shipped. Reads are by RVA, with base relocations re-applied for the actual load address.
 class Pristine {
 public:
@@ -531,21 +531,18 @@ json Status() {
                     {"loader_build", h->loaderBuild},
                     {"home", core::HomeA()},
                     {"uptime_s", h->Now()}};
-    if (HMODULE ntdll = GetModuleHandleW(L"ntdll.dll"))
-        if (auto ver = reinterpret_cast<const char* (*)()>(GetProcAddress(ntdll, "wine_get_version")))
-            j["wine"] = ver();
     wchar_t exe[MAX_PATH];
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     j["process"] = {{"pid", GetCurrentProcessId()}, {"exe", core::Narrow(exe)}};
     if (h->titleBase) {
         Pe pe = ReadPe(h->titleBase);
-        // Wine rewrites ImageBase in the mapped header when it relocates: the file has the real preference.
+        // The system rewrites ImageBase in the mapped header when it relocates: the file has the real preference.
         uint64_t preferred = g_pristine.Open() ? g_pristine.FilePreferredBase() : pe.preferredBase;
         std::string path = core::Narrow(h->titlePath);
         std::string file = path.substr(path.find_last_of("\\/") + 1);
         std::string key;
-        if (file.rfind("larp-image-", 0) == 0)
-            key = file.substr(11, file.find('.') - 11);
+        if (file.find("-image-") != std::string::npos)
+            key = file.substr(file.find("-image-") + 7, file.find('.') - file.find("-image-") - 7);
         j["title"] = {{"base", Hex(h->titleBase)},
                       {"size", Hex(h->titleSize)},
                       {"preferred_base", Hex(preferred)},
@@ -1010,7 +1007,7 @@ json XrefsTo(uintptr_t target, uint32_t size, size_t maxResults) {
                      "__guard_dispatch_icall / vtables are not resolved"}};
 }
 
-// Live executable sections of the title vs the pristine image: what LARP, other mods and Skyline changed.
+// Live executable sections of the title vs the pristine image: what the host, other mods and Skyline changed.
 json PatchDiff(size_t maxRanges) {
     Module m = RequireModule("title");
     if (!g_pristine.Open())

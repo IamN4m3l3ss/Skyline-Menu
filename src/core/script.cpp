@@ -16,7 +16,7 @@
 namespace script {
 namespace {
 
-// The script VM interpreter (rage scrThread run loop) in 1.0.2.1: 30,299 bytes at title+0x3DE2550 (VISE profile
+// The script VM interpreter (rage scrThread run loop): 30,299 bytes at title+0x3DE2550 (VISE profile
 // "script_tick"); rcx = the script thread context, whose byte at +0x10 is 1 while it runs (its first check).
 // Signature: prologue + the first instructions with relative displacements wildcarded; unique in .text.
 constexpr const char* kInterpreterSig =
@@ -79,8 +79,8 @@ uint32_t ScriptIdOf(uintptr_t ctx) {
 std::atomic<uint64_t> g_curMatch{0}, g_curOther{0}, g_curNone{0};
 std::atomic<uintptr_t> g_curLast{0};
 
-// LARP maps the title as a DLL, so its TLS index is not 0: every title `mov r64, gs:[0x58]` became a call to a thunk
-// returning gs:[0x58] + 8*index (larp-loader tls.rs). The slot offset is read from that thunk, reached through the
+// the host maps the title as a DLL, so its TLS index is not 0: every title `mov r64, gs:[0x58]` became a call to a thunk
+// returning gs:[0x58] + 8*index . The slot offset is read from that thunk, reached through the
 // patched load in title+0x4F61F00 (the game's "current script id" helper), after checking both byte sequences.
 std::atomic<int> g_tlsSlot{-2};  // -2 unresolved, -1 failed, else byte offset into the TLS array
 std::string g_tlsWhy;
@@ -102,7 +102,7 @@ void ResolveTitleTls() {
         return;
     }
     if (!probe::Read(at, live, sizeof live) || live[0] != 0xE8 || memcmp(live + 9, kShipped + 9, 10) != 0) {
-        g_tlsWhy = "the TLS load at title+0x4F61F00 is not LARP's call form";
+        g_tlsWhy = "the TLS load at title+0x4F61F00 is not the host's call form";
         g_tlsSlot = -1;
         return;
     }
@@ -111,14 +111,14 @@ void ResolveTitleTls() {
     uintptr_t th = at + 5 + intptr_t(rel);
     static const uint8_t kThunk[] = {0x65, 0x48, 0x8B, 0x04, 0x25, 0x58, 0, 0, 0, 0x48, 0x8D, 0x80};
     if (!probe::Read(th, thunk, sizeof thunk) || memcmp(thunk, kThunk, sizeof kThunk) != 0 || thunk[16] != 0xC3) {
-        g_tlsWhy = "LARP's TLS thunk has unexpected bytes";
+        g_tlsWhy = "the host's TLS thunk has unexpected bytes";
         g_tlsSlot = -1;
         return;
     }
     int32_t off;
     memcpy(&off, thunk + 12, 4);
     if (off < 0 || off > 0x1000 || off % 8) {
-        g_tlsWhy = "LARP's TLS thunk offset out of range";
+        g_tlsWhy = "the host's TLS thunk offset out of range";
         g_tlsSlot = -1;
         return;
     }

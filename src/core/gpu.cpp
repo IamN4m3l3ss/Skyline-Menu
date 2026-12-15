@@ -76,7 +76,7 @@ bool IsOff(void* pso) { return InTable(g_off.load(std::memory_order_acquire), ps
 // drew into is copied on the same list, before the game's next barrier or target change (it is a render target there)
 OffTable g_maskTable;  // only added to
 std::atomic<bool> g_maskWant{false}, g_collect{false};
-std::atomic<int> g_rtvAt{-1};  // where vkd3d-proton's target view holds its resource
+std::atomic<int> g_rtvAt{-1};  // where the D3D12 runtime's target view holds its resource
 UINT g_rtvSize = 0;
 struct MaskCopy {
     ID3D12Resource* tex = nullptr;
@@ -307,7 +307,7 @@ void STDMETHODCALLTYPE HkTargets(List* l, UINT n, const D3D12_CPU_DESCRIPTOR_HAN
             FlushMask(r, l);
         r->maskTargets = false;
         r->targets = 0;
-        for (UINT i = 0; h && i < n && i < 4; ++i) {  // LARP makes the views right before this call, on this thread
+        for (UINT i = 0; h && i < n && i < 4; ++i) {  // the host makes the views right before this call, on this thread
             SIZE_T p = range ? h[0].ptr + SIZE_T(i) * g_rtvSize : h[i].ptr;
             r->target[r->targets++] = *reinterpret_cast<ID3D12Resource**>(p + at);
         }
@@ -389,7 +389,7 @@ void FlushMask(Rec* r, List* l) {
     }
 }
 
-// Throws with the reason. The table must be vkd3d-proton's own (every entry points into d3d12core.dll).
+// Throws with the reason. The table must be the D3D12 runtime's own (every entry points into d3d12core.dll).
 void Install() {
     if (g_hooked)
         return;
@@ -503,7 +503,7 @@ void Install() {
         throw std::runtime_error("the game's draws don't pass through the hook");
 }
 
-// ---- names: pipeline -> LARP's key for it (a String in the struct that holds the pipeline) -> the shaders' containers
+// ---- names: pipeline -> the host's key for it (a String in the struct that holds the pipeline) -> the shaders' containers
 struct Shader {
     std::string name;  // "PS_PedTextured"
 };
@@ -540,7 +540,7 @@ std::string EntryName(const std::vector<uint8_t>& c) {
     return "";
 }
 
-// The game's memory cap (a cgroup set by the launcher) and what it uses of it, swap included; files read through Wine.
+// The game's memory cap (a cgroup set by the launcher) and what it uses of it, swap included.
 // False when there is no cap or it can't be read.
 bool MemoryLeft(double& leftGb, double& capGb) {
     auto file = [](const std::string& f) {

@@ -22,7 +22,7 @@ set(WARN -Wall -Wextra -Wno-unused-parameter -Wno-cast-function-type -Wno-missin
 set(LINK -static -static-libgcc -static-libstdc++)
 set(OUT ${CMAKE_BINARY_DIR}/out)
 
-# skyline.dll: the loader (LARP loads it from a mods\ folder; never unloaded)
+# skyline.dll: the loader (the host loads it from a mods\ folder; never unloaded)
 add_library(skyline SHARED src/loader/loader.cpp src/loader/hooks.cpp src/loader/gfx.cpp)
 set_target_properties(skyline PROPERTIES PREFIX "" OUTPUT_NAME "skyline" RUNTIME_OUTPUT_DIRECTORY ${OUT})
 target_include_directories(skyline PRIVATE ${CMAKE_SOURCE_DIR}/src)

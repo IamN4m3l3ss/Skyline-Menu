@@ -1,7 +1,7 @@
 #pragma once
 // The Probe: read-only inspection of the running process and the title image.
-// All reads go through ReadProcessMemory(self): it fails cleanly instead of faulting, so it never trips LARP's
-// vectored handlers (larp-gpu wcdemand/watch) and never commits pages of the title's on-demand heap.
+// All reads go through ReadProcessMemory(self): it fails cleanly instead of faulting, so it never trips the host's
+// vectored handlers and never commits pages of the title's on-demand heap.
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
@@ -51,7 +51,7 @@ json XrefsTo(uintptr_t target, uint32_t size, size_t maxResults);
 json PatchDiff(size_t maxRanges);
 json Threads(size_t maxFrames, size_t stackBytes);
 
-// Bytes of the title as shipped (LARP's prepared copy on disk, relocated to the live base). addr is absolute.
+// Bytes of the title as shipped (the host's prepared copy on disk, relocated to the live base). addr is absolute.
 bool PristineRead(uintptr_t addr, void* out, size_t n);
 // The title's COFF timestamp and SizeOfImage from its live headers (0 if unreadable).
 void TitleIdentity(uint32_t& timestamp, uint32_t& imageSize);

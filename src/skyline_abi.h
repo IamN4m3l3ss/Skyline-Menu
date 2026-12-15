@@ -26,7 +26,7 @@ typedef void (*SkyPreCallFn)(void* user, const SkyPreCallRegs* regs);
 // original. Runs before the original, like SkyPreCallFn; no core code is on the stack once it returns.
 typedef bool (*SkyReplaceFn)(void* user, const SkyPreCallRegs* regs, uint64_t* ret);
 
-// Graphics: LARP's swapchain Present (on its present thread, before the original runs). swapChain is the
+// Graphics: the host's swapchain Present (on its present thread, before the original runs). swapChain is the
 // IDXGISwapChain* being presented, queue the ID3D12CommandQueue* it was created with (null if not D3D12).
 typedef void (*SkyPresentFn)(void* user, void* swapChain, void* queue);
 // Before the swapchain's buffers are made again (ResizeBuffers/ResizeBuffers1) or a new swapchain is created: wait for
@@ -41,7 +41,7 @@ struct SkyGfxInfo {
     HWND window;
     uint64_t presents;
 };
-// Input filter in larp.exe's GetAsyncKeyState / XInputGetState imports: blocked keys read as up, blocked pad buttons
+// Input filter in the host's GetAsyncKeyState / XInputGetState imports: blocked keys read as up, blocked pad buttons
 // as released. padFlags: 1 left stick at rest, 2 right stick at rest, 4 triggers released.
 #define SKY_PAD_LEFT_STICK 1u
 #define SKY_PAD_RIGHT_STICK 2u
@@ -60,7 +60,7 @@ struct SkyHostApi {
     // The title image as the loader found it (0 if not found yet).
     uintptr_t titleBase;
     uint32_t titleSize;
-    const wchar_t* titlePath;  // the mapped file (LARP's pristine prepared copy)
+    const wchar_t* titlePath;  // the mapped file (the host's pristine prepared copy)
 
     // Log owned by the loader (survives core reloads). level: 0 debug, 1 info, 2 warn, 3 error.
     void (*Log)(int level, const char* text);
@@ -84,7 +84,7 @@ struct SkyHostApi {
     // Present handler (null clears; clearing waits for a running call to finish, false after 5 s).
     bool (*SetPresentHandler)(SkyPresentFn present, SkySwapChainResetFn reset, void* user);
     void (*GetGfxInfo)(SkyGfxInfo* out);
-    // keys: 256 bytes, nonzero = blocked (null = none). Takes effect at LARP's next poll.
+    // keys: 256 bytes, nonzero = blocked (null = none). Takes effect at the host's next poll.
     void (*SetInputBlock)(const uint8_t* keys, uint16_t padButtons, uint32_t padFlags);
 
     // Replace hooks (same rules as HookPreCall; a target is either a pre-call or a replace hook, never both).

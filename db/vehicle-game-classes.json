@@ -1,6 +1,5 @@
 {
 "schema":"skyline.vehicle-game-classes.v1",
-"build":"1.0.2.1",
 "source":"in game 2026-12-13: VEHICLE::GET_VEHICLE_CLASS_FROM_NAME and IS_THIS_MODEL_A_BIKE per catalog model (null = IS_MODEL_VALID false)",
 "models":{
 "zorrusso":{

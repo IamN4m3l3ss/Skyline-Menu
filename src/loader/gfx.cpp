@@ -230,7 +230,7 @@ HRESULT STDMETHODCALLTYPE HkCreateSwapChainForHwnd(IDXGIFactory2* f, IUnknown* d
                 old->Release();
         g_swapChain = *result;
         g_window = hwnd;
-        IDXGISwapChain3* sc3 = nullptr;  // LARP presents and resizes through IDXGISwapChain3
+        IDXGISwapChain3* sc3 = nullptr;  // the host presents and resizes through IDXGISwapChain3
         if (SUCCEEDED((*result)->QueryInterface(__uuidof(IDXGISwapChain3), reinterpret_cast<void**>(&sc3))) && sc3) {
             HookSwapChain(sc3, true);
             if (static_cast<void*>(sc3) != static_cast<void*>(*result))
@@ -324,7 +324,7 @@ void InstallImports() {
 
 void SetLog(void (*log)(int, const char*)) {
     g_log.store(log, std::memory_order_release);
-    Log((g_flags.load() & 1) ? 1 : 3, "gfx: larp.exe imports filtered from DllMain:%s", g_installNote);
+    Log((g_flags.load() & 1) ? 1 : 3, "gfx: the host imports filtered from DllMain:%s", g_installNote);
 }
 
 bool SetPresentHandler(SkyPresentFn present, SkySwapChainResetFn reset, void* user) {

@@ -1,5 +1,5 @@
 #pragma once
-// Camera features: First Person (the game's own first-person view, which GTA VI ships but doesn't offer) and the
+// Camera features: First Person (the game's own first-person view, which the game ships but doesn't offer) and the
 // gameplay field of view. Script thread unless noted.
 #include <cstdint>
 #include <string>

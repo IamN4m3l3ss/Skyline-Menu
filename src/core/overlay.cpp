@@ -50,7 +50,7 @@ struct Frame {
 };
 
 ID3D12Device* g_device = nullptr;
-ID3D12CommandQueue* g_queue = nullptr;  // LARP's graphics queue (AddRef'd)
+ID3D12CommandQueue* g_queue = nullptr;  // the host's graphics queue (AddRef'd)
 ID3D12DescriptorHeap* g_rtvHeap = nullptr;
 ID3D12DescriptorHeap* g_srvHeap = nullptr;
 UINT g_srvInc = 0;
@@ -426,12 +426,12 @@ std::atomic<uint64_t> g_padSeen{0};
 using XInputGetStateFn = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
 
 constexpr int kBindKey = VK_F3;  // hotkey for the selected item (owner asked for pad Y; F3 sits next to F4)
-constexpr int kOpenKey = VK_F4;  // owner's choice; Laurel's Z-ROX menu also uses F4 (keep it off)
+constexpr int kOpenKey = VK_F4;  // owner's choice
 constexpr WORD kPadOpenChord = XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_DPAD_LEFT;  // owner, 2026-12-13
 
 // While the menu is open the game gets only what walks and drives: W A S D, Shift (sprint / aircraft pitch), in a
 // vehicle also Space (handbrake) and Ctrl, on a pad the sticks and, in a vehicle, the triggers (stock bindings of
-// LARP and Vodka). Function keys stay (the host's own).
+// the host). Function keys stay (the host's own).
 bool MenuBlocksKey(int vk, bool driving) {
     switch (vk) {
     case 'W': case 'A': case 'S': case 'D':
@@ -443,7 +443,7 @@ bool MenuBlocksKey(int vk, bool driving) {
     return vk < VK_F1 || vk > VK_F24 || vk == kOpenKey || vk == kBindKey;
 }
 
-// Vodka also latches mouse buttons and the wheel from window messages, past GetAsyncKeyState. A thread message hook
+// The host also latches mouse buttons and the wheel from window messages, past GetAsyncKeyState. A thread message hook
 // turns those into WM_NULL while the menu is open; button releases pass.
 std::atomic<bool> g_eatClicks{false};
 std::atomic<uint64_t> g_clicksEaten{0};
@@ -465,7 +465,7 @@ LRESULT CALLBACK GetMessageHook(int code, WPARAM wp, LPARAM lp) {
     return CallNextHookEx(nullptr, code, wp, lp);
 }
 
-// Vodka reads pads through SDL3.dll (beside vodka.exe), past XInputGetState. SDL's exports are `jmp [table]`
+// The host reads pads through SDL3.dll (beside the host), past XInputGetState. SDL's exports are `jmp [table]`
 // (48 FF 25 rel32, SDL 3.4.20): our filters take the place of two table entries, no code is changed.
 std::atomic<uint32_t> g_padMask{0};      // XINPUT buttons held back
 std::atomic<bool> g_padTrig{false};      // triggers held back
@@ -549,7 +549,7 @@ void UnhookSdl() {
         }
     if (!any)
         return;
-    Sleep(100);  // Vodka's SDL thread asks every 1 ms: a call that had just read the old pointer is through
+    Sleep(100);  // the host's SDL thread asks every 1 ms: a call that had just read the old pointer is through
     for (int i = 0; i < 200 && g_sdlInside.load(); i++)
         Sleep(10);
     if (foreign || g_sdlInside.load())

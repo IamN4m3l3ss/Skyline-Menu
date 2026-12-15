@@ -1,7 +1,6 @@
 {
 "schema":"skyline.vehicles.v1",
-"build":"1.0.2.1",
-"source":"VISE scarlett-1.0.2.1-assets.json (MIT): names; classes: game class measured in game + overrides; hashes recomputed (mm3 x64_128 low64, seed 0, lowercase)",
+"source":"VISE asset list (MIT): names; classes: game class measured in game + overrides; hashes recomputed (mm3 x64_128 low64, seed 0, lowercase)",
 "classes":[
 {
 "id":"super",

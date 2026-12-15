@@ -1,5 +1,5 @@
 #pragma once
-// BLAKE3, plain hash (from the specification, https://github.com/BLAKE3-team/BLAKE3-specs). LARP names a title
+// BLAKE3, plain hash (from the specification, https://github.com/BLAKE3-team/BLAKE3-specs). the host names a title
 // shader by the first 16 hex digits of its container's BLAKE3.
 #include <cstddef>
 #include <cstdint>

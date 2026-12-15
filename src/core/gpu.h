@@ -1,7 +1,7 @@
 #pragma once
 #include <atomic>
 // GPU snapshot: which pipelines (the game's shader programs by name) the frames use, how often and how long, and
-// switching single ones off. Hooks the host command lists' one shared method table (vkd3d-proton; LARP's passes.rs does
+// switching single ones off. Hooks the host command lists' one shared method table (the D3D12 runtime; the host does
 // the same), installed at the first use, taken out on unload. Snapshots are JSON files in <home>\snapshots\.
 #include <nlohmann/json.hpp>
 

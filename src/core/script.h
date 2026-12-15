@@ -32,7 +32,7 @@ using PinFilterFn = bool (*)(uintptr_t ctx);
 void SetPinFilter(PinFilterFn fn);
 // Script id of the script our tick runs in (title's own notion, used for entity ownership); script thread only.
 uint32_t CurrentScriptId();
-// The title's static TLS block on the calling thread (LARP's slot, read from its thunk); 0 if unknown.
+// The title's static TLS block on the calling thread (the host's slot, read from its thunk); 0 if unknown.
 uintptr_t TitleTlsBlock();
 
 }  // namespace script

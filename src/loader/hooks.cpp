@@ -218,7 +218,7 @@ bool AnyRipIn(const std::vector<HANDLE>& hs, uintptr_t lo, uintptr_t hi) {
         alignas(16) CONTEXT ctx;
         memset(&ctx, 0, sizeof(ctx));
         ctx.ContextFlags = CONTEXT_CONTROL;
-        if (GetThreadContext(h, &ctx) && ctx.Rip >= lo && ctx.Rip < hi)  // also waits until it has stopped (Wine)
+        if (GetThreadContext(h, &ctx) && ctx.Rip >= lo && ctx.Rip < hi)  // also waits until it has stopped
             return true;
     }
     return false;

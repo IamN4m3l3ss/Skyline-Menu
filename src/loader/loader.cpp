@@ -1,8 +1,8 @@
-// skyline.dll - the loader. Loaded by LARP's mods\ loader (apps/larp/src/mods.rs) before the title is mapped,
+// skyline.dll - the loader. Loaded by the host's mods\ loader before the title is mapped,
 // never unloaded. Owns the log, finds the title image, and runs skyline.core.dll from a shadow copy
 // (<home>\.shadow\core-<n>.dll), swapping it for a fresh copy on request. Owns the pre-call hooks (hooks.cpp):
-// it writes to game code only when the core asks for a hook and the expected bytes match. Swaps a few larp.exe
-// import pointers and DXVK vtable slots for the overlay's Present and input filter (gfx.cpp).
+// it writes to game code only when the core asks for a hook and the expected bytes match. Swaps a few the host
+// import pointers and DXGI vtable slots for the overlay's Present and input filter (gfx.cpp).
 #include "skyline_abi.h"
 #include "loader/gfx.h"
 #include "loader/hooks.h"
@@ -150,7 +150,7 @@ int CountThreads() {
 
 // ------------------------------------------------------------- the title
 // The main title image is the loaded module that exports __XMemAllocationHooks__ (only the game exe has it; under
-// LARP it is mapped as larp-image-<hash>.dll). Headers of a mapped image are always readable.
+// the host it is mapped as a DLL). Headers of a mapped image are always readable.
 bool ExportsName(uintptr_t base, const char* wanted) {
     auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
     if (dos->e_magic != IMAGE_DOS_SIGNATURE)
@@ -224,7 +224,7 @@ void PrepareShadowDir() {
     FindClose(h);
 }
 
-// Wine maps an image from its file, so the core is never run from the file a build overwrites: copy first.
+// The system maps an image from its file, so the core is never run from the file a build overwrites: copy first.
 bool LoadShadow(LoadedCore& out, std::string& err) {
     FILETIME stamp{};
     if (!FileStamp(g_corePath, stamp)) {
@@ -354,9 +354,6 @@ DWORD WINAPI MainThread(LPVOID) {
     LogInit();
     LOGI("Skyline loader %s (built %s, ABI %u), pid %lu, home %s", SKYLINE_VERSION, LOADER_BUILD, SKYLINE_ABI_VERSION,
          (unsigned long)GetCurrentProcessId(), Narrow(g_home).c_str());
-    if (HMODULE ntdll = GetModuleHandleW(L"ntdll.dll"))
-        if (auto ver = reinterpret_cast<const char* (*)()>(GetProcAddress(ntdll, "wine_get_version")))
-            LOGI("running under Wine %s", ver());
     gfx::SetLog(HostLog);
     PrepareShadowDir();
 
@@ -378,7 +375,7 @@ DWORD WINAPI MainThread(LPVOID) {
     g_host.HookReplace = hooks::Replace;
     g_host.HookSetReplace = hooks::SetReplace;
 
-    // LARP loads mods before it maps the title: wait for it (up to 15 minutes: shader compilation can be long
+    // the host loads mods before it maps the title: wait for it (up to 15 minutes: shader compilation can be long
     // before the title starts, but the image is mapped early).
     double waitStart = Now();
     while (!FindTitle()) {
@@ -393,7 +390,7 @@ DWORD WINAPI MainThread(LPVOID) {
         LOGI("title image at 0x%llX, size 0x%X, file %s (found after %.1f s)", (unsigned long long)g_host.titleBase,
              g_host.titleSize, Narrow(g_titlePath).c_str(), Now() - waitStart);
         hooks::Init(g_host.titleBase, g_host.titleSize, HostLog);
-        // LARP binds imports and applies its own title patches right after mapping; give it a moment.
+        // the host binds imports and applies its own title patches right after mapping; give it a moment.
         Sleep(3000);
     }
 
@@ -434,7 +431,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         QueryPerformanceFrequency(&g_freq);
         QueryPerformanceCounter(&g_t0);
         DisableThreadLibraryCalls(module);
-        // Pointer swaps only (no allocation, no threads): before LARP creates its DXGI factory and polls input.
+        // Pointer swaps only (no allocation, no threads): before the host creates its DXGI factory and polls input.
         gfx::InstallImports();
         // No work under the loader lock: everything happens on this thread.
         HANDLE t = CreateThread(nullptr, 0, MainThread, nullptr, 0, nullptr);

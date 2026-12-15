@@ -1,9 +1,7 @@
 {
 "schema":"skyline.natives.v1",
 "build":{
-"version":"1.0.2.1",
-"executable":"game_scarlett_master.exe",
-"sha256":"e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993",
+"version":"supported",
 "timestamp":"0x6AF783D4",
 "image_size":"0xB06D000"
 },

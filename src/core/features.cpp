@@ -226,7 +226,7 @@ Nat N_EQUIP_SETUP_FORCED{"VEHICLE::_EQUIP_VEHICLE_SETUP_FORCED"};
 // it is called only after VehHasMods. _IS_MOD_INSTALLED_ON_VEHICLE is null-checked (title+0x3817CB0).
 Nat N_ADD_MOD_ITEM{"VEHICLE::_ADD_MOD_ITEM_TO_VEHICLE"};
 Nat N_IS_MOD_INSTALLED{"VEHICLE::_IS_MOD_INSTALLED_ON_VEHICLE"};
-// Focus = the player's special ability, slot 0 (Kerosene, MIT: in game on 1.0.2.1 the bar stayed full through 45 s).
+// Focus = the player's special ability, slot 0 (Kerosene, MIT: in game the bar stayed full through 45 s).
 // Read offline 2026-12-13: (ped, slot[, float, bool, bool]); the ped lookups are null-checked (title+0x504FD40,
 // title+0x1248370) and slot indexes the ped's ability table (+0x70) with a null check on the entry.
 Nat N_ABILITY_ENABLED{"PLAYER::IS_SPECIAL_ABILITY_ENABLED"};
@@ -509,7 +509,7 @@ PedToggle g_noRagdoll{"no_ragdoll", {}, false, -100000, {},
                       [](Handle p, bool on) { Call(N_SET_PED_CAN_RAGDOLL, Args().h(p).b(!on)); }};
 PedToggle g_invisible{"invisible", {}, false, -100000, {},
                       [](Handle p, bool on) { Call(N_SET_ENTITY_VISIBLE, Args().h(p).b(!on)); }};
-// PCF_InfiniteStamina = 540 (VISE, binary-verified on 1.0.2.1; SET_PED_CONFIG_FLAG bounds-checks the index <= 0x45B).
+// PCF_InfiniteStamina = 540 (VISE, binary-verified; SET_PED_CONFIG_FLAG bounds-checks the index <= 0x45B).
 PedToggle g_stamina{"infinite_stamina", {}, false, -100000, {}, [](Handle p, bool on) {
                         Call(N_SET_PED_CONFIG_FLAG, Args().h(p).i(540).b(on));
                         Call(N_SET_STAMINA_DEPLETION, Args().h(p).f(on ? 0.0f : 1.0f));
@@ -807,7 +807,7 @@ std::vector<uint32_t> WeatherHashes(std::string* why = nullptr) {
             *why = "weather table not loaded yet";
         return out;
     }
-    count = std::min<uint32_t>(count, 256);  // 168 on 1.0.2.1
+    count = std::min<uint32_t>(count, 256);  // 168
     for (uint32_t i = 0; i < count; ++i) {
         uint32_t hsh = 0;
         if (probe::Read(uintptr_t(arr) + i * 0x38, &hsh, 4) && hsh)
@@ -1271,7 +1271,7 @@ const std::string& VehClass(size_t i) {
 }
 
 bool LoadVehicles(std::string& why) {
-    std::wstring path = std::wstring(core::Host()->home) + L"db\\vehicles-1.0.2.1.json";
+    std::wstring path = std::wstring(core::Host()->home) + L"db\\vehicles.json";
     std::string text;
     HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     if (f != INVALID_HANDLE_VALUE) {
@@ -2539,8 +2539,8 @@ std::string WUtf8(const std::wstring& w) {
     return s;
 }
 
-// Folder browser (render thread): "" = the drive list, else a folder ending in a backslash. Under Wine, drive Z: is
-// the Linux root (Z:/home/<user>/Music).
+// Folder browser (render thread): "" = the drive list, else a folder ending in a backslash. Drive Z: may be
+// the root of the file system.
 std::wstring g_browse;
 
 void BuildFolderPage(menu::Page& pg) {
@@ -2563,7 +2563,7 @@ void BuildFolderPage(menu::Page& pg) {
         DWORD n = GetLogicalDriveStringsW(511, drives);
         for (const wchar_t* d = drives; n && n < 512 && *d; d += wcslen(d) + 1) {
             std::wstring dw(d);
-            add(menu::Kind::Action, WUtf8(dw), dw == L"Z:\\" ? "Linux files" : "", go(dw));
+            add(menu::Kind::Action, WUtf8(dw), dw == L"Z:\\" ? "All files" : "", go(dw));
         }
         pg.selected = 1;
         return;
@@ -2735,7 +2735,7 @@ bool FitFind(uintptr_t addr[2], std::string& why) {
     uint64_t heap = 0, size = 0;
     if (!probe::Title(t) || !Rd(t.base + 0xABCE178, heap) || !Rd(t.base + 0xABCE1B0, size) || !heap || !size ||
         size > (64ull << 20)) {
-        why = "the script heap isn't where 1.0.2.1 keeps it";
+        why = "the script heap isn't where expected";
         return false;
     }
     std::vector<uint8_t> buf(size);
@@ -4704,7 +4704,7 @@ bool WrCheck(std::string& why) {
             for (size_t i = 0; ok && i < pat.size(); i++)
                 ok = pat[i] < 0 || live[i] == uint8_t(pat[i]);
             if (!ok) {
-                g_wrWhy = std::string("the game's ") + f.name + " is not where 1.0.2.1 has it";
+                g_wrWhy = std::string("the game's ") + f.name + " is not where expected";
                 g_wrChecked = -1;
                 break;
             }

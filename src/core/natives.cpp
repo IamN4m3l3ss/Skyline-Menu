@@ -48,7 +48,7 @@ bool Init() {
     const SkyHostApi* h = core::Host();
     uint32_t ts = 0, size = 0;
     probe::TitleIdentity(ts, size);
-    std::wstring path = std::wstring(h->home) + L"db\\natives-1.0.2.1.json";
+    std::wstring path = std::wstring(h->home) + L"db\\natives.json";
     std::string text;
     HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     if (f != INVALID_HANDLE_VALUE) {

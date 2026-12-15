@@ -1,4 +1,4 @@
-// In-game MCP server. Transport from Pilgrim/Ember (worked under Proton): one connection at a time,
+// In-game MCP server. Transport from Pilgrim/Ember : one connection at a time,
 // HTTP/1.1 POST /mcp, JSON-RPC 2.0, JSON responses. Tools return structured JSON (as text and structuredContent).
 #include "core/mcp.h"
 
@@ -136,7 +136,7 @@ static json WatchWritesTool(const json& a) {
 static const std::vector<Tool>& Tools() {
     static const std::vector<Tool> tools = {
         {"status",
-         "Skyline, Wine, process and title-image status: versions, core file and reload count, title base/size/"
+         "Skyline, process and title-image status: versions, core file and reload count, title base/size/"
          "preferred base, the mapped (pristine) file and its build key.",
          Obj({}), true, [](const json&) { return probe::Status(); }},
         {"modules", "Loaded modules (name, base, size, path). The game image is flagged title=true.",
@@ -212,7 +212,7 @@ static const std::vector<Tool>& Tools() {
          }},
         {"disassemble",
          "Disassemble live code (Intel syntax) with branch/RIP-relative targets named. For title code, "
-         "compare_pristine marks instructions whose bytes differ from the shipped image (LARP/mod patches).",
+         "compare_pristine marks instructions whose bytes differ from the shipped image (patches).",
          Obj({{"address", Str("start address")}, {"count", Int("instructions (max 400)", 30)},
               {"compare_pristine", Bool("mark bytes that differ from the pristine title image", true)}},
              {"address"}),
@@ -266,7 +266,7 @@ static const std::vector<Tool>& Tools() {
              return probe::XrefsTo(Addr(a, "address"), uint32_t(a.value("size", 1)), a.value("max_results", 200));
          }},
         {"patch_diff",
-         "Every byte range of the title's executable code that differs from the pristine image on disk (LARP's own "
+         "Every byte range of the title's executable code that differs from the pristine image on disk (the host's own "
          "patches, other mods, Skyline hooks), with what each jump redirects to.",
          Obj({{"max_ranges", Int("max ranges returned", 300)}}), true,
          [](const json& a) { return probe::PatchDiff(a.value("max_ranges", 300)); }},
@@ -398,7 +398,7 @@ static json Handle(const json& req, bool& isNotification) {
                    {"capabilities", {{"tools", {{"listChanged", false}}}}},
                    {"serverInfo", {{"name", "skyline"}, {"version", SKYLINE_VERSION}}},
                    {"instructions",
-                    "Live, read-only inspection of GTA 6 running under LARP (Skyline probe). Addresses: "
+                    "Live, read-only inspection of the game (Skyline probe). Addresses: "
                     "'title+0xRVA' (the game image, base changes per run), 'module.dll+0x..', or absolute '0x...'. "
                     "Results name addresses as title+0xRVA. Start with status."}});
     }
