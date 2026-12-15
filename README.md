@@ -7,6 +7,10 @@ No game files are included.
 
 *Right: chams coloured by visibility, with weak spots.*
 
+<img src="images/silent-aim.webp" alt="Silent aim hitting people behind a closed garage door" width="840">
+
+*Silent aim with Through Walls, shooting people behind a closed garage door.*
+
 ## Features
 
 - **Player:** god mode, infinite stamina and Focus, no ragdoll, invisible, heal, never wanted, wanted level, ignored by police or everyone, outfits and fitness levels (both experimental)
