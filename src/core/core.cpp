@@ -1,18 +1,21 @@
 // skyline.core.dll entry: SkylineCoreGetApi, Init/Shutdown, settings.
 #define _CRT_RAND_S  // rand_s (before any CRT header)
-#include "core/gpu.h"
+#include "render/gpu.h"
 #include "core/core.h"
-#include "core/camera.h"
-#include "core/features.h"
-#include "core/overlay.h"
+#include "game/addresses.h"
+#include "game/camera.h"
+#include "features/features.h"
+#include "render/overlay.h"
 
-#include "core/mcp.h"
-#include "core/natives.h"
-#include "core/script.h"
-#include "core/probe.h"
-#include "core/radio.h"
-#include "core/station.h"
+#include "game/natives.h"
+#include "game/script.h"
+#include "game/probe.h"
+#include "radio/radio.h"
+#include "radio/station.h"
 #include "version.h"
+#if SKYLINE_DEBUG
+#include "debug/mcp.h"
+#endif
 
 #include <windows.h>
 
@@ -62,6 +65,7 @@ void Log(int level, const char* fmt, ...) {
         g_host->Log(level, buf);
 }
 
+#if SKYLINE_DEBUG
 static std::string RandomToken() {
     std::string t;
     static const char hex[] = "0123456789abcdef";
@@ -73,7 +77,7 @@ static std::string RandomToken() {
     return t;
 }
 
-void LoadSettings() {
+void LoadSettings() {  // only the MCP server has settings here; the menu keeps its own
     std::wstring ini = std::wstring(g_host->home) + L"settings\\skyline.ini";
     wchar_t buf[256];
     GetPrivateProfileStringW(L"MCP", L"Enabled", L"1", buf, 256, ini.c_str());
@@ -93,6 +97,7 @@ void LoadSettings() {
     g.mcpNativeCalls = wcstol(buf, nullptr, 10) != 0;
     WritePrivateProfileStringW(L"MCP", L"NativeCalls", g.mcpNativeCalls ? L"1" : L"0", ini.c_str());
 }
+#endif
 
 }  // namespace core
 
@@ -101,23 +106,30 @@ namespace {
 bool CoreInit(const SkyHostApi* host, const char*, size_t) {
     core::g_host = host;
     core::g_stopping = false;
+#if SKYLINE_DEBUG
     core::LoadSettings();
+#endif
     probe::Init();
     natives::Init();
+    addr::Init();
     script::Init();
     features::Init();
     radio::Init();
     overlay::Init();
+#if SKYLINE_DEBUG
     if (core::g.mcpEnabled)
         mcp::Start();
     else
         LOG_I("MCP server disabled ([MCP] Enabled=0)");
+#endif
     return true;
 }
 
 void CoreShutdown(SkyStateBlob*) {
     core::g_stopping = true;
+#if SKYLINE_DEBUG
     mcp::Stop();
+#endif
     gpu::Shutdown();  // before the menu it notifies
     overlay::Shutdown();
     camera::Shutdown();   // first person request back before the hook handler goes
@@ -133,4 +145,9 @@ const SkyCoreApi kApi = {SKYLINE_ABI_VERSION, sizeof(SkyCoreApi), SKYLINE_VERSIO
 
 }  // namespace
 
-extern "C" __declspec(dllexport) const SkyCoreApi* SkylineCoreGetApi(uint32_t) { return &kApi; }
+#if SKYLINE_DEBUG
+extern "C" __declspec(dllexport)  // the loader finds it in skyline.core.dll
+#else
+extern "C"  // the loader is in the same DLL
+#endif
+const SkyCoreApi* SkylineCoreGetApi(uint32_t) { return &kApi; }

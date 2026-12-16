@@ -1,3 +1,4 @@
 build/
+build-stable/
 .cache/
 .mcp.json

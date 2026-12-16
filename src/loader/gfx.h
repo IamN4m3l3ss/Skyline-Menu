@@ -11,6 +11,7 @@
 namespace gfx {
 
 void InstallImports();                            // from DllMain: before the host makes its factory
+void HookFactories();  // any time after InstallImports, not under the loader lock
 void SetLog(void (*log)(int level, const char* text));  // after the log opens; logs what InstallImports did
 bool SetPresentHandler(SkyPresentFn present, SkySwapChainResetFn reset, void* user);
 void GetInfo(SkyGfxInfo* out);

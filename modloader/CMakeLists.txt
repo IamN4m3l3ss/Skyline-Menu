@@ -1,0 +1,32 @@
+# The mod loader (modloader.cpp): stands in for the DLL named here, whose functions are listed in <name>.txt.
+# Another game version with another video DLL: put its function names in a list like this one and change the name.
+set(NAME Bink2Scarlett)
+file(STRINGS ${NAME}.txt FUNCS REGEX "^[A-Za-z_]")
+set(GEN ${CMAKE_CURRENT_BINARY_DIR})
+set(DEF "LIBRARY ${NAME}.dll\nEXPORTS\n")
+set(REAL "LIBRARY ${NAME}Hooked.dll\nEXPORTS\n")
+set(ASM ".intel_syntax noprefix\n.text\n")
+foreach(f ${FUNCS})
+  string(APPEND DEF "  ${f} = to_${f}\n")
+  string(APPEND REAL "  ${f}\n")
+  string(APPEND ASM ".globl to_${f}\nto_${f}: jmp qword ptr [rip + __imp_${f}]\n")
+endforeach()
+file(CONFIGURE OUTPUT ${GEN}/${NAME}.def CONTENT "${DEF}" @ONLY)
+file(CONFIGURE OUTPUT ${GEN}/real.def CONTENT "${REAL}" @ONLY)
+file(CONFIGURE OUTPUT ${GEN}/jumps.s CONTENT "${ASM}" @ONLY)
+file(CONFIGURE OUTPUT ${GEN}/libraryloader.def CONTENT
+  "LIBRARY api-ms-win-core-libraryloader-l1-2-0.dll\nEXPORTS\n  GetModuleFileNameW\n" @ONLY)
+foreach(lib real libraryloader)
+  add_custom_command(OUTPUT ${GEN}/lib${lib}.a DEPENDS ${GEN}/${lib}.def
+    COMMAND x86_64-w64-mingw32-dlltool -m i386:x86-64 -d ${GEN}/${lib}.def -l ${GEN}/lib${lib}.a)
+endforeach()
+enable_language(ASM)
+add_library(modloader SHARED modloader.cpp ${GEN}/jumps.s ${GEN}/${NAME}.def ${GEN}/libreal.a ${GEN}/liblibraryloader.a)
+set_target_properties(modloader PROPERTIES PREFIX "" OUTPUT_NAME ${NAME} RUNTIME_OUTPUT_DIRECTORY ${OUT}/modloader)
+target_compile_definitions(modloader PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE _WIN32_WINNT=0x0A00)
+target_compile_options(modloader PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Wno-cast-function-type -O2 -fno-builtin
+  -fno-exceptions -fno-rtti -fno-asynchronous-unwind-tables -fno-stack-protector -fno-tree-loop-distribute-patterns>)
+target_link_options(modloader PRIVATE -nostdlib -s -Wl,-e,Entry)
+target_link_libraries(modloader PRIVATE ${GEN}/libreal.a ${GEN}/liblibraryloader.a)
+configure_file(install.sh ${OUT}/modloader/install.sh COPYONLY)
+configure_file(README.md ${OUT}/modloader/README.md COPYONLY)

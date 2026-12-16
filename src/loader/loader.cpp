@@ -1,5 +1,4 @@
-// skyline.dll - the loader. Loaded by the host's mods\ loader before the title is mapped,
-// never unloaded. Owns the log, finds the title image, and runs skyline.core.dll from a shadow copy
+// skyline.dll - loaded from <game folder>\mods\ by the mod loader (modloader/) before the game starts, never unloaded. Owns the log, finds the title image, and runs skyline.core.dll from a shadow copy
 // (<home>\.shadow\core-<n>.dll), swapping it for a fresh copy on request. Owns the pre-call hooks (hooks.cpp):
 // it writes to game code only when the core asks for a hook and the expected bytes match. Swaps a few the host
 // import pointers and DXGI vtable slots for the overlay's Present and input filter (gfx.cpp).
@@ -19,6 +18,10 @@
 #include <mutex>
 #include <string>
 #include <vector>
+
+#if !SKYLINE_DEBUG
+extern "C" const SkyCoreApi* SkylineCoreGetApi(uint32_t);  // stable: the core is in this DLL (core.cpp)
+#endif
 
 #define LOADER_BUILD __DATE__ " " __TIME__
 
@@ -112,7 +115,7 @@ std::wstring OwnDirectory() {
     return slash == std::wstring::npos ? L".\\" : p.substr(0, slash + 1);
 }
 
-// Home folder: [Paths] Home in skyline.ini beside skyline.dll, else <dll dir>\skyline\.
+// Home folder: [Paths] Home in skyline.ini beside skyline.dll, else <dll dir>\skyline\ (<game folder>\mods\skyline\).
 std::wstring ResolveHome() {
     std::wstring dir = OwnDirectory();
     wchar_t buf[MAX_PATH] = {};
@@ -123,6 +126,7 @@ std::wstring ResolveHome() {
     return home;
 }
 
+#if SKYLINE_DEBUG
 bool FileStamp(const std::wstring& path, FILETIME& out) {
     WIN32_FILE_ATTRIBUTE_DATA fa;
     if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fa))
@@ -147,6 +151,7 @@ int CountThreads() {
     CloseHandle(snap);
     return n;
 }
+#endif
 
 // ------------------------------------------------------------- the title
 // The main title image is the loaded module that exports __XMemAllocationHooks__ (only the game exe has it; under
@@ -194,6 +199,9 @@ bool FindTitle() {
     return found;
 }
 
+void HostLog(int level, const char* text) { LogRaw(level, text); }
+
+#if SKYLINE_DEBUG
 // ------------------------------------------------------------------ core
 struct LoadedCore {
     HMODULE mod = nullptr;
@@ -336,7 +344,6 @@ void ReloadLocked(const std::string& reason) {
     LOGI("core %s running (%.0f ms), threads %d", g_core.file.c_str(), (Now() - t0) * 1000.0, CountThreads());
 }
 
-void HostLog(int level, const char* text) { LogRaw(level, text); }
 void HostRequestReload(const char* reason) {
     {
         std::lock_guard<std::mutex> lock(g_reasonMutex);
@@ -344,18 +351,24 @@ void HostRequestReload(const char* reason) {
     }
     g_reloadRequested = true;
 }
+#endif
 
 DWORD WINAPI MainThread(LPVOID) {
     g_home = ResolveHome();
-    for (const wchar_t* sub : {L"", L"settings\\", L"logs\\", L"mods\\", L"db\\"})
+    for (const wchar_t* sub : {L"", L"settings\\", L"logs\\", L"db\\"})
         CreateDirectoryW((g_home + sub).c_str(), nullptr);
+#if SKYLINE_DEBUG
     g_corePath = g_home + L"skyline.core.dll";
     g_shadowDir = g_home + L".shadow\\";
+#endif
     LogInit();
     LOGI("Skyline loader %s (built %s, ABI %u), pid %lu, home %s", SKYLINE_VERSION, LOADER_BUILD, SKYLINE_ABI_VERSION,
          (unsigned long)GetCurrentProcessId(), Narrow(g_home).c_str());
     gfx::SetLog(HostLog);
+    gfx::HookFactories();
+#if SKYLINE_DEBUG
     PrepareShadowDir();
+#endif
 
     g_host.abiVersion = SKYLINE_ABI_VERSION;
     g_host.structSize = sizeof(SkyHostApi);
@@ -366,7 +379,9 @@ DWORD WINAPI MainThread(LPVOID) {
     g_host.Log = HostLog;
     g_host.Now = Now;
     g_host.LogRead = LogRead;
+#if SKYLINE_DEBUG
     g_host.RequestReload = HostRequestReload;
+#endif
     g_host.HookPreCall = hooks::PreCall;
     g_host.HookSetHandler = hooks::SetHandler;
     g_host.SetPresentHandler = gfx::SetPresentHandler;
@@ -394,6 +409,7 @@ DWORD WINAPI MainThread(LPVOID) {
         Sleep(3000);
     }
 
+#if SKYLINE_DEBUG
     {
         std::lock_guard<std::mutex> lock(g_reloadMutex);
         ReloadLocked("startup");
@@ -420,6 +436,10 @@ DWORD WINAPI MainThread(LPVOID) {
             }
         }
     }
+#else
+    if (!SkylineCoreGetApi(SKYLINE_ABI_VERSION)->Init(&g_host, nullptr, 0))
+        LOGE("Skyline failed to start");
+#endif
     return 0;
 }
 
@@ -427,6 +447,14 @@ DWORD WINAPI MainThread(LPVOID) {
 
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
+        // Installed twice (an old copy in another mods folder): the first one runs.
+        wchar_t name[64];
+        swprintf(name, 64, L"Local\\Skyline-%lu", (unsigned long)GetCurrentProcessId());
+        HANDLE once = CreateMutexW(nullptr, FALSE, name);
+        if (once && GetLastError() == ERROR_ALREADY_EXISTS) {
+            CloseHandle(once);
+            return FALSE;
+        }
         g_self = module;
         QueryPerformanceFrequency(&g_freq);
         QueryPerformanceCounter(&g_t0);

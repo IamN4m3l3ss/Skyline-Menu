@@ -1,0 +1,321 @@
+#include "features/skyline_radio.h"
+
+#include "core/core.h"
+#include "game/addresses.h"
+#include "game/calls.h"
+#include "game/native_list.h"
+#include "game/probe.h"
+#include "game/title.h"
+#include "menu/menu.h"
+#include "radio/radio.h"
+#include "radio/station.h"
+
+#include <windows.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace features {
+
+static double g_nextRadio = 0;
+static bool g_stationTuned = false;             // script thread
+static std::string g_nameWhy;                    // script thread: last reason the name isn't swapped
+static double g_nextStation = 0;                // script thread: next publish/restore attempt
+static double g_worldReadySince = -1;           // script thread: since when no loading screen and the screen faded in
+static std::string g_stationWhy;
+static bool g_labelSet = false;                 // script thread: our label is in the current block
+static std::string g_textWhy;                   // last text hook failure (logged once)
+static uint64_t g_lastLookups = ~0ull;
+
+static bool RadioManagerOk() {
+    probe::Module t;
+    uint64_t m = 0;
+    return Rd(addr::radio_manager.at, m) && m;
+}
+
+// One rule (owner 2026-12-14, the modes + car-radio muting fought the wheel): with Skyline Station in the wheel the
+// music plays exactly while the car radio is tuned to it; without it Skyline Radio is a plain player from the menu.
+// Nothing here turns the game's radio off or changes its volume.
+void RadioStep(Handle ped) {
+    double now = core::Host()->Now();
+    if (now < g_nextRadio)
+        return;
+    g_nextRadio = now + 0.25;
+    // The game's station init faults while a save is loading (crashes.log 2026-12-14 20:32/20:33: title+0x242EE00 from
+    // Publish, reading uncommitted memory): the station is published only after 15 s with no loading screen and the
+    // screen faded in. Unknown state (natives missing) = not ready.
+    bool ready = N_LOADING_SCREEN.n && N_FADED_IN.n && !(CallInt(N_LOADING_SCREEN, Args()) & 0xFF) &&
+                 (CallInt(N_FADED_IN, Args()) & 0xFF);
+    g_screenOk.store(ready, std::memory_order_relaxed);
+    if (!ready)
+        g_worldReadySince = -1;
+    else if (g_worldReadySince < 0)
+        g_worldReadySince = now;
+    bool settled = g_worldReadySince >= 0 && now - g_worldReadySince >= 15.0;
+    // A save loading while ours is in the wheel: the stock station goes back for the load (a pointer swap under the
+    // native lock), ours comes back once the world has settled again.
+    if (station::Published() && N_LOADING_SCREEN.n && (CallInt(N_LOADING_SCREEN, Args()) & 0xFF)) {
+        std::string why;
+        if (station::Restore(why))
+            LOG_I("features: radio: loading screen, Skyline Station out of the wheel until it is over");
+    }
+    // Second crash (20:37, same init, ~45 s after start with the gate above passed): the stations' data is there once
+    // the radio has been used (the 19:23 publish was mid-session after driving). So: only in a vehicle with its radio
+    // on. Not proven sufficient; the toggle is never saved, so a load can't start with it.
+    Handle sveh = settled ? PlayerVehicle(ped) : Handle{};
+    bool radioUp = sveh && N_ENTITY_RADIO_ON.n && RadioManagerOk() &&
+                   (CallInt(N_ENTITY_RADIO_ON, Args().h(sveh).b(true)) & 0xFF);
+    if (now >= g_nextStation && ((settled && radioUp) || station::Published())) {  // publish / restore, every 5 s
+        g_nextStation = now + 5.0;
+        bool want = g_stationWant.load(), have = station::Published();
+        std::string why;
+        if (want && !have) {
+            if (station::Publish(why))
+                menu::Notify("Skyline Station is in the radio wheel");
+            else if (why != g_stationWhy) {
+                LOG_W("features: radio: Skyline Station not added: %s", why.c_str());
+                menu::Notify("Skyline Station: " + why);
+            }
+        } else if (want && have && station::Outdated()) {  // built by an older core: rebuild (out now, in next step)
+            if (station::Restore(why))
+                LOG_I("features: radio: Skyline Station from an older core taken out, rebuilding it");
+            else
+                LOG_W("features: radio: old Skyline Station not removed: %s", why.c_str());
+            g_nextStation = now + 0.5;
+        } else if (!want && have) {
+            if (station::Restore(why))
+                menu::Notify("Skyline Station removed, the game station is back");
+            else
+                LOG_W("features: radio: Skyline Station not removed: %s", why.c_str());
+        }
+        g_stationWhy = why;
+        if (want) {
+            std::string twhy;
+            if (!station::HookText(twhy) && twhy != g_textWhy) {
+                LOG_W("features: radio: station name UNAVAILABLE: %s", twhy.c_str());
+                g_textWhy = twhy;
+            }
+        }
+        bool pub = station::Published();
+        if (pub && !g_labelSet)
+            station::SetLabel("Skyline Radio");
+        g_labelSet = pub;
+        if (pub) {
+            std::string nwhy;
+            bool ok = station::SwapName(g_stationName.load(), nwhy);
+            if (!ok && nwhy != g_nameWhy)
+                LOG_I("features: radio: station name not yet: %s", nwhy.c_str());
+            g_nameWhy = ok ? "" : nwhy;
+        }
+        uint64_t lookups = 0, served = 0;
+        station::TextStats(lookups, served);
+        if (lookups != g_lastLookups) {  // does the wheel ask the text lookup for our key? (VISE: unverified)
+            LOG_I("features: radio: station name lookups %llu, answered %llu", (unsigned long long)lookups,
+                  (unsigned long long)served);
+            g_lastLookups = lookups;
+        }
+    }
+    uint32_t key = station::Key();
+    if (!key) {  // plain player
+        if (g_stationTuned)
+            g_stationTuned = false;
+        radio::SetPaused(false);
+        if (g_radioOn.load() && !radio::Playing() && radio::Current() < 0)
+            g_radioOn = false;  // nothing to play (no files)
+        return;
+    }
+    Handle veh = PlayerVehicle(ped);
+    bool tuned = N_RADIO_STATION.n && N_ENTITY_RADIO_ON.n && RadioManagerOk() && veh &&
+                 (CallInt(N_ENTITY_RADIO_ON, Args().h(veh).b(true)) & 0xFF) &&
+                 uint32_t(CallInt(N_RADIO_STATION, Args())) == key;
+    if (tuned != g_stationTuned) {
+        g_stationTuned = tuned;
+        LOG_I("features: radio: %s Skyline Station", tuned ? "tuned to" : "off");
+        if (tuned && !radio::Playing())
+            radio::Play();
+    }
+    radio::SetPaused(!tuned);
+    g_radioOn = radio::Playing();
+}
+
+static std::string WUtf8(const std::wstring& w) {
+    int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), nullptr, 0, nullptr, nullptr);
+    std::string s(size_t(std::max(n, 0)), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.data(), int(w.size()), s.data(), n, nullptr, nullptr);
+    return s;
+}
+
+// Folder browser (render thread): "" = the drive list, else a folder ending in a backslash. Drive Z: may be
+// the root of the file system.
+static std::wstring g_browse;
+
+static void BuildFolderPage(menu::Page& pg) {
+    pg.items.clear();
+    auto add = [&](menu::Kind kind, std::string label, std::string desc, std::function<void()> fn) {
+        menu::Item it;
+        it.kind = kind, it.label = std::move(label), it.desc = std::move(desc), it.action = std::move(fn);
+        pg.items.push_back(std::move(it));
+    };
+    auto go = [](std::wstring dir) {
+        return [dir] {
+            g_browse = dir;
+            menu::Refresh();
+        };
+    };
+    if (g_browse.empty()) {
+        add(menu::Kind::Divider, "Drives", "", {});
+        pg.title = "Music Folder";
+        wchar_t drives[512] = {};
+        DWORD n = GetLogicalDriveStringsW(511, drives);
+        for (const wchar_t* d = drives; n && n < 512 && *d; d += wcslen(d) + 1) {
+            std::wstring dw(d);
+            add(menu::Kind::Action, WUtf8(dw), dw == L"Z:\\" ? "All files" : "", go(dw));
+        }
+        pg.selected = 1;
+        return;
+    }
+    add(menu::Kind::Divider, WUtf8(g_browse), "", {});
+    pg.title = "Music Folder";
+    add(menu::Kind::Action, "Use This Folder", "", [] {
+        radio::SetFolder(g_browse);
+    });
+    add(menu::Kind::Action, "Rescan", "", [] { radio::Rescan(); });
+    add(menu::Kind::Action, "Back to Default", "", [] {
+        radio::SetFolder(radio::DefaultFolder());
+    });
+    std::wstring up = g_browse.substr(0, g_browse.size() - 1);  // without the trailing backslash
+    size_t cut = up.find_last_of(L'\\');
+    add(menu::Kind::Action, ".. (Up)", "", go(cut == std::wstring::npos || up.size() <= 2 ? L"" : up.substr(0, cut + 1)));
+    std::vector<std::wstring> dirs;
+    std::error_code ec;
+    for (auto it = std::filesystem::directory_iterator(g_browse, std::filesystem::directory_options::skip_permission_denied, ec);
+         !ec && it != std::filesystem::directory_iterator() && dirs.size() < 1000; it.increment(ec)) {
+        std::wstring name = it->path().filename().wstring();
+        if (!name.empty() && name[0] != L'.' && it->is_directory(ec))
+            dirs.push_back(name);
+    }
+    std::sort(dirs.begin(), dirs.end(), [](const std::wstring& a, const std::wstring& b) { return _wcsicmp(a.c_str(), b.c_str()) < 0; });
+    if (!dirs.empty())
+        add(menu::Kind::Divider, "Folders", "", {});
+    for (const std::wstring& d : dirs)
+        add(menu::Kind::Action, WUtf8(d), "", go(g_browse + d + L"\\"));
+    pg.selected = 1;
+}
+
+void BuildRadioMenu(int page) {
+    menu::AddDivider(page, "Music");
+    menu::AddToggle(page, "Skyline Radio", "", &g_radioOn, [] {
+        if (g_radioOn.load())
+            radio::Play();
+        else
+            radio::Stop();
+    }).noSave = true;
+    menu::AddAction(page, "Next Track", "", [] {
+        radio::Next();
+        g_radioOn = true;
+    });
+    menu::AddAction(page, "Previous Track", "", [] {
+        radio::Previous();
+        g_radioOn = true;
+    });
+    int tracks = menu::AddPage("Tracks");
+    menu::AddSubmenu(page, "Tracks", "", tracks).right = [] { return std::to_string(radio::Tracks().size()); };
+    menu::SetOnEnter(tracks, [](menu::Page& pg) {
+        pg.items.clear();
+        auto names = radio::Tracks();
+        int cur = radio::Current();
+        if (names.empty()) {
+            menu::Item it;
+            it.kind = menu::Kind::Divider;
+            it.label = "No music files";
+            pg.items.push_back(std::move(it));
+            return;
+        }
+        for (size_t i = 0; i < names.size(); i++) {
+            menu::Item it;
+            it.label = (int(i) == cur && radio::Playing() ? "> " : "") + names[i];
+            it.action = [i] {
+                radio::Play(int(i));
+                g_radioOn = true;
+            };
+            pg.items.push_back(std::move(it));
+        }
+        pg.selected = std::clamp(cur, 0, int(names.size()) - 1);
+    });
+    int lists = menu::AddPage("Playlists");
+    menu::AddSubmenu(page, "Playlist", "Folders in your music folder", lists).right = [] {
+        std::string p = radio::Playlist();
+        return p.empty() ? std::string("All Songs") : p;
+    };
+    menu::SetOnEnter(lists, [](menu::Page& pg) {
+        pg.items.clear();
+        std::string cur = radio::Playlist();
+        auto add = [&](const std::string& name, const std::string& label, int count) {
+            menu::Item it;
+            it.label = (name == cur ? "> " : "") + label + "  (" + std::to_string(count) + ")";
+            it.action = [name] {
+                radio::SetPlaylist(name);
+                menu::Refresh();
+            };
+            pg.items.push_back(std::move(it));
+        };
+        auto lists = radio::Playlists();
+        add("", "All Songs", radio::TotalTracks());
+        menu::Item div;
+        div.kind = menu::Kind::Divider;
+        div.label = lists.empty() ? "No subfolders in the music folder" : "Folders";
+        pg.items.push_back(std::move(div));
+        for (auto& l : lists)
+            add(l.first, l.first, l.second);
+        int sel = 0;
+        for (size_t i = 0; i < pg.items.size(); i++)
+            if (pg.items[i].label.rfind("> ", 0) == 0)
+                sel = int(i);
+        pg.selected = sel;
+    });
+    int folder = menu::AddPage("Music Folder");
+    menu::SetOnEnter(folder, BuildFolderPage);
+    menu::AddSubmenu(page, "Music Folder", "", folder).action = [] {
+        g_browse = radio::Folder();
+        if (std::error_code ec; !std::filesystem::is_directory(g_browse, ec))
+            g_browse.clear();
+    };
+    menu::AddDivider(page, "Sound");
+    menu::AddInt(page, "Volume", "", &g_radioVolume, 0, 100, 5, [] {
+        radio::SetVolume(g_radioVolume.load() / 100.0f);
+    }).fmt = "%d%%";
+    menu::AddToggle(page, "Shuffle", "Songs in random order.", &g_radioShuffle,
+                    [] { radio::SetShuffle(g_radioShuffle.load()); });
+    menu::AddDivider(page, "In the Car");
+    menu::AddToggle(page, "Skyline Station",
+                    "Replaces WKTT. Turn on while in a car with the radio on",
+                    &g_stationWant, [] { g_nextStation = 0; })
+        .noSave = true;  // publishing during a load crashed the game (2026-12-14): never on at start
+}
+
+bool GamePausedProbe() {
+    uintptr_t b = g_pauseBase;
+    if (!b)
+        return false;
+    uint8_t a = 0, m = 0, c = 0;
+    uint64_t p = 0;
+    uint32_t mode = 0;
+    if (!Rd(b + 0x7446278, a) || !Rd(b + 0xABBE2E0, m) || !Rd(b + 0xABBE2E1, c))
+        return false;
+    unsigned flags = (a ? 1u : 0u) | (m ? 2u : 0u) | (unsigned(c) << 2 & 0xFFu);
+    if (Rd(b + 0xA02D000, p) && p && Rd(p, mode) && mode == 2)
+        flags |= 0x80;
+    static unsigned last = 0;
+    if (flags != last) {
+        LOG_I("features: game pause flags 0x%02X -> 0x%02X (Skyline Radio %s)", last, flags, flags ? "paused" : "plays");
+        last = flags;
+    }
+    return flags != 0;
+}
+
+}  // namespace features

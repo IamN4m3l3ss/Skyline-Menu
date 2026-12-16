@@ -20,29 +20,35 @@ In-game mod menu.
 - **World:** teleport to waypoint, time, weather
 - **Story:** money, Jason and Lucia's relationship, criminal profiles
 - **Radio:** your own music with playlists, also as a station in the car radio
-- **Settings:** hotkeys for any item (keyboard or controller), menu size and colour, GPU snapshot
+- **Settings:** hotkeys for any item (keyboard or controller), menu size and colour
+
+## Install
+
+Download `Skyline.zip` from [Releases](https://github.com/IamN4m3l3ss/Skyline-Menu/releases).
+
+1. Close the game.
+2. In the game folder, rename `Bink2Scarlett.dll` to `Bink2ScarlettHooked.dll`. **Do this first:** otherwise step 3 overwrites the game's own file, and the game won't start without it.
+3. Put everything from the zip into the game folder.
+
+For a new version of Skyline, only repeat step 3. After a game update, delete `Bink2ScarlettHooked.dll` and do all steps again.
+
+The zip includes a small mod loader that loads every `.dll` and `.asi` in the `mods` folder, so other mods can go there too. It's also a separate download, see [modloader](modloader/README.md).
+
+## Use
+
+Open the menu with **F4**, or **RB + D-pad left** on a controller. Switch tabs with Q / E or LB / RB.
+
+Music for Skyline Radio goes into `<game folder>/mods/skyline/music/` (MP3, FLAC, WAV).
 
 ## Build
 
 Needs `cmake`, `ninja` and `mingw-w64` (with C++23).
 
 ```
-./build.sh
+./build.sh release
 ```
 
-## Install
-
-Close the game, then:
-
-```
-./install.sh <mods folder> <game folder>
-```
-
-## Use
-
-Open the menu with **F4**, or **RB + D-pad left** on a controller. Switch tabs with Q / E or LB / RB.
-
-Music for Skyline Radio goes into `<game folder>/skyline/music/` (MP3, FLAC, WAV).
+This makes `Skyline.zip` in `build-stable/release/`. `./build.sh` alone builds the debug version, for working on Skyline itself. Where everything is: [src/README.md](src/README.md).
 
 ## Credits
 

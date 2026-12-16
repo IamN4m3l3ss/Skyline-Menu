@@ -322,6 +322,21 @@ void InstallImports() {
         g_flags.fetch_or(1);
 }
 
+// Loaded as a mod, the factory the window's swapchain comes from may exist already. All factories share one method
+// table, so a factory of our own is enough to hook it.
+void HookFactories() {
+    if ((g_flags.load() & 2) || !g_realFactory1)
+        return;
+    IUnknown* f = nullptr;
+    HRESULT hr = g_realFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&f));
+    if (SUCCEEDED(hr) && f) {
+        HookFactory(f);
+        f->Release();
+    }
+    if (!(g_flags.load() & 2))
+        Log(3, "gfx: no factory to hook (0x%08lX): the menu can't be drawn", (unsigned long)hr);
+}
+
 void SetLog(void (*log)(int, const char*)) {
     g_log.store(log, std::memory_order_release);
     Log((g_flags.load() & 1) ? 1 : 3, "gfx: the host imports filtered from DllMain:%s", g_installNote);
