@@ -17,7 +17,7 @@ Loads every `.dll` and `.asi` in the `mods` folder in the game folder.
 Close the game, then run `./install.sh <game folder>`. Or by hand: rename the game's `Bink2Scarlett.dll` to
 `Bink2ScarlettHooked.dll`, and copy the `Bink2Scarlett.dll` from here into the game folder.
 
-`./install.sh <game folder> remove` undoes it. After a game update, install it again.
+`./install.sh <game folder> remove` undoes it.
 
 ## A mod doesn't work?
 

@@ -30,7 +30,7 @@ Download `Skyline.zip` from [Releases](https://github.com/IamN4m3l3ss/Skyline-Me
 2. In the game folder, rename `Bink2Scarlett.dll` to `Bink2ScarlettHooked.dll`. **Do this first:** otherwise step 3 overwrites the game's own file, and the game won't start without it.
 3. Put everything from the zip into the game folder.
 
-For a new version of Skyline, only repeat step 3. After a game update, delete `Bink2ScarlettHooked.dll` and do all steps again.
+For a new version of Skyline, only repeat step 3.
 
 The zip includes a small mod loader that loads every `.dll` and `.asi` in the `mods` folder, so other mods can go there too. It's also a separate download, see [modloader](modloader/README.md).
 

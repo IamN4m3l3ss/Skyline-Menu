@@ -8,7 +8,6 @@ Install
 Menu: F4, or RB + D-pad left on a controller.
 
 New version of Skyline: only step 3, and replace the files.
-After a game update: delete Bink2ScarlettHooked.dll, then all steps again.
 
 Remove: delete Bink2Scarlett.dll and mods/skyline.dll, then rename Bink2ScarlettHooked.dll back to Bink2Scarlett.dll.
 
