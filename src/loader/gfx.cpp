@@ -9,6 +9,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 namespace gfx {
 namespace {
@@ -28,7 +29,7 @@ void Log(int level, const char* fmt, ...) {
 }
 
 std::atomic<uint32_t> g_flags{0};
-std::atomic<void*> g_swapChain{nullptr};
+std::atomic<void*> g_swapChain{nullptr};  // the one that presents; others (a probe of another mod) are only remembered
 std::atomic<ID3D12CommandQueue*> g_queue{nullptr};  // AddRef'd
 std::atomic<HWND> g_window{nullptr};
 std::atomic<uint64_t> g_presents{0};
@@ -155,7 +156,91 @@ CreateFactory2Fn g_realFactory2 = nullptr;
 GetAsyncKeyStateFn g_realKey = nullptr;
 XInputGetStateFn g_realPad = nullptr;
 
+// Loaded after the game's window was set up (by a script extender, say): the swapchain is there already and nobody told us
+// its queue. Where a swapchain keeps its queue is learned from one of our own (AttachRunning): at `first`, or behind the
+// pointer at `first`, at `second`.
+struct QueuePath {
+    int first = -1, second = -1;
+    void* vtable = nullptr;  // of a queue, to check what is found there
+} g_queuePath;
+std::atomic<bool> g_pathKnown{false};
+
+struct Made {  // swapchains made since we are here, and their queues (each AddRef'd)
+    void* sc = nullptr;
+    ID3D12CommandQueue* queue = nullptr;
+} g_made[4];
+int g_madeNext = 0;
+SRWLOCK g_madeLock = SRWLOCK_INIT;
+
+void Remember(void* sc, ID3D12CommandQueue* queue) {
+    AcquireSRWLockExclusive(&g_madeLock);
+    Made* m = nullptr;
+    for (Made& x : g_made)
+        if (x.sc == sc)
+            m = &x;
+    if (!m)
+        m = &g_made[g_madeNext++ % 4];
+    ID3D12CommandQueue* old = m->queue;
+    *m = {sc, queue};
+    if (g_swapChain.load() == sc)
+        g_swapChain = nullptr;  // a new one at the same address: Present looks it up again
+    ReleaseSRWLockExclusive(&g_madeLock);
+    if (old)
+        old->Release();
+}
+
+bool ReadPtr(void* at, void*& v) {
+    SIZE_T n = 0;
+    return ReadProcessMemory(GetCurrentProcess(), at, &v, sizeof v, &n) && n == sizeof v;
+}
+
+ID3D12CommandQueue* QueueInside(void* sc) {
+    const QueuePath& p = g_queuePath;
+    void *q = nullptr, *vt = nullptr;
+    auto at = [](void* o, int off) { return static_cast<void*>(static_cast<char*>(o) + off); };
+    if (!ReadPtr(at(sc, p.first), q) || (p.second >= 0 && !ReadPtr(at(q, p.second), q)) || !ReadPtr(q, vt) || vt != p.vtable)
+        return nullptr;
+    auto* queue = static_cast<ID3D12CommandQueue*>(q);
+    return queue->GetDesc().Type == D3D12_COMMAND_LIST_TYPE_DIRECT ? queue : nullptr;
+}
+
+void CallResetHandler();
+
+// A swapchain presents that isn't the one we draw on. False: its queue isn't known (yet), nothing can be drawn.
+bool Follow(IDXGISwapChain* sc) {
+    ID3D12CommandQueue* queue = nullptr;
+    AcquireSRWLockExclusive(&g_madeLock);
+    for (Made& x : g_made)
+        if (x.sc == sc && x.queue)
+            queue = x.queue, queue->AddRef();
+    ReleaseSRWLockExclusive(&g_madeLock);
+    const bool late = !queue;
+    if (late) {
+        if (!g_pathKnown.load(std::memory_order_acquire))
+            return false;
+        queue = QueueInside(sc);
+        if (!queue) {
+            g_pathKnown = false;
+            Log(3, "gfx: the running swapchain's queue was not found: the menu can't be drawn");
+            return false;
+        }
+        queue->AddRef();
+    }
+    CallResetHandler();
+    DXGI_SWAP_CHAIN_DESC d{};
+    sc->GetDesc(&d);
+    g_window = d.OutputWindow;
+    if (ID3D12CommandQueue* old = g_queue.exchange(queue))
+        old->Release();
+    g_swapChain = sc;
+    Log(1, "gfx: drawing on swapchain %p%s, window %p (%ux%u, %u buffers, format %u), queue %p", (void*)sc, late ? " (made before us)" : "",
+        (void*)d.OutputWindow, d.BufferDesc.Width, d.BufferDesc.Height, d.BufferCount, unsigned(d.BufferDesc.Format), (void*)queue);
+    return true;
+}
+
 void CallPresentHandler(void* sc) {
+    if (sc != g_swapChain.load(std::memory_order_acquire) && !Follow(static_cast<IDXGISwapChain*>(sc)))
+        return;
     g_presents.fetch_add(1, std::memory_order_relaxed);
     if (!(g_flags.load(std::memory_order_relaxed) & 8))
         g_flags.fetch_or(8);
@@ -226,10 +311,7 @@ HRESULT STDMETHODCALLTYPE HkCreateSwapChainForHwnd(IDXGIFactory2* f, IUnknown* d
     if (SUCCEEDED(hr) && result && *result) {
         ID3D12CommandQueue* q = nullptr;
         if (device && SUCCEEDED(device->QueryInterface(__uuidof(ID3D12CommandQueue), reinterpret_cast<void**>(&q))))
-            if (ID3D12CommandQueue* old = g_queue.exchange(q))
-                old->Release();
-        g_swapChain = *result;
-        g_window = hwnd;
+            Remember(*result, q);
         IDXGISwapChain3* sc3 = nullptr;  // the host presents and resizes through IDXGISwapChain3
         if (SUCCEEDED((*result)->QueryInterface(__uuidof(IDXGISwapChain3), reinterpret_cast<void**>(&sc3))) && sc3) {
             HookSwapChain(sc3, true);
@@ -244,6 +326,98 @@ HRESULT STDMETHODCALLTYPE HkCreateSwapChainForHwnd(IDXGIFactory2* f, IUnknown* d
             desc ? unsigned(desc->Format) : 0, (void*)q);
     }
     return hr;
+}
+
+bool FindQueuePath(void* sc, void* queue, QueuePath& p) {
+    for (int a = 8; a < 0x400; a += 8) {
+        void* v = nullptr;
+        if (ReadPtr(static_cast<char*>(sc) + a, v) && v == queue)
+            return p.first = a, p.second = -1, true;
+    }
+    for (int a = 8; a < 0x400; a += 8) {
+        void *v = nullptr, *w = nullptr;
+        if (!ReadPtr(static_cast<char*>(sc) + a, v) || uintptr_t(v) < 0x10000 || uintptr_t(v) % 8)
+            continue;
+        for (int b = 8; b < 0x800 && ReadPtr(static_cast<char*>(v) + b, w); b += 8)
+            if (w == queue)
+                return p.first = a, p.second = b, true;
+    }
+    return false;
+}
+
+// All swapchains share one method table, so a small one of our own on a window that is never shown is enough to hook the
+// running one; its first Present then finds its queue (Follow).
+void AttachRunning() {
+    IDXGIFactory2* f = nullptr;
+    ID3D12Device* dev = nullptr;
+    ID3D12CommandQueue* q = nullptr;
+    IDXGISwapChain1* sc = nullptr;
+    IDXGISwapChain3* sc3 = nullptr;
+    HWND w = nullptr;
+    const char* failed = "factory";
+    HRESULT hr = g_realFactory1(__uuidof(IDXGIFactory2), reinterpret_cast<void**>(&f));
+    HMODULE d3d = GetModuleHandleW(L"d3d12.dll");
+    auto create = d3d ? reinterpret_cast<PFN_D3D12_CREATE_DEVICE>(reinterpret_cast<void*>(GetProcAddress(d3d, "D3D12CreateDevice"))) : nullptr;
+    if (SUCCEEDED(hr) && create) {
+        failed = "device";
+        hr = create(nullptr, D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device), reinterpret_cast<void**>(&dev));
+    }
+    if (dev) {
+        failed = "swapchain";
+        D3D12_COMMAND_QUEUE_DESC qd{};
+        hr = dev->CreateCommandQueue(&qd, __uuidof(ID3D12CommandQueue), reinterpret_cast<void**>(&q));
+        w = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, L"STATIC", L"", WS_POPUP, 0, 0, 64, 64, nullptr, nullptr, nullptr, nullptr);
+        DXGI_SWAP_CHAIN_DESC1 d{};
+        d.Width = d.Height = 64, d.Format = DXGI_FORMAT_R8G8B8A8_UNORM, d.SampleDesc.Count = 1, d.BufferCount = 2;
+        d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT, d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+        auto make = reinterpret_cast<CreateSwapChainForHwndFn>(OriginalOf(f, 15));  // not through our own hook
+        if (q && w && make)
+            hr = make(f, q, w, &d, nullptr, nullptr, &sc);
+    }
+    if (sc && SUCCEEDED(sc->QueryInterface(__uuidof(IDXGISwapChain3), reinterpret_cast<void**>(&sc3))) && sc3) {
+        failed = "queue";
+        QueuePath p;
+        if (ReadPtr(q, p.vtable) && FindQueuePath(sc3, q, p)) {
+            failed = nullptr;
+            g_queuePath = p;
+            g_pathKnown.store(true, std::memory_order_release);
+            HookSwapChain(sc3, true);
+            Log(1, "gfx: loaded after the game's window, taking over its swapchain (queue at +0x%X%s)", p.first, p.second < 0 ? "" : ", one further in");
+        }
+    }
+    if (failed)
+        Log(3, "gfx: can't attach to the running game: %s (0x%08lX): the menu can't be drawn", failed, (unsigned long)hr);
+    for (IUnknown* u : {static_cast<IUnknown*>(sc3), static_cast<IUnknown*>(sc), static_cast<IUnknown*>(q), static_cast<IUnknown*>(dev), static_cast<IUnknown*>(f)})
+        if (u)
+            u->Release();
+    if (w)
+        DestroyWindow(w);
+}
+
+bool HasWindow() {
+    bool found = false;
+    EnumWindows([](HWND w, LPARAM p) -> BOOL {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(w, &pid);
+        RECT r{};
+        if (pid != GetCurrentProcessId() || !IsWindowVisible(w) || !GetClientRect(w, &r) || r.right < 320 || r.bottom < 200)
+            return TRUE;
+        *reinterpret_cast<bool*>(p) = true;
+        return FALSE;
+    }, reinterpret_cast<LPARAM>(&found));
+    return found;
+}
+
+// A window for 3 seconds and still nothing to draw on: its swapchain was made before us.
+DWORD WINAPI WatchForRunning(void*) {
+    for (int with = 0; with < 3;) {
+        Sleep(1000);
+        if (g_swapChain.load())
+            return 0;
+        with = HasWindow() && GetModuleHandleW(L"d3d12.dll") ? with + 1 : 0;
+    }
+    AttachRunning();
+    return 0;
 }
 
 void HookFactory(void* factory) {
@@ -325,7 +499,11 @@ void InstallImports() {
 // Loaded as a mod, the factory the window's swapchain comes from may exist already. All factories share one method
 // table, so a factory of our own is enough to hook it.
 void HookFactories() {
-    if ((g_flags.load() & 2) || !g_realFactory1)
+    if (g_flags.load() & 2)
+        return;
+    if (HMODULE dxgi = GetModuleHandleW(L"dxgi.dll"); !g_realFactory1 && dxgi)
+        g_realFactory1 = reinterpret_cast<CreateFactory1Fn>(reinterpret_cast<void*>(GetProcAddress(dxgi, "CreateDXGIFactory1")));
+    if (!g_realFactory1)
         return;
     IUnknown* f = nullptr;
     HRESULT hr = g_realFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&f));
@@ -335,6 +513,8 @@ void HookFactories() {
     }
     if (!(g_flags.load() & 2))
         Log(3, "gfx: no factory to hook (0x%08lX): the menu can't be drawn", (unsigned long)hr);
+    else if (HANDLE t = CreateThread(nullptr, 0, WatchForRunning, nullptr, 0, nullptr))
+        CloseHandle(t);
 }
 
 void SetLog(void (*log)(int, const char*)) {

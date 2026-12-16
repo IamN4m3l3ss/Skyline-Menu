@@ -62,7 +62,7 @@ std::vector<int> g_stack;                        // [0] is the tab
 std::vector<std::pair<int, Icon>> g_tabs;        // page, icon
 int g_hotkeysPage = -1;
 bool g_pad = false;                              // hints: pad buttons or keys
-bool g_open = false;
+std::atomic<bool> g_open{false};
 float g_alpha = 0;   // open/close fade
 float g_selY = -1;   // animated highlight position (row), -1 = jump
 float g_tabX = -1;   // animated tab underline (tab index)
@@ -79,6 +79,7 @@ std::atomic<bool> g_editing{false};
 struct Toast {
     std::string text;
     double born = -1;  // set when first drawn
+    bool stay = false, leave = false;  // stays until the menu is opened; leave: fade out now
 };
 std::mutex g_toastMutex;
 std::deque<Toast> g_toasts;
@@ -488,8 +489,7 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float size, ImU32 col) {
 
 void DrawToasts(ImDrawList* dl, float W, float s, double now) {
     std::lock_guard<std::mutex> lock(g_toastMutex);
-    while (!g_toasts.empty() && g_toasts.front().born >= 0 && now - g_toasts.front().born > kToastLife)
-        g_toasts.pop_front();
+    std::erase_if(g_toasts, [&](Toast& t) { return !t.stay && !t.leave && t.born >= 0 && now - t.born > kToastLife; });
     float y = 40 * s;
     const float w = 380 * s, pad = 14 * s, size = 18 * s;
     int shown = 0;
@@ -498,7 +498,11 @@ void DrawToasts(ImDrawList* dl, float W, float s, double now) {
             break;
         if (t.born < 0)
             t.born = now;
+        if (t.leave)
+            t.stay = t.leave = false, t.born = now - kToastLife + 0.4;
         double age = now - t.born;
+        if (t.stay)
+            age = std::min(age, 1.0);
         float a = float(std::min({1.0, age / 0.18, (kToastLife - age) / 0.4}));
         a = std::clamp(a, 0.0f, 1.0f);
         float slide = (1 - a) * 24 * s;
@@ -658,6 +662,25 @@ std::wstring g_hkPath;
 std::atomic<bool> g_binding{false};
 std::string g_bindKey, g_bindLabel;          // render thread: the item being bound
 
+constexpr const char *kOpenKeyId = "Skyline/Open Key", *kOpenPadId = "Skyline/Open Pad";
+constexpr int kOpenKeys[] = {VK_F4, VK_F9, VK_F12};  // the first free one
+constexpr uint16_t kOpenPads[] = {0x0204, 0x0208, 0x0104};  // RB + left, RB + right, LB + left
+std::atomic<int> g_openKey{kOpenKeys[0]};
+std::atomic<uint16_t> g_openPad{kOpenPads[0]};
+std::atomic<bool> g_openKeyPicked{false}, g_openPadPicked{false}, g_bindingOpen{false};
+
+// "" = can open the menu
+std::string WhyNotOpen(uint32_t code) {
+    const uint32_t v = code & 0xFFFF;
+    if (code & kHotkeyPad)
+        return v & (v - 1) ? "" : "Hold at least two buttons";
+    for (int k : {VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_BACK, VK_F3, VK_SPACE, VK_SHIFT, VK_LSHIFT, VK_LCONTROL,
+                  int('Q'), int('E'), int('W'), int('A'), int('S'), int('D')})
+        if (int(v) == k)
+            return HotkeyName(code) + " is needed elsewhere";
+    return v >= VK_NUMPAD0 && v <= VK_NUMPAD9 ? "The numpad moves in the menu" : "";
+}
+
 uint32_t HotkeyOf(const std::string& key) {
     std::lock_guard lk(g_hkMutex);
     for (auto& [k, c] : g_hotkeys)
@@ -675,6 +698,11 @@ void SaveHotkeys() {
             snprintf(v, sizeof v, "%s:%X", (c & kHotkeyPad) ? "P" : "K", c & 0xFFFF);
             text += k + "=" + v + "\n";
         }
+        char v[64];
+        if (g_openKeyPicked)
+            snprintf(v, sizeof v, "%s=K:%X\n", kOpenKeyId, g_openKey.load()), text += v;
+        if (g_openPadPicked)
+            snprintf(v, sizeof v, "%s=P:%X\n", kOpenPadId, g_openPad.load()), text += v;
     }
     if (g_hkPath.empty())
         return;
@@ -702,13 +730,31 @@ void StartBind(Page& p, Item& it) {
         return Notify("Hotkeys work on switches, choices and actions");
     g_bindKey = KeyOf(p, it);
     g_bindLabel = it.label;
+    g_bindingOpen = false;
     g_binding = true;
 }
 
 void FinishBind(uint32_t result) {
     g_binding = false;
+    const bool open = g_bindingOpen.exchange(false);
     if (result == kBindCancel)
         return;
+    if (open) {
+        if (result == kBindClear)
+            result = g_bindKey == kOpenPadId ? kHotkeyPad | kOpenPads[0] : kHotkeyKey | uint32_t(kOpenKeys[0]);
+        if (std::string why = WhyNotOpen(result); !why.empty())
+            return Notify(why);
+        {
+            std::lock_guard lk(g_hkMutex);
+            std::erase_if(g_hotkeys, [&](auto& kv) { return kv.second == result; });
+        }
+        if (result & kHotkeyPad)
+            g_openPad = uint16_t(result), g_openPadPicked = true;
+        else
+            g_openKey = int(result & 0xFF), g_openKeyPicked = true;
+        SaveHotkeys();
+        return Notify("Skyline opens with " + HotkeyName(kHotkeyKey | uint32_t(g_openKey.load())) + " or " + HotkeyName(kHotkeyPad | g_openPad.load()));
+    }
     if (Page* p = Current(); p && g_hotkeysPage >= 0 && p == &g_pages[g_hotkeysPage])
         Refresh();
     if (result == kBindClear) {
@@ -763,7 +809,18 @@ void LoadHotkeys(const std::wstring& path) {
             uint32_t c = uint32_t(strtoul(s.c_str() + eq + 3, nullptr, 16)) & 0xFFFF;
             if (!c)
                 continue;
-            v.push_back({s.substr(0, eq), c | (s[eq + 1] == 'P' ? kHotkeyPad : kHotkeyKey)});
+            const uint32_t code = c | (s[eq + 1] == 'P' ? kHotkeyPad : kHotkeyKey);
+            const std::string id = s.substr(0, eq);
+            if (id == kOpenKeyId || id == kOpenPadId) {
+                if ((id == kOpenPadId) != bool(code & kHotkeyPad) || !WhyNotOpen(code).empty())
+                    continue;
+                if (code & kHotkeyPad)
+                    g_openPad = uint16_t(code), g_openPadPicked = true;
+                else
+                    g_openKey = int(code & 0xFF), g_openKeyPicked = true;
+                continue;
+            }
+            v.push_back({id, code});
         }
         fclose(f);
     }
@@ -772,6 +829,36 @@ void LoadHotkeys(const std::wstring& path) {
 }
 
 bool Binding() { return g_binding.load(); }
+bool BindingOpen() { return g_bindingOpen.load(); }
+int OpenKey() { return g_openKey.load(); }
+uint16_t OpenPad() { return g_openPad.load(); }
+
+void BindOpen(bool pad) {
+    g_bindKey = pad ? kOpenPadId : kOpenKeyId;
+    g_bindLabel = "Open";
+    g_bindingOpen = true;
+    g_binding = true;
+}
+
+bool MoveOpen(const std::vector<int>& takenKeys, uint16_t takenPad) {
+    bool changed = false;
+    std::lock_guard lk(g_hkMutex);
+    auto used = [](uint32_t code) { return std::any_of(g_hotkeys.begin(), g_hotkeys.end(), [&](auto& kv) { return kv.second == code; }); };
+    auto taken = [&](int k) { return std::find(takenKeys.begin(), takenKeys.end(), k) != takenKeys.end(); };
+    if (!g_openKeyPicked && taken(g_openKey))
+        for (int k : kOpenKeys)
+            if (!taken(k) && !used(kHotkeyKey | uint32_t(k))) {
+                g_openKey = k, changed = true;
+                break;
+            }
+    if (!g_openPadPicked && takenPad == g_openPad)
+        for (uint16_t p : kOpenPads)
+            if (p != takenPad && !used(kHotkeyPad | p)) {
+                g_openPad = p, changed = true;
+                break;
+            }
+    return changed;
+}
 
 int HotkeyCount() {
     std::lock_guard lk(g_hkMutex);
@@ -980,8 +1067,31 @@ void Clear() {
 void Notify(const std::string& text) {
     std::lock_guard<std::mutex> lock(g_toastMutex);
     g_toasts.push_back(Toast{text, -1});
-    while (g_toasts.size() > 8)
-        g_toasts.pop_front();
+    for (auto it = g_toasts.begin(); g_toasts.size() > 8 && it != g_toasts.end();)
+        it = it->stay ? it + 1 : g_toasts.erase(it);
+}
+
+static std::vector<std::string> g_later;  // under g_toastMutex
+static std::atomic<bool> g_inGame{false};
+static void Stay(const std::string& text) {  // g_toastMutex held
+    g_toasts.push_front(Toast{text + "\nOpen the menu to dismiss", -1, !g_open});
+}
+void NotifyInGame(const std::string& text) {
+    std::lock_guard<std::mutex> lock(g_toastMutex);
+    if (g_inGame)
+        Stay(text);
+    else
+        g_later.push_back(text);
+}
+
+void InGame() {
+    if (g_inGame)
+        return;
+    std::lock_guard<std::mutex> lock(g_toastMutex);
+    g_inGame = true;
+    for (auto& t : g_later)
+        Stay(t);
+    g_later.clear();
 }
 
 void SetFonts(void* body, void* bold, void* title, void* heading) {
@@ -1003,8 +1113,12 @@ void SetOpen(bool open) {
     g_open = open && !g_tabs.empty();
     if (!g_open)
         EndEdit();
-    if (g_open)
+    if (g_open) {
         g_selY = -1;
+        std::lock_guard<std::mutex> lock(g_toastMutex);
+        for (Toast& t : g_toasts)
+            t.leave = t.stay;
+    }
 }
 
 bool Visible() { return g_open || g_alpha > 0.002f; }
@@ -1065,7 +1179,7 @@ void UpdateInner(const Input& in, float dt) {
         if (in.bound)
             FinishBind(in.bound);
         else if (!g_open)
-            g_binding = false;
+            g_binding = g_bindingOpen = false;
         return;  // nothing else while waiting for the key
     }
     if (in.toggle)

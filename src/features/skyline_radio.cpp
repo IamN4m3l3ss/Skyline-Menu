@@ -51,6 +51,8 @@ void RadioStep(Handle ped) {
     // screen faded in. Unknown state (natives missing) = not ready.
     bool ready = N_LOADING_SCREEN.n && N_FADED_IN.n && !(CallInt(N_LOADING_SCREEN, Args()) & 0xFF) &&
                  (CallInt(N_FADED_IN, Args()) & 0xFF);
+    if (ready)
+        menu::InGame();
     g_screenOk.store(ready, std::memory_order_relaxed);
     if (!ready)
         g_worldReadySince = -1;

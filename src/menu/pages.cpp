@@ -398,6 +398,12 @@ static void BuildSettingsTab(int settings) {
     menu::AddSubmenu(settings, "Hotkeys", "", keys).right = [] {
         return std::to_string(menu::HotkeyCount());
     };
+    menu::AddAction(settings, "Open Key", "", [] { menu::BindOpen(false); }).right = [] {
+        return menu::HotkeyName(menu::kHotkeyKey | uint32_t(menu::OpenKey()));
+    };
+    menu::AddAction(settings, "Open on Controller", "", [] { menu::BindOpen(true); }).right = [] {
+        return menu::HotkeyName(menu::kHotkeyPad | menu::OpenPad());
+    };
     menu::AddList(settings, "Menu Size", "", &g_menuSize, {"Small", "Normal", "Large"}, ApplyMenuLook);
     menu::AddList(settings, "Colour", "", &g_menuColour, menu::kColours, ApplyMenuLook);
 #if SKYLINE_DEBUG

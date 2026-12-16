@@ -1,2 +1,2 @@
 #pragma once
-#define SKYLINE_VERSION "0.1.0"
+#define SKYLINE_VERSION "0.1.1"

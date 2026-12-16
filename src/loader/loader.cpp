@@ -389,6 +389,7 @@ DWORD WINAPI MainThread(LPVOID) {
     g_host.SetInputBlock = gfx::SetInputBlock;
     g_host.HookReplace = hooks::Replace;
     g_host.HookSetReplace = hooks::SetReplace;
+    g_host.hookInside = 1;
 
     // the host loads mods before it maps the title: wait for it (up to 15 minutes: shader compilation can be long
     // before the title starts, but the image is mapped early).

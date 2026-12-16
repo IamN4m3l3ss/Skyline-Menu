@@ -91,6 +91,9 @@ struct SkyHostApi {
     int32_t (*HookReplace)(uintptr_t target, const uint8_t* expected, uint32_t len, const char* name, char* err,
                            uint32_t errLen);
     bool (*HookSetReplace)(int32_t slot, SkyReplaceFn fn, void* user);
+
+    // Nonzero: a pre-call hook may also sit inside a function, past its first instructions (any stack alignment).
+    uintptr_t hookInside;
 };
 
 // True when the running loader's table includes `field` (older loaders have a shorter table).

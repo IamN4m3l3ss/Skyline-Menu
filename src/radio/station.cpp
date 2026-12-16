@@ -113,16 +113,15 @@ std::atomic<uint64_t> g_packHandle{0};  // the pack handle the last lookup of ou
 int32_t g_textSlot = -1;
 bool g_textHooked = false;
 
-bool OnTextLookup(void*, const SkyPreCallRegs* r, uint64_t* ret) {
+// The game's own lookup always runs (see SwapName); this only notes which pack the wheel asks.
+void OnTextLookup(void*, const SkyPreCallRegs* r) {
     uint32_t k = g_watchKey.load(std::memory_order_relaxed);
     if (!k || uint32_t(r->rdx) != k)
-        return false;
+        return;
     g_lookups.fetch_add(1, std::memory_order_relaxed);
     uint64_t h = 0;
     if (r->rcx && probe::Read(r->rcx, &h, sizeof h) && h)
         g_packHandle.store(h, std::memory_order_relaxed);
-    (void)ret;
-    return false;  // the game's own lookup always runs (see SwapName)
 }
 
 uintptr_t TextEntryOf(Block* b) {
@@ -292,8 +291,8 @@ bool HookText(std::string& why) {
     if (!Check(why))
         return false;
     const SkyHostApi* h = core::Host();
-    if (!SKY_HOST_HAS(h, HookReplace) || !SKY_HOST_HAS(h, HookSetReplace)) {
-        why = "the running loader has no replace hooks (restart the game for the new loader)";
+    if (!SKY_HOST_HAS(h, hookInside)) {
+        why = "the running loader is too old (restart the game for the new one)";
         return false;
     }
     const Address& a = addr::text_lookup;
@@ -303,19 +302,18 @@ bool HookText(std::string& why) {
     }
     // The loader compares the live bytes itself.
     char err[256] = {};
-    int32_t slot = h->HookReplace(a.at, a.bytes.data(), 32, "text lookup", err,
-                                  sizeof err);
+    int32_t slot = h->HookPreCall(a.HookAt(), a.bytes.data() + a.skip, uint32_t(a.bytes.size()) - a.skip, "text lookup", err, sizeof err);
     if (slot < 0) {
         why = std::string("text lookup: ") + err;
         return false;
     }
-    if (!h->HookSetReplace(slot, OnTextLookup, nullptr)) {
+    if (!h->HookSetHandler(slot, OnTextLookup, nullptr)) {
         why = "text lookup: handler not set";
         return false;
     }
     uint8_t live = 0;
-    if (!probe::Read(a.at, &live, 1) || live != 0xE9) {
-        why = "text lookup: no jump at the entry after hooking";
+    if (!probe::Read(a.HookAt(), &live, 1) || live != 0xE9) {
+        why = "text lookup: no jump there after hooking";
         return false;
     }
     g_textSlot = slot;
@@ -351,7 +349,7 @@ void Shutdown() {
     // The name swap stays across a core unload, as the station does: our text lives in the never-freed block, and
     // the next core finds the swap record there.
     if (g_textHooked && g_textSlot >= 0)
-        core::Host()->HookSetReplace(g_textSlot, nullptr, nullptr);
+        core::Host()->HookSetHandler(g_textSlot, nullptr, nullptr);
     g_textHooked = false;
     g_serveEntry = 0;
 }

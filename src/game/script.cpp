@@ -19,7 +19,7 @@ namespace {
 
 // The script VM interpreter (rage scrThread run loop): 30,299 bytes at title+0x3DE2550 (VISE profile
 // "script_tick"); rcx = the script thread context, whose byte at +0x10 is 1 while it runs (its first check).
-constexpr uint32_t kPrologueLen = 19;  // push r15..rbx, sub rsp,0x4D8: handed to the loader as expected bytes
+constexpr uint32_t kHookBytes = 9;  // the vmovdqa after the prologue (push r15..rbx, sub rsp,0x4D8; rcx is still the argument there)
 
 struct Task {
     std::function<void()> fn;
@@ -209,7 +209,7 @@ void OnTick(void*, const SkyPreCallRegs* regs) {
 
 bool Init() {
     const SkyHostApi* h = core::Host();
-    if (!SKY_HOST_HAS(h, HookPreCall) || !SKY_HOST_HAS(h, HookSetHandler)) {
+    if (!SKY_HOST_HAS(h, HookPreCall) || !SKY_HOST_HAS(h, HookSetHandler) || !SKY_HOST_HAS(h, hookInside)) {
         g_why = "the running loader has no hook support (restart the game with the new skyline.dll)";
         LOG_W("script: %s", g_why.c_str());
         return false;
@@ -219,11 +219,11 @@ bool Init() {
         LOG_W("script: %s", g_why.c_str());
         return false;
     }
-    const uintptr_t target = addr::script_interpreter.at;
-    const bool rehook = addr::script_interpreter.hooked;  // after a core reload the entry holds our own jump
-    // Nothing branches into the bytes the jump replaces (target+1 .. +18).
+    const uintptr_t target = addr::script_interpreter.HookAt();
+    const bool rehook = addr::script_interpreter.hooked;  // after a core reload our own jump is there
+    // Nothing branches into the bytes the jump replaces.
     if (!rehook) {
-        json xr = probe::XrefsTo(target + 1, kPrologueLen - 1, 4);
+        json xr = probe::XrefsTo(target + 1, kHookBytes - 1, 4);
         if (xr.value("count", 0) != 0) {
             g_why = "code branches into the interpreter's prologue: " + xr["xrefs"].dump();
             LOG_W("script: %s", g_why.c_str());
@@ -231,7 +231,7 @@ bool Init() {
         }
     }
     char err[512] = {};
-    int32_t slot = h->HookPreCall(target, addr::script_interpreter.bytes.data(), kPrologueLen, "script interpreter", err, sizeof(err));
+    int32_t slot = h->HookPreCall(target, addr::script_interpreter.bytes.data() + addr::script_interpreter.skip, kHookBytes, "script interpreter", err, sizeof(err));
     if (slot < 0) {
         g_why = std::string("hook refused: ") + err;
         LOG_W("script: %s", g_why.c_str());

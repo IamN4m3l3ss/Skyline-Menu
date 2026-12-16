@@ -572,8 +572,6 @@ std::atomic<uint64_t> g_padSeen{0};
 using XInputGetStateFn = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
 
 constexpr int kBindKey = VK_F3;  // hotkey for the selected item (owner asked for pad Y; F3 sits next to F4)
-constexpr int kOpenKey = VK_F4;  // owner's choice
-constexpr WORD kPadOpenChord = XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_DPAD_LEFT;  // owner, 2026-12-13
 
 // While the menu is open the game gets only what walks and drives: W A S D, Shift (sprint / aircraft pitch), in a
 // vehicle also Space (handbrake) and Ctrl, on a pad the sticks and, in a vehicle, the triggers (stock bindings of
@@ -586,7 +584,7 @@ bool MenuBlocksKey(int vk, bool driving) {
     case VK_SPACE: case VK_CONTROL: case VK_LCONTROL: case VK_RCONTROL:
         return !driving;
     }
-    return vk < VK_F1 || vk > VK_F24 || vk == kOpenKey || vk == kBindKey;
+    return vk < VK_F1 || vk > VK_F24 || vk == menu::OpenKey() || vk == kBindKey;
 }
 
 // The host also latches mouse buttons and the wheel from window messages, past GetAsyncKeyState. A thread message hook
@@ -755,6 +753,36 @@ struct Repeat {
     }
 };
 
+// VISE's own menu is loaded: its keys (vise-menu-settings.json beside it; Insert and RB + D-pad left if there is none) stay
+// its own, ours move. True once it was found.
+bool MakeRoomForVise() {
+    HMODULE m = GetModuleHandleW(L"vise-menu.asi");
+    if (!m)
+        return false;
+    int key = VK_INSERT, combo = 0;
+    bool pad = true;
+    wchar_t path[MAX_PATH * 2] = {};
+    const DWORD n = GetModuleFileNameW(m, path, MAX_PATH * 2);
+    if (wchar_t* slash = n && n < MAX_PATH * 2 ? wcsrchr(path, L'\\') : nullptr) {
+        slash[1] = 0;
+        std::ifstream f((std::wstring(path) + L"vise-menu-settings.json").c_str(), std::ios::binary);
+        if (json j = json::parse(f, nullptr, false); j.is_object()) {
+            auto num = [&](const char* k, int& v) { if (j.contains(k) && j[k].is_number()) v = j[k].get<int>(); };
+            num("toggle_vk", key), num("gamepad_combo", combo);
+            if (j.contains("gamepad_enabled") && j["gamepad_enabled"].is_boolean())
+                pad = j["gamepad_enabled"].get<bool>();
+        }
+    }
+    static constexpr uint16_t kCombos[] = {0x0204, 0x1200, 0x0104, 0x0108};  // RB + left, RB + A, LB + left, LB + right
+    const bool moved = menu::MoveOpen({key, key == VK_F4 ? VK_INSERT : key}, pad ? kCombos[combo >= 0 && combo < 4 ? combo : 0] : 0);
+    const std::string open = menu::HotkeyName(menu::kHotkeyKey | uint32_t(menu::OpenKey())) + " or " + menu::HotkeyName(menu::kHotkeyPad | menu::OpenPad());
+    LOG_I("overlay: VISE's menu is on too (%s%s); ours opens with %s%s", menu::HotkeyName(menu::kHotkeyKey | uint32_t(key)).c_str(),
+          pad ? ", pad" : "", open.c_str(), moved ? " now" : "");
+    if (moved)
+        menu::NotifyInGame("VISE's menu is on too. Skyline now opens with " + open);
+    return true;
+}
+
 void InputThread() {
     HMODULE xi = LoadLibraryW(L"xinput1_4.dll");
     auto getState = xi ? reinterpret_cast<XInputGetStateFn>(GetProcAddress(xi, "XInputGetState")) : nullptr;
@@ -777,9 +805,12 @@ void InputThread() {
     const SkyHostApi* h = core::Host();
     bool canBlock = SKY_HOST_HAS(h, SetInputBlock);
 
+    double nextMenuCheck = 0;
     while (!g_inputStop.load()) {
         Sleep(8);
         double now = h->Now();
+        if (now >= nextMenuCheck)  // it may be loaded after us
+            nextMenuCheck = MakeRoomForVise() ? 1e18 : now + 2.0;
         bool focus = Focused();
         auto key = [&](int vk) { return focus && GetAsyncKeyState(vk) < 0; };
 
@@ -823,15 +854,19 @@ void InputThread() {
             std::fill(std::begin(digitWas), std::end(digitWas), true);  // a held key is not typed on entry
             bsWas = true;
         }
-        bool toggle = key(kOpenKey) || (pad & kPadOpenChord) == kPadOpenChord;
-        bool up = key(VK_UP) || nav(VK_NUMPAD8) || (pad & XINPUT_GAMEPAD_DPAD_UP);
-        bool down = key(VK_DOWN) || nav(VK_NUMPAD2) || (pad & XINPUT_GAMEPAD_DPAD_DOWN);
-        bool left = !(pad & XINPUT_GAMEPAD_RIGHT_SHOULDER) &&
-                    (key(VK_LEFT) || nav(VK_NUMPAD4) || (pad & XINPUT_GAMEPAD_DPAD_LEFT));
-        bool right = key(VK_RIGHT) || nav(VK_NUMPAD6) || (pad & XINPUT_GAMEPAD_DPAD_RIGHT);
-        bool select = key(VK_RETURN) || nav(VK_NUMPAD5) || (pad & XINPUT_GAMEPAD_A);
-        bool back = nav(VK_BACK) || nav(VK_NUMPAD0) || (pad & XINPUT_GAMEPAD_B);
-        bool bind = nav(kBindKey) || (pad & XINPUT_GAMEPAD_Y);
+        const int openKey = menu::OpenKey();
+        const WORD openPad = menu::OpenPad();
+        bool toggle = key(openKey) || (pad & openPad) == openPad;
+        // With the rest of the opening chord held, its buttons don't also move in the menu.
+        constexpr WORD kDpad = XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_DPAD_RIGHT;
+        const WORD chordRest = openPad & ~kDpad, padNav = chordRest && (pad & chordRest) == chordRest ? WORD(pad & ~openPad) : pad;
+        bool up = key(VK_UP) || nav(VK_NUMPAD8) || (padNav & XINPUT_GAMEPAD_DPAD_UP);
+        bool down = key(VK_DOWN) || nav(VK_NUMPAD2) || (padNav & XINPUT_GAMEPAD_DPAD_DOWN);
+        bool left = key(VK_LEFT) || nav(VK_NUMPAD4) || (padNav & XINPUT_GAMEPAD_DPAD_LEFT);
+        bool right = key(VK_RIGHT) || nav(VK_NUMPAD6) || (padNav & XINPUT_GAMEPAD_DPAD_RIGHT);
+        bool select = key(VK_RETURN) || nav(VK_NUMPAD5) || (padNav & XINPUT_GAMEPAD_A);
+        bool back = nav(VK_BACK) || nav(VK_NUMPAD0) || (padNav & XINPUT_GAMEPAD_B);
+        bool bind = nav(kBindKey) || (padNav & XINPUT_GAMEPAD_Y);
 
         bool tabL = nav('Q'), tabR = nav('E'), shoulderL = false, shoulderR = false;
         if (pad == XINPUT_GAMEPAD_LEFT_SHOULDER || pad == XINPUT_GAMEPAD_RIGHT_SHOULDER) {
@@ -853,7 +888,7 @@ void InputThread() {
         if (menu::Binding()) {
             auto anyKey = [&]() -> int {
                 for (int vk = 0x08; vk <= 0xFE; vk++) {
-                    if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || vk == kOpenKey || vk == kBindKey)
+                    if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || (vk == openKey && !menu::BindingOpen()) || vk == kBindKey)
                         continue;
                     if (key(vk))
                         return vk;
@@ -925,7 +960,8 @@ void InputThread() {
                 rUp.Fire(false, now), rDown.Fire(false, now), rLeft.Fire(false, now), rRight.Fire(false, now);
             }
         }
-        wasToggle = toggle, wasSelect = select, wasBack = back, wasBind = bind, wasTabL = tabL, wasTabR = tabR;
+        // What was just picked to open the menu is still held: not a press.
+        wasToggle = toggle || bound || menu::Binding(), wasSelect = select, wasBack = back, wasBind = bind, wasTabL = tabL, wasTabR = tabR;
 
         // Only moving reaches the game while the menu is open (or a hotkey is being set). What is still held when it
         // closes stays hidden until let go, so closing with Backspace or B is not a fresh press. F4 is always ours.
@@ -944,7 +980,7 @@ void InputThread() {
                     sticky[vk] = GetAsyncKeyState(vk) < 0;
                 keys[vk] = mine || sticky[vk];
             }
-            keys[kOpenKey] = 1;
+            keys[menu::OpenKey()] = 1;
             stickyPad = hold ? pad : WORD(stickyPad & pad);
             const bool holdTrig = hold && !driving;
             stickyTrig = trig && (holdTrig || (stickyTrig && !driving));
@@ -1103,7 +1139,8 @@ bool Init() {
     }
     g_hooked = true;
     g_why.clear();
-    LOG_I("overlay: menu on F4 or RB + D-pad left");
+    LOG_I("overlay: menu on %s or %s", menu::HotkeyName(menu::kHotkeyKey | uint32_t(menu::OpenKey())).c_str(),
+          menu::HotkeyName(menu::kHotkeyPad | menu::OpenPad()).c_str());
     return true;
 }
 

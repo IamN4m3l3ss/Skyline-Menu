@@ -1,4 +1,6 @@
-# Mod loader
+# Mod loader (archived)
+
+Skyline doesn't use this anymore: it is a plugin for [VISE](https://github.com/letilav0/VISE) now. It works, and is here for whoever can use it.
 
 Loads every `.dll` and `.asi` in the `mods` folder in the game folder.
 

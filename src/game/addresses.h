@@ -17,7 +17,12 @@ struct Address {
 
     const char* name;
     uintptr_t at = 0;
-    bool hooked = false;          // our own jump is at the entry already (left by a core before this one)
+    // Where our hook goes: the entry, or some instructions further on where another mod is known to hook the entry itself
+    // (VISE's script extender takes the first 19 bytes of the interpreter). Both fit then, in any order.
+    uintptr_t HookAt() const { return at + skip; }
+    uint32_t skip = 0;
+    bool hooked = false;          // our own jump is there already (left by a core before this one)
+    bool shared = false;          // another mod's jump is at the entry
     std::vector<uint8_t> bytes;   // the shipped bytes from the entry on (functions)
     std::string why = "the address list is not loaded";
     Address* next;

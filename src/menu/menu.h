@@ -97,11 +97,19 @@ constexpr uint32_t kHotkeyKey = 0x10000, kHotkeyPad = 0x20000;
 constexpr uint32_t kBindCancel = 1, kBindClear = 2;  // Input::bound results besides a code
 void LoadHotkeys(const std::wstring& path);
 bool Binding();                       // any thread: waiting for the key or pad chord to bind
+bool BindingOpen();                   // ... for opening the menu itself
+// What opens the menu: a virtual key, and a chord of XInput buttons. Saved in hotkeys.ini too, once the player picked one.
+int OpenKey();
+uint16_t OpenPad();
+void BindOpen(bool pad);              // from the Settings items: wait for a new one
+bool MoveOpen(const std::vector<int>& takenKeys, uint16_t takenPad);  // another menu uses these: use free ones, unless picked by the player. True: changed
 std::vector<uint32_t> HotkeyCodes();  // any thread: the codes in use
 std::string HotkeyName(uint32_t code);
 
 // Feed notifications (any thread). Shown a few seconds at the top right.
 void Notify(const std::string& text);
+void NotifyInGame(const std::string& text);  // once the loading screens are over; stays until the menu is opened
+void InGame();                               // they are (features)
 
 // Render thread
 struct Input {

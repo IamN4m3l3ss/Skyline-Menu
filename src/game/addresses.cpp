@@ -30,12 +30,23 @@ bool Check(Address& a, uintptr_t at, const json& e) {
         a.why = std::string(a.name) + ": other code than expected at " + probe::Describe(at);
         return false;
     }
+    a.skip = e.value("hook_at", 0u);
+    if (a.skip >= must)
+        a.skip = 0;
     if (std::equal(live.begin(), live.end(), a.bytes.begin()))
         return true;
-    a.hooked = e.value("hook", false) && must > 5 && live[0] == 0xE9 && std::equal(live.begin() + 5, live.end(), a.bytes.begin() + 5);
-    if (!a.hooked)
+    // Before our spot: the shipped bytes, or another mod's jump (E9 rel32, or FF 25 with the address behind it).
+    const bool front = std::equal(live.begin(), live.begin() + a.skip, a.bytes.begin());
+    a.shared = !front && (live[0] == 0xE9 || (live[0] == 0xFF && live[1] == 0x25));
+    auto from = live.begin() + a.skip;
+    auto expect = a.bytes.begin() + a.skip;
+    a.hooked = e.value("hook", false) && live.end() - from > 5 && *from == 0xE9 && std::equal(from + 5, live.end(), expect + 5);
+    const bool ok = (front || a.shared) && (a.hooked || std::equal(from, live.end(), expect));
+    if (!ok)
         a.why = std::string(a.name) + ": " + probe::Describe(at) + " was changed by something else";
-    return a.hooked;
+    else if (a.shared)
+        LOG_I("addresses: %s: another mod hooks it too, ours goes after its jump", a.name);
+    return ok;
 }
 
 }  // namespace
@@ -82,7 +93,7 @@ bool Init() {
     std::string missing;
     for (Address* a = Address::first; a; a = a->next) {
         ++all;
-        a->at = 0, a->hooked = false, a->bytes.clear();
+        a->at = 0, a->skip = 0, a->hooked = a->shared = false, a->bytes.clear();
         auto it = byName.find(a->name);
         if (it == byName.end()) {
             a->why = list.is_null() ? why : std::string(a->name) + " is not in the address list";

@@ -1,0 +1,14 @@
+Install
+
+1. Install VISE: https://github.com/letilav0/VISE/releases
+2. Close the game.
+3. Put skyline.asi and the skyline folder into VISE's plugins folder.
+
+Menu: F4, or RB + D-pad left on a controller. If VISE's own menu uses the same buttons, Skyline picks others and tells you.
+Change them in Settings.
+
+New version of Skyline: step 3 again, and replace the files.
+
+Remove: delete skyline.asi and the skyline folder.
+
+Doesn't show up? Look in skyline/logs/skyline.log and in VISE's vise.log.
