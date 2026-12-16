@@ -96,28 +96,36 @@ static void BuildPlayerTab(int player) {
     int fit = menu::AddPage("Fitness");
     menu::AddSubmenu(player, "Fitness", "", fit);
     {
-        menu::AddDivider(fit, "Bars");
-        menu::AddAction(fit, "Max Gym Stats", std::string() +
-                        Missing({&N_GET_ATTR_RANK, &N_SET_ATTR_RANK}), [] { g_reqGymMax = true; }).key = "Self/Max Gym Stats";
-        menu::AddToggle(fit, "Keep Maxed", "", &g_keepGymMax).key = "Self/Keep Maxed";
+        menu::AddDivider(fit, "Stats");
+        const std::string need = Missing({&N_GET_ATTR_RANK, &N_SET_ATTR_RANK, &N_STAT_SET_INT, &N_PERSCHAR_OF_PED, &N_PERSCHAR_HASH});
+        const char* const names[kGymBars] = {"Health", "Stamina", "Melee Stamina", "Focus"};
+        for (int i = 0; i < kGymBars; i++) {
+            menu::Item& it = menu::AddInt(fit, names[i], need, &g_gymBar[i], 0, 100, 5, [i] {
+                int v = g_gymBar[i].load();
+                Post([i, v] { GymSet(i, v); });
+            });
+            it.key = std::string("Fitness/Stat ") + names[i], it.noSave = true, it.wrap = false;
+        }
+        menu::AddAction(fit, "Max Stats", need, [] { Post([] { GymSet(-1, 100); }); }).key = "Self/Max Gym Stats";
+        menu::AddToggle(fit, "Lock Stats", need, &g_gymLock).noSave = true;
         menu::SetOnEnter(fit, [](menu::Page&) { Post([] { FitRefresh(); }); });
-        std::string fna = Missing({&N_STAT_GET_INT, &N_PERSCHAR_OF_PED, &N_PERSCHAR_HASH});
-        menu::AddDivider(fit, "Phone App");
+        std::string fna = Missing({&N_STAT_GET_INT, &N_STAT_SET_INT, &N_PERSCHAR_OF_PED, &N_PERSCHAR_HASH});
+        menu::AddDivider(fit, "Levels");
         auto lvl = [&](const char* label, std::atomic<int>* v, int hi, int which) {
-            menu::AddInt(fit, label, "Level in the phone's Fitness app" + fna, v, 1, hi, 1,
+            menu::Item& it = menu::AddInt(fit, label, (which ? "" : "Reload your save to see the muscle") + fna, v, 1, hi, 1,
                          [v, which] {
                              int x = v->load();
                              Post([x, which] {
                                  FitApply(which == 0 ? x : 0, which == 1 ? x : 0, which == 2 ? x : 0, false);
                              });
-                         })
-                .noSave = true;
+                         });
+            it.noSave = true, it.enterApplies = true;
         };
         lvl("Strength", &g_fitStr, 5, 0);
         lvl("Cardio", &g_fitCardio, 4, 1);
         lvl("Focus", &g_fitFocus, 4, 2);
-        menu::AddAction(fit, "Max All", std::string() + fna,
-                        [] { Post([] { FitApply(0, 0, 0, true); }); });
+        menu::AddAction(fit, "Max Levels", "Reload your save to see the muscle" + fna,
+                        [] { Post([] { FitApply(0, 0, 0, true); }); }).key = "Fitness/Max All";
     }
 }
 

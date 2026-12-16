@@ -186,6 +186,7 @@ inline Nat N_PERSCHAR_OF_PED{"PERSCHAR::_GET_PERSCHAR_INDEX_FROM_PED_INDEX"};  /
 inline Nat N_PERSCHAR_HASH{"PERSCHAR::_GET_PERSCHAR_INFO_HASH"};                // null-checked; live on Lucia: D058819F
 inline Nat N_SET_VELOCITY{"ENTITY::SET_ENTITY_VELOCITY"};  // handler title+0x3C14F10 read: entity + component null-checked
 inline Nat N_STAT_GET_INT{"STATS::STAT_ID_GET_INT"};  // handler + impl title+0xCA3540 read offline: unknown id -> false
+inline Nat N_STAT_SET_INT{"STATS::STAT_ID_SET_INT"};  // handler read offline, set live: applied a frame later
 inline Nat N_LOADING_SCREEN{"DLC::GET_IS_LOADING_SCREEN_ACTIVE"};  // handlers read offline: no arguments, plain getters
 inline Nat N_FADED_IN{"CAMERA::IS_SCREEN_FADED_IN"};
 inline Nat N_HEALTH_STATE{"PED::_GET_PED_HEALTH_STATE"};
@@ -344,6 +345,7 @@ inline Nat* kAll[] = {&N_PLAYER_PED_ID,
                &N_PERSCHAR_OF_PED,
                &N_PERSCHAR_HASH,
                &N_STAT_GET_INT,
+               &N_STAT_SET_INT,
                &N_SET_VELOCITY,
                &N_FADED_IN,
                &N_APPLY_ITEM,

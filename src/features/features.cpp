@@ -119,15 +119,8 @@ static void OnFrame(int frame) {
     const bool inVehicle = bool(PlayerVehicle(ped));
     g_inVehicle.store(inVehicle, std::memory_order_relaxed);
     camera::Tick(inVehicle, core::Host()->Now());
-    if (N_GET_ATTR_RANK.n && N_SET_ATTR_RANK.n) {
-        double now = core::Host()->Now();
-        if (g_reqGymMax.exchange(false))
-            GymMax(ped, true);
-        else if (g_keepGymMax.load() && now >= g_nextGymCheck) {
-            g_nextGymCheck = now + 5.0;
-            GymMax(ped, false);
-        }
-    }
+    if (N_GET_ATTR_RANK.n && N_SET_ATTR_RANK.n)
+        GymStep(ped);
     WalletStep(ped);
     RelStep(core::Host()->Now());
     ProfileStep(core::Host()->Now());
