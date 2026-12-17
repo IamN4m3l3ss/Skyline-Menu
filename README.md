@@ -1,6 +1,6 @@
 # Skyline Menu (Alpha)
 
-In-game mod menu. Works on its own, with [VISE](https://github.com/letilav0/VISE), and on [PengVIn](https://radicle.network/nodes/seed.pipapo.org/rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b).
+In-game mod menu. Works from a `mods` folder, with [VISE](https://github.com/letilav0/VISE), and on [PengVIn](https://radicle.network/nodes/seed.pipapo.org/rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b).
 
 <img src="images/menu.png" alt="The menu, Player tab" height="430"> <img src="images/chams.png" alt="Chams: purple in sight, pink behind cover, with weak spots" height="430">
 
@@ -26,18 +26,13 @@ In-game mod menu. Works on its own, with [VISE](https://github.com/letilav0/VISE
 
 Download one zip from [Releases](https://github.com/IamN4m3l3ss/Skyline-Menu/releases/latest) and close the game.
 
-### Just the menu: `Skyline-with-modloader.zip`
+### In a `mods` folder: `Skyline.zip`
 
-1. In the game folder, rename `Bink2Scarlett.dll` to `Bink2ScarlettHooked.dll`. You only do this once.
-2. Put everything from the zip into the game folder.
+Put everything from the zip into the `mods` folder of what you start the game with.
 
-Other `.dll` and `.asi` mods go into the `mods` folder too.
-
-### With VISE: `Skyline.zip`
+### With VISE: `Skyline-VISE.zip`
 
 Put everything from the zip into VISE's `plugins` folder.
-
-Does what you start the game with have its own `mods` folder? Then you can use this zip there too.
 
 ### On PengVIn: `Skyline-PengVIn.zip`
 

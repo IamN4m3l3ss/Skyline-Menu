@@ -1,4 +1,4 @@
-// skyline.dll - loaded from <game folder>\mods\ by the mod loader (modloader/) before the game starts, never unloaded. Owns the log, finds the title image, and runs skyline.core.dll from a shadow copy
+// skyline.dll - loaded from a mods or plugins folder, usually before the game starts, never unloaded. Owns the log, finds the title image, and runs skyline.core.dll from a shadow copy
 // (<home>\.shadow\core-<n>.dll), swapping it for a fresh copy on request. Owns the pre-call hooks (hooks.cpp):
 // it writes to game code only when the core asks for a hook and the expected bytes match. Swaps a few the host
 // import pointers and DXGI vtable slots for the overlay's Present and input filter (gfx.cpp).

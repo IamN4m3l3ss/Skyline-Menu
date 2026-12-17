@@ -2,9 +2,7 @@ Skyline
 
 INSTALL
 1. Close the game.
-2. Put skyline.asi and the skyline folder into VISE's plugins folder.
-   Not using VISE? If what you start the game with has its own mods folder, put them there. If not, download
-   Skyline-with-modloader.zip instead.
+2. Put skyline.asi and the skyline folder into the mods folder of what you start the game with.
 
 OPEN THE MENU
 F4, or RB + D-pad left on a controller. You can change both in Settings.
