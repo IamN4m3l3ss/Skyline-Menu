@@ -26,10 +26,16 @@ void VehGodApply(Handle v, int level);
 // (VISE resets with 1.0, which leaves +1.0 power on: the "Normal doesn't go back" bug.)
 void VehSpeedApply(Handle v, int level);
 
-inline std::atomic<bool> g_vehGod{false};
+void FuelApply(Handle v, int level);
+void NitroApply(Handle v, int level);  // gives a tank to vehicles without one, taken back at level 0
+
+inline std::atomic<bool> g_vehGod{false}, g_infFuel{false}, g_infNitro{false};
 inline std::atomic<int> g_vehSpeed{0};
 inline VehEffect g_vehGodFx{"vehicle_god", {}, 0, -100000, 60, VehGodApply};
 inline VehEffect g_vehSpeedFx{"vehicle_speed", {}, 0, -100000, 0, VehSpeedApply};
+inline VehEffect g_fuelFx{"vehicle_fuel", {}, 0, -100000, 300, FuelApply};
+inline VehEffect g_nitroFx{"vehicle_nitro", {}, 0, -100000, 15, NitroApply};
+inline VehEffect* const g_vehFx[] = {&g_vehGodFx, &g_vehSpeedFx, &g_fuelFx, &g_nitroFx};
 
 void SyncVeh(VehEffect& e, int want, Handle veh, int frame);
 
@@ -38,6 +44,9 @@ void QueueTrackerJob(Handle veh, const std::string& label, int delay, bool loud)
 void TrackerStep(int frame);
 void RemoveTracker();
 void RepairVehicle();
+void Refuel();
+void FlipVehicle();
+void FlipStep(int frame);
 void UnlockVehicle();
 void SetVehicleSpeed(float add, bool stop);
 

@@ -28,7 +28,10 @@ static std::string g_nameWhy;                    // script thread: last reason t
 static double g_nextStation = 0;                // script thread: next publish/restore attempt
 static double g_worldReadySince = -1;           // script thread: since when no loading screen and the screen faded in
 static std::string g_stationWhy;
-static bool g_labelSet = false;                 // script thread: our label is in the current block
+static std::string g_label;                     // script thread: what the wheel shows for our station ("" = not set yet)
+static std::string g_iconWhy;
+static uint64_t g_iconAsked = 0;
+static uint32_t g_coverNo = 0;  // the song whose cover is in the wheel
 static std::string g_textWhy;                   // last text hook failure (logged once)
 static uint64_t g_lastLookups = ~0ull;
 
@@ -36,6 +39,19 @@ static bool RadioManagerOk() {
     probe::Module t;
     uint64_t m = 0;
     return Rd(addr::radio_manager.at, m) && m;
+}
+
+// The song that plays, else the station's name. "~" starts a colour code in the game's texts; long names are cut.
+static std::string StationLabel() {
+    std::string s = radio::Playing() ? radio::Title() : "";
+    std::replace(s.begin(), s.end(), '~', '-');
+    if (s.size() > 48) {
+        size_t n = 46;
+        while (n && (uint8_t(s[n]) & 0xC0) == 0x80)
+            n--;
+        s = s.substr(0, n) + "...";
+    }
+    return s.empty() ? "Skyline Radio" : s;
 }
 
 // One rule (owner 2026-12-14, the modes + car-radio muting fought the wheel): with Skyline Station in the wheel the
@@ -104,9 +120,19 @@ void RadioStep(Handle ped) {
             }
         }
         bool pub = station::Published();
-        if (pub && !g_labelSet)
-            station::SetLabel("Skyline Radio");
-        g_labelSet = pub;
+        if (!pub)
+            g_label.clear(), g_coverNo = 0;
+        if (std::string iwhy; !station::ShowIcon(iwhy) && iwhy != g_iconWhy) {
+            LOG_W("features: radio: station picture UNAVAILABLE: %s", iwhy.c_str());
+            g_iconWhy = iwhy;
+        }
+        if (uint64_t n = station::IconAsked(); n != g_iconAsked) {
+            if (!g_iconAsked)
+                LOG_I("features: radio: the wheel took our picture");
+            g_iconAsked = n;
+        }
+        if (pub && g_label.empty())
+            station::SetLabel(g_label = StationLabel());
         if (pub) {
             std::string nwhy;
             bool ok = station::SwapName(g_stationName.load(), nwhy);
@@ -120,6 +146,19 @@ void RadioStep(Handle ped) {
             LOG_I("features: radio: station name lookups %llu, answered %llu", (unsigned long long)lookups,
                   (unsigned long long)served);
             g_lastLookups = lookups;
+        }
+    }
+    if (!g_label.empty() && station::Published())
+        if (std::string l = StationLabel(); l != g_label) {  // the next song
+            station::SetLabel(g_label = l);
+            std::string nwhy;
+            station::SwapName(g_stationName.load(), nwhy);
+        }
+    if (uint32_t no = g_coverNo; station::Published()) {
+        std::vector<uint8_t> px;
+        if (radio::Cover(no, px) && station::SetCover(px)) {
+            g_coverNo = no;
+            LOG_I("features: radio: %s in the wheel", px.empty() ? "our own picture" : "the song's cover");
         }
     }
     uint32_t key = station::Key();

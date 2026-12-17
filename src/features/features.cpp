@@ -74,11 +74,14 @@ static void OnFrame(int frame) {
     // Vehicle effects: check the vehicle every 15 frames (and at once when an effect changes).
     int wantGod = g_vehGod.load(std::memory_order_relaxed) ? 1 : 0;
     int wantSpeed = g_vehSpeed.load(std::memory_order_relaxed);
-    bool changed = wantGod != g_vehGodFx.level || wantSpeed != g_vehSpeedFx.level;
-    if ((wantGod || wantSpeed || g_vehGodFx.on || g_vehSpeedFx.on) && (changed || frame % 15 == 0)) {
+    const int wants[] = {wantGod, wantSpeed, g_infFuel.load(std::memory_order_relaxed), g_infNitro.load(std::memory_order_relaxed)};
+    bool changed = false, active = false;
+    for (size_t i = 0; i < std::size(g_vehFx); ++i)
+        changed |= wants[i] != g_vehFx[i]->level, active |= wants[i] || g_vehFx[i]->on;
+    if (active && (changed || frame % 15 == 0)) {
         Handle veh = PlayerVehicle(ped);
-        SyncVeh(g_vehGodFx, wantGod, veh, frame);
-        SyncVeh(g_vehSpeedFx, wantSpeed, veh, frame);
+        for (size_t i = 0; i < std::size(g_vehFx); ++i)
+            SyncVeh(*g_vehFx[i], wants[i], veh, frame);
     }
 
     bool freeze = g_freezeTime.load(std::memory_order_relaxed);
@@ -100,6 +103,7 @@ static void OnFrame(int frame) {
     }
     PreviewStep(ped, frame);
     TrackerStep(frame);
+    FlipStep(frame);
     AirStep();
     EquipStep();
     DeletePendingStep();
@@ -217,7 +221,7 @@ void Shutdown() {
         core::Host()->HookSetHandler(g_fireSlot, nullptr, nullptr);
     // Undo what is applied (a reloaded core starts with everything off), then stop ticking.
     std::string err;
-    bool any = g_clockPaused || g_vehGodFx.on || g_vehSpeedFx.on || g_tp.stage == 1 || g_pv.stage != 0 ||
+    bool any = g_clockPaused || g_vehGodFx.on || g_vehSpeedFx.on || g_nitroFx.on || g_tp.stage == 1 || g_pv.stage != 0 ||
                !g_highlighted.empty() || g_maskPass;
     for (PedToggle* t : kToggles)
         any |= t->applied;
@@ -230,7 +234,7 @@ void Shutdown() {
                         t->apply(ped, false);
                         t->applied = false;
                     }
-                for (VehEffect* e : {&g_vehGodFx, &g_vehSpeedFx})
+                for (VehEffect* e : g_vehFx)
                     if (e->on) {
                         if (Exists(e->on))
                             e->apply(e->on, 0);
@@ -269,7 +273,7 @@ json Status() {
     for (PedToggle* x : kToggles)
         t[x->id] = {{"want", x->want.load()}, {"applied", x->applied}};
     t["never_wanted"] = g_neverWanted.load();
-    for (VehEffect* e : {&g_vehGodFx, &g_vehSpeedFx})
+    for (VehEffect* e : g_vehFx)
         t[e->id] = {{"level", e->level}, {"on_vehicle", bool(e->on)}};
     t["clock_paused"] = g_clockPaused;
     json missing = json::array();

@@ -2,7 +2,7 @@
 // (features.cpp GlowMark): alpha's share of the two is a code (who, or health); the larger one is about 1 where the body is
 // in sight and 0.5 where something is in front of it.
 // Build: tools/build-shaders.sh
-#define RS "RootConstants(num32BitConstants=32, b0), DescriptorTable(SRV(t0)), SRV(t1), StaticSampler(s0, filter=FILTER_MIN_MAG_LINEAR_MIP_POINT, addressU=TEXTURE_ADDRESS_CLAMP, addressV=TEXTURE_ADDRESS_CLAMP)"
+#define RS "RootConstants(num32BitConstants=32, b0), DescriptorTable(SRV(t0)), SRV(t1), DescriptorTable(SRV(t2)), StaticSampler(s0, filter=FILTER_MIN_MAG_LINEAR_MIP_POINT, addressU=TEXTURE_ADDRESS_CLAMP, addressV=TEXTURE_ADDRESS_CLAMP)"
 cbuffer C : register(b0) {
     float2 px;  // one screen pixel in uv
     float fill, edge;  // body opacity; outline thickness in pixels
@@ -16,10 +16,20 @@ cbuffer C : register(b0) {
     float3 cover; float pad3;
 }
 Texture2D<float4> mask : register(t0);
+Texture2D<float4> detail : register(t2);  // everybody in full, in sight or not (the mask itself when there is none)
 StructuredBuffer<float4> spots : register(t1);  // x, y, radius in pixels, red; several sets (chams.h), `set` is the one drawn
 SamplerState smp : register(s0);
 
-float2 At(float2 uv) { return mask.SampleLevel(smp, uv, 0).ga; }
+// Our marks keep the game's usual 0x59 in channel 2 (b). The game sometimes uses g and a itself, on the player
+// (BF 8C 00 66, 2026-12-17), with nothing in b: not ours.
+float2 Ours(float4 t) { return t.b > 0.2 * max(t.g, t.a) ? t.ga : 0; }
+float2 At(float2 uv) {
+    // The game leaves hair and held things out of the hidden part: those come from our own picture, held at half,
+    // what the hidden part has (in sight is the sharper mask's to say).
+    float2 m = Ours(mask.SampleLevel(smp, uv, 0)), d = Ours(detail.SampleLevel(smp, uv, 0));
+    d *= 0.5 / max(max(d.x, d.y), 0.5);
+    return max(m.x, m.y) >= max(d.x, d.y) ? m : d;
+}
 float Body(float2 s) { return saturate(max(s.x, s.y) * 2); }
 
 float3 Colour(float2 strongest) {

@@ -13,13 +13,13 @@ In-game mod menu. Works from a `mods` folder, with [VISE](https://github.com/let
 ## Features
 
 - **Player:** god mode, infinite stamina and Focus, no ragdoll, invisible, heal, never wanted, wanted level, ignored by police or everyone, fitness stats and levels, outfits (experimental)
-- **Vehicle:** spawn any of 289 vehicles with a preview, stored vehicles, god mode, repair, unlock, remove tracker, speed, boost
+- **Vehicle:** spawn any of 289 vehicles with a preview, stored vehicles, god mode, repair, refuel, flip upright, unlock, remove tracker, infinite fuel and nitro, speed, boost
 - **Combat:** silent aim with bone priority, also through walls, no spread, no recoil, infinite ammo, no reload, one-hit kills, explosive rounds
 - **Chams and ESP:** real body shape through walls, coloured by type, health or visibility, weak spots, glow, fill and outline settings, distance, dangerous animals
 - **View:** first person, separate field of view on foot and in vehicles, custom crosshair
 - **World:** teleport to waypoint, time, weather
 - **Story:** money, Jason and Lucia's relationship, criminal profiles
-- **Radio:** your own music with playlists, also as a station in the car radio
+- **Radio:** your own music with playlists, also as a station in the car radio with song name and cover
 - **Settings:** hotkeys for any item and for the menu itself (keyboard or controller), menu size and colour
 
 ## Install

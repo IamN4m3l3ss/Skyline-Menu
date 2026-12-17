@@ -1,0 +1,161 @@
+#include "radio/cover.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <string>
+
+// stb_image 2.34 (third_party/stb, public domain / MIT, Sean Barrett)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wall"
+#pragma GCC diagnostic ignored "-Wextra"
+#pragma GCC diagnostic ignored "-Wunused-function"
+#define STB_IMAGE_IMPLEMENTATION
+#define STB_IMAGE_STATIC
+#define STBI_ONLY_JPEG
+#define STBI_ONLY_PNG
+#define STBI_NO_STDIO
+#define STBI_MAX_DIMENSIONS 6000
+#include <stb/stb_image.h>
+#pragma GCC diagnostic pop
+
+namespace radio {
+namespace {
+
+using Bytes = std::vector<uint8_t>;
+constexpr size_t kMost = 24u << 20;  // bytes of one picture
+
+bool Take(std::ifstream& f, Bytes& b, size_t n) {
+    if (n > kMost)
+        return false;
+    b.resize(n);
+    return bool(f.read(reinterpret_cast<char*>(b.data()), std::streamsize(n)));
+}
+uint32_t Be(const uint8_t* p, int n) {
+    uint32_t v = 0;
+    while (n--)
+        v = v << 8 | *p++;
+    return v;
+}
+
+Bytes FromFlac(std::ifstream& f) {
+    Bytes best, b, h;
+    for (int i = 0; i < 64 && Take(f, h, 4); ++i) {
+        const size_t size = Be(h.data() + 1, 3);
+        if ((h[0] & 0x7F) != 6) {
+            f.seekg(std::streamoff(size), std::ios::cur);
+        } else {  // picture: kind, type, description, width, height, depth, colours, data
+            if (!Take(f, b, size) || size < 32)
+                break;
+            size_t at = 4;
+            for (int k = 0; k < 2 && at + 4 <= size; ++k)
+                at += 4 + size_t(Be(&b[at], 4));
+            if (at + 20 <= size) {
+                const size_t n = Be(&b[at + 16], 4);
+                if (n <= size - at - 20 && (best.empty() || Be(b.data(), 4) == 3))  // 3 = front cover
+                    best.assign(b.begin() + std::ptrdiff_t(at + 20), b.begin() + std::ptrdiff_t(at + 20 + n));
+            }
+        }
+        if (h[0] & 0x80)
+            break;
+    }
+    return best;
+}
+
+Bytes FromMp3(std::ifstream& f, const uint8_t* head) {  // the 10 bytes of an ID3v2 header
+    auto safe = [](const uint8_t* p) { return size_t(p[0] & 127) << 21 | size_t(p[1] & 127) << 14 | size_t(p[2] & 127) << 7 | (p[3] & 127); };
+    const int version = head[3];
+    Bytes best, b;
+    if (version < 2 || version > 4 || (head[5] & 0xC0) || !Take(f, b, safe(head + 6)))  // rewritten bytes / extra header: rare
+        return best;
+    const size_t idLen = version == 2 ? 3 : 4, headLen = version == 2 ? 6 : 10;
+    for (size_t at = 0; at + headLen < b.size() && b[at];) {
+        const uint8_t* p = &b[at];
+        const size_t n = version == 2 ? Be(p + 3, 3) : version == 3 ? Be(p + 4, 4) : safe(p + 4);
+        at += headLen;
+        if (!n || n > b.size() - at)
+            break;
+        if (std::memcmp(p, version == 2 ? "PIC" : "APIC", idLen) == 0 && n > 8) {
+            const uint8_t *q = &b[at], *end = q + n;
+            const bool wide = q[0] == 1 || q[0] == 2;
+            ++q;
+            if (version == 2)
+                q += 3;
+            else
+                while (q < end && *q++) {}
+            const int type = q < end ? *q++ : 0;
+            if (wide) {
+                while (q + 1 < end && (q[0] || q[1]))
+                    q += 2;
+                q += 2;
+            } else {
+                while (q < end && *q++) {}
+            }
+            if (q < end && (best.empty() || type == 3))
+                best.assign(q, end);
+        }
+        at += n;
+    }
+    return best;
+}
+
+Bytes Beside(const std::filesystem::path& song) {
+    for (const char* name : {"cover", "folder", "front", "Cover", "Folder"})
+        for (const char* ext : {".jpg", ".png", ".jpeg"}) {
+            std::ifstream f(song.parent_path() / (std::string(name) + ext), std::ios::binary | std::ios::ate);
+            Bytes b;
+            if (f && f.tellg() > 0) {
+                const size_t n = size_t(f.tellg());
+                f.seekg(0);
+                if (Take(f, b, n))
+                    return b;
+            }
+        }
+    return {};
+}
+
+}  // namespace
+
+std::vector<uint8_t> LoadCover(const std::filesystem::path& song) {
+    Bytes file;
+    {
+        std::ifstream f(song, std::ios::binary);
+        uint8_t h[10] = {};
+        if (f.read(reinterpret_cast<char*>(h), 10)) {
+            if (!std::memcmp(h, "fLaC", 4))
+                f.seekg(4), file = FromFlac(f);
+            else if (!std::memcmp(h, "ID3", 3))
+                file = FromMp3(f, h);
+        }
+    }
+    if (file.empty())
+        file = Beside(song);
+    int w = 0, h = 0, n = 0;
+    uint8_t* px = file.empty() ? nullptr : stbi_load_from_memory(file.data(), int(file.size()), &w, &h, &n, 4);
+    if (!px)
+        return {};
+    // The middle square, each of our pixels the average of what it covers; corners rounded, half a pixel soft.
+    const int side = std::min(w, h), x0 = (w - side) / 2, y0 = (h - side) / 2, S = kCoverSize;
+    std::vector<uint8_t> out(size_t(S) * S * 4);
+    for (int y = 0; y < S; ++y)
+        for (int x = 0; x < S; ++x) {
+            const int ax = x0 + int(int64_t(x) * side / S), bx = std::max(ax + 1, x0 + int(int64_t(x + 1) * side / S));
+            const int ay = y0 + int(int64_t(y) * side / S), by = std::max(ay + 1, y0 + int(int64_t(y + 1) * side / S));
+            uint32_t sum[3] = {}, count = 0;
+            for (int j = ay; j < by; ++j)
+                for (int i = ax; i < bx; ++i, ++count)
+                    for (int c = 0; c < 3; ++c)
+                        sum[c] += px[(size_t(j) * size_t(w) + size_t(i)) * 4 + size_t(c)];
+            uint8_t* o = &out[(size_t(y) * S + size_t(x)) * 4];
+            for (int c = 0; c < 3; ++c)
+                o[c] = uint8_t(sum[c] / count);
+            constexpr float r = 30, half = kCoverSize / 2.0f;
+            const float dx = std::max(std::fabs(float(x) + 0.5f - half) - (half - r), 0.0f), dy = std::max(std::fabs(float(y) + 0.5f - half) - (half - r), 0.0f);
+            o[3] = uint8_t(std::clamp(r - std::sqrt(dx * dx + dy * dy) + 0.5f, 0.0f, 1.0f) * 255);
+        }
+    stbi_image_free(px);
+    return out;
+}
+
+}  // namespace radio

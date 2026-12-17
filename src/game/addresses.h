@@ -72,6 +72,10 @@ inline Address station_construct{"station_construct"};
 inline Address station_init{"station_init"};
 inline Address task_pin{"task_pin"};  // script task: keep
 inline Address task_release{"task_release"};  // script task: let go
+inline Address image_resolve{"image_resolve"};  // (context, data, picture key, rectangle) -> image, for the game's menus
+inline Address image_wrap{"image_wrap"};  // (renderer, texture, 0, flags, 0x3fffff, key, rectangle) -> image
+inline Address texture_create{"texture_create"};  // a picture from pixels
+inline Address texture_release{"texture_release"};  // one holder less; the last one frees it
 inline Address text_lookup{"text_lookup"};  // (table, hash, exact, out) -> entry
 inline Address text_lookup_locked{"text_lookup_locked"};  // (pack handle, hash, out)
 inline Address vehicle_entity{"vehicle_entity"};  // entity from a vehicle handle (pointer to 16 bytes)

@@ -3,11 +3,13 @@
 #include "core/core.h"
 #include "game/addresses.h"
 #include "game/probe.h"
+#include "radio/station_icon.h"
 
 #include <windows.h>
 
 #include <atomic>
 #include <cstring>
+#include <deque>
 #include <vector>
 
 namespace station {
@@ -56,7 +58,7 @@ const uint8_t kFalseCode[] = {0x31, 0xC0, 0xC3};  // the other slots: xor eax,ea
 // label object keeps and checks; ours didn't. So the real lookup runs, and the WKTT entry it finds (through the
 // game's locked wrapper title+0xC3F5D0(handle*, hash, out) with the pack handle the wheel passed) gets our text
 // pointer; the original goes back when the station comes out. Record in the block: entry, original text.
-constexpr size_t kSwapEntry = 0x2040, kSwapOriginal = 0x2048;
+constexpr size_t kSwapEntry = 0x2040, kSwapOriginal = 0x2048, kIconAt = 0x2050;  // kIconAt: our texture
 using LookupFn = uintptr_t(__fastcall*)(uint64_t* handle, uint32_t hash, void* out);
 using AllocFn = void*(__fastcall*)(size_t);
 using CtorFn = void(__fastcall*)(void*, void*);
@@ -345,7 +347,140 @@ void TextStats(uint64_t& lookups, uint64_t& served) {
     served = g_served.load();
 }
 
+// ---- the picture. The wheel asks the game for a picture by its key (title+0x4037A10 looks the texture up and wraps it
+// for the menu renderer); for WKTT's we wrap our own texture, made once with the game's own routine and never released.
+// After VISE (MIT) core/src/game_ui.cpp, which showed both in the running game; WKTT's picture key read from the
+// station list in memory (tools/re/stationlist.py).
+namespace {
+constexpr uint32_t kWktt = 0x8AA15692;
+constexpr uint64_t kWkttIcon = 0x1F5A153C36033D58, kOurIcon = 0x534B594C494E4531;  // ours: only so that caches can't mix them up
+std::atomic<uintptr_t> g_icon{0}, g_iconShown{0};
+std::atomic<uint64_t> g_iconAsked{0};
+int32_t g_iconSlot = -1;
+std::string g_iconWhy;
+
+bool OnImage(void*, const SkyPreCallRegs* r, uint64_t* ret) {
+    uintptr_t tex = r->r8 == kWkttIcon ? g_iconShown.load(std::memory_order_acquire) : 0;
+    if (!tex || !r->rcx || !r->rdx || !r->r9)
+        return false;
+    uintptr_t renderer = 0;
+    uint32_t flags = 0;
+    alignas(16) float rect[4];
+    if (!probe::Read(r->rcx + 0x18, &renderer, 8) || !renderer || !probe::Read(r->rdx + 0x10, &flags, 4) ||
+        !probe::Read(r->r9, rect, sizeof rect))
+        return false;
+    using WrapFn = uintptr_t(__fastcall*)(uintptr_t, uintptr_t, uint32_t, uint32_t, uint32_t, uint64_t, const float*);
+    uintptr_t image = addr::image_wrap.as<WrapFn>()(renderer, tex, 0, flags, 0x3FFFFF, kOurIcon, rect);
+    if (!image)
+        return false;
+    g_iconAsked.fetch_add(1, std::memory_order_relaxed);
+    *ret = image;
+    return true;
+}
+
+std::deque<uintptr_t> g_covers;  // script thread: textures of the last songs
+
+uintptr_t MakeTexture(const std::vector<uint8_t>& px);
+uintptr_t MakeIcon() {
+    std::vector<uint8_t> px;
+    px.reserve(kIconSize * kIconSize * 4);
+    for (size_t i = 0; i + 1 < sizeof kIconRuns; i += 2)
+        for (int n = kIconRuns[i]; n; n--)
+            px.insert(px.end(), kIconColours[kIconRuns[i + 1]], kIconColours[kIconRuns[i + 1]] + 4);
+    return MakeTexture(px);
+}
+
+uintptr_t MakeTexture(const std::vector<uint8_t>& px) {  // kIconSize squared RGBA; we are its first holder
+    if (px.size() != kIconSize * kIconSize * 4)
+        return 0;
+    struct Desc {  // the game reads 14 bytes
+        uint16_t width, height, mips = 1;
+        uint8_t kind = 1, format = 0x1C /* RGBA8 */, a = 0xFF, b = 0, c = 1, d = 0, e = 0, f = 0, pad[2] = {};
+    } desc{uint16_t(kIconSize), uint16_t(kIconSize)};
+    static_assert(sizeof(Desc) == 16);
+    struct Source {
+        const void* pixels;
+        uint64_t size, zero[3] = {};
+    } source{px.data(), px.size()};
+    alignas(16) uint8_t extra[0x30] = {};
+    using CreateFn = void*(__fastcall*)(uint64_t, const Desc*, uint32_t, uint32_t, const Source*, uint32_t, uint8_t, void*,
+                                        uint64_t, void*);
+    Lock();
+    void* t = addr::texture_create.as<CreateFn>()(0, &desc, 0, 2, &source, 8, 0, extra, 0, nullptr);
+    Unlock();
+    return reinterpret_cast<uintptr_t>(t);
+}
+}  // namespace
+
+bool ShowIcon(std::string& why) {
+    Block* b = OurBlock(Manager());
+    if (!b || b->version != kBlockVersion || b->key != kWktt) {
+        g_iconShown.store(0, std::memory_order_release);
+        return true;
+    }
+    if (g_iconShown.load(std::memory_order_relaxed))
+        return true;
+    if (!g_iconWhy.empty()) {
+        why = g_iconWhy;
+        return false;
+    }
+    auto fail = [&](std::string w) {
+        why = g_iconWhy = std::move(w);
+        return false;
+    };
+#ifdef __linux__
+    return fail("not tried on this host yet");
+#else
+    const SkyHostApi* h = core::Host();
+    if (!SKY_HOST_HAS(h, HookReplace) || !SKY_HOST_HAS(h, HookSetReplace))
+        return fail("the running loader is too old");
+    if (std::string w; !addr::Need({&addr::image_resolve, &addr::image_wrap, &addr::texture_create, &addr::texture_release}, w))
+        return fail(w);
+    if (g_iconSlot < 0) {
+        const Address& a = addr::image_resolve;
+        char err[256] = {};
+        int32_t slot = h->HookReplace(a.at, a.bytes.data(), uint32_t(a.bytes.size()), "menu picture", err, sizeof err);
+        if (slot < 0 || !h->HookSetReplace(slot, OnImage, nullptr))
+            return fail(slot < 0 ? err : "handler not set");
+        g_iconSlot = slot;
+    }
+    auto& kept = *reinterpret_cast<uintptr_t*>(reinterpret_cast<uintptr_t>(b) + kIconAt);  // made by a core before this one
+    if (!g_icon)
+        g_icon = kept ? kept : MakeIcon();
+    if (!g_icon)
+        return fail("the game made no texture");
+    kept = g_icon;
+    g_iconShown.store(g_icon, std::memory_order_release);
+    LOG_I("station: picture ready (texture %p, hook slot %d)", reinterpret_cast<void*>(g_icon.load()), g_iconSlot);
+    return true;
+#endif
+}
+
+bool SetCover(const std::vector<uint8_t>& px) {
+    if (!g_iconShown.load(std::memory_order_relaxed))
+        return false;
+    uintptr_t t = px.empty() ? 0 : MakeTexture(px);
+    g_iconShown.store(t ? t : g_icon.load(), std::memory_order_release);
+    if (t)
+        g_covers.push_back(t);
+    // An old one is let go four songs later, so never while the wheel is just being given it; pictures already handed
+    // out hold it themselves.
+    while (g_covers.size() > 4) {
+        Lock();
+        addr::texture_release.as<void(__fastcall*)(uintptr_t)>()(g_covers.front());
+        Unlock();
+        g_covers.pop_front();
+    }
+    return true;
+}
+
+uint64_t IconAsked() { return g_iconAsked.load(std::memory_order_relaxed); }
+
 void Shutdown() {
+    g_iconShown.store(0, std::memory_order_release);
+    if (g_iconSlot >= 0)  // waits until the handler isn't running
+        core::Host()->HookSetReplace(g_iconSlot, nullptr, nullptr);
+    g_iconSlot = -1;
     // The name swap stays across a core unload, as the station does: our text lives in the never-freed block, and
     // the next core finds the swap record there.
     if (g_textHooked && g_textSlot >= 0)
@@ -469,7 +604,8 @@ bool Restore(std::string& why) {
     uintptr_t cur = 0;
     if (Manager() == m && Rd(m + kTable + b->slot * 8, cur) && cur == b->ours) {
         *reinterpret_cast<uintptr_t*>(m + kTable + b->slot * 8) = b->original;
-        g_serveEntry.store(0, std::memory_order_release);  // the stock station's name again
+        g_serveEntry.store(0, std::memory_order_release);  // the stock station's name and picture again
+        g_iconShown.store(0, std::memory_order_release);
         ok = true;
     }
     Unlock();

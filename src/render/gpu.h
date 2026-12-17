@@ -22,6 +22,7 @@ void WantMask(bool on);
 extern std::atomic<uint32_t> g_screenWidth;  // set by the overlay
 uint64_t MaskAge();
 ID3D12Resource* MaskTexture(int* format);  // the sharpest fresh copy (in COPY_DEST, lives as long as the process) or null
+ID3D12Resource* DetailTexture();  // everybody with hair and held things, in sight or not; same rules; or null
 nlohmann::json DumpMask();
 void Shutdown();
 

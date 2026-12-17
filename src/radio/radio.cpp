@@ -1,4 +1,5 @@
 #include "radio/radio.h"
+#include "radio/cover.h"
 
 #include "core/core.h"
 #include "menu/menu.h"
@@ -47,6 +48,8 @@ bool g_engineOk = false;
 ma_sound g_sound;
 bool g_soundOk = false;
 std::vector<int> g_history;  // played tracks, for Previous in shuffle mode
+std::vector<uint8_t> g_cover;  // of the current track (g_mu)
+uint32_t g_coverNo = 1;       // counts up with every track (g_mu)
 std::mt19937 g_rng{std::random_device{}()};
 
 std::string Utf8(const std::wstring& w) {
@@ -194,6 +197,9 @@ void Start(int i) {
             g_history.erase(g_history.begin());
         LOG_I("radio: playing %s", t.name.c_str());
         menu::Notify("Now playing: " + t.name);
+        auto cover = LoadCover(core::Path(t.path));
+        std::lock_guard lk(g_mu);
+        g_cover = std::move(cover), g_coverNo++;
         return;
     }
     g_playing = false;
@@ -486,6 +492,20 @@ std::vector<std::string> Tracks() {
     for (auto& t : g_tracks)
         v.push_back(t.name);
     return v;
+}
+
+bool Cover(uint32_t& have, std::vector<uint8_t>& pixels) {
+    std::lock_guard lk(g_mu);
+    if (g_coverNo == have)
+        return false;
+    have = g_coverNo, pixels = g_cover;
+    return true;
+}
+
+std::string Title() {
+    std::lock_guard lk(g_mu);
+    int i = g_current.load();
+    return i >= 0 && i < int(g_tracks.size()) ? g_tracks[i].name : std::string();
 }
 
 }  // namespace radio

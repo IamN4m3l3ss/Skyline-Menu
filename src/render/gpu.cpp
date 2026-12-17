@@ -90,7 +90,26 @@ struct MaskCopy {
 std::mutex g_maskMutex;
 std::atomic<uint64_t> g_maskSeq{0};
 uint64_t g_maskWidth = 0;  // guarded: of the sharpest target, once per picture
-MaskCopy g_maskCopies[12];
+MaskCopy g_maskCopies[12], g_detailCopy;
+
+// The details picture: the game draws hair and held things only where they are in sight (with the scene's depth), and
+// hidden people as bare bodies. So its mask draws are repeated into a picture of our own with an empty depth buffer:
+// everything of everybody is in it. A list that draws the mask clears it, draws it and copies it, all by itself;
+// chams.hlsl puts the two together.
+OffTable g_redrawTable, g_otherTable;  // pipelines to repeat, and those known to be something else; only added to
+std::atomic<int> g_dsvAt{-1};
+UINT g_dsvSize = 0;
+struct Detail {
+    ID3D12Resource *color = nullptr, *aux = nullptr, *depth = nullptr;
+    ID3D12DescriptorHeap *rtvs = nullptr, *dsvs = nullptr;            // 0-1 and 0: ours
+    ID3D12DescriptorHeap *savedRtvs = nullptr, *savedDsvs = nullptr;  // the game's, two and one for each list
+    uint64_t width = 0;
+    uint32_t height = 0;
+    bool failed = false, stencil = false;
+};
+Detail g_detail;  // made once, under g_maskMutex; read after g_detailReady
+std::atomic<bool> g_detailReady{false}, g_newJobs{false};  // g_newJobs: the mask has a pipeline we haven't looked up
+std::atomic<uint64_t> g_redrawn{0};
 #if SKYLINE_DEBUG
 struct MaskFlush {  // what was copied last, for gpu_mask
     ID3D12Resource* from;
@@ -128,6 +147,7 @@ struct Rec {
     uint8_t type = 0;
     uint32_t cur = kNone;
     bool mask = false, maskTargets = false, dirty = false;
+    bool redraw = false, pass = false, detail = false;  // repeat this pipeline; the mask's targets are set; ours has begun
     int targets = 0;
     uint32_t maskDraws = 0;
     ID3D12Resource* target[4] = {};
@@ -215,7 +235,38 @@ bool Work(List* l, Kind kind) {
 
 void SetPso(List* l, void* pso) {
     if (Rec* r = Find(l))
-        r->pso = pso, r->off = IsOff(pso), r->mask = g_maskWant.load(std::memory_order_relaxed) && InTable(&g_maskTable, pso);
+        r->pso = pso, r->off = IsOff(pso), r->mask = g_maskWant.load(std::memory_order_relaxed) && InTable(&g_maskTable, pso),
+        r->redraw = g_maskWant.load(std::memory_order_relaxed) && InTable(&g_redrawTable, pso);
+}
+
+// After a draw of the mask: the same draw into the details picture, then the game's targets again.
+template <class F>
+void Again(List* l, F draw) {
+    if (!g_maskWant.load(std::memory_order_relaxed) || !g_detailReady.load(std::memory_order_acquire))
+        return;
+    Rec* r = Find(l);
+    if (!r || !r->pass)
+        return;
+    if (!r->redraw) {
+        if (r->maskTargets && !InTable(&g_otherTable, r->pso))
+            g_newJobs.store(true, std::memory_order_relaxed);
+        return;
+    }
+    auto targets = Orig<void(STDMETHODCALLTYPE*)(List*, UINT, const D3D12_CPU_DESCRIPTOR_HANDLE*, BOOL, const D3D12_CPU_DESCRIPTOR_HANDLE*)>(kTargets);
+    const SIZE_T at = SIZE_T(r - g_recs);
+    D3D12_CPU_DESCRIPTOR_HANDLE rtv = g_detail.rtvs->GetCPUDescriptorHandleForHeapStart(), dsv = g_detail.dsvs->GetCPUDescriptorHandleForHeapStart();
+    if (!r->detail) {  // the list's first one
+        const float zero[4] = {};
+        l->ClearDepthStencilView(dsv, g_detail.stencil ? D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL : D3D12_CLEAR_FLAG_DEPTH, 0, 0, 0, nullptr);  // far
+        l->ClearRenderTargetView(rtv, zero, 0, nullptr);
+        r->detail = true;
+    }
+    targets(l, 2, &rtv, TRUE, &dsv);
+    draw();
+    rtv = g_detail.savedRtvs->GetCPUDescriptorHandleForHeapStart(), dsv = g_detail.savedDsvs->GetCPUDescriptorHandleForHeapStart();
+    rtv.ptr += at * 2 * g_rtvSize, dsv.ptr += at * g_dsvSize;
+    targets(l, 2, &rtv, TRUE, &dsv);
+    g_redrawn.fetch_add(1, std::memory_order_relaxed);
 }
 
 HRESULT STDMETHODCALLTYPE HkClose(List* l) {
@@ -241,7 +292,7 @@ HRESULT STDMETHODCALLTYPE HkReset(List* l, ID3D12CommandAllocator* a, ID3D12Pipe
     if (Rec* r = Find(l)) {
         if (r->rec)
             g_unclosed.fetch_sub(1);
-        r->mask = r->maskTargets = r->dirty = false, r->targets = 0;
+        r->mask = r->maskTargets = r->dirty = r->redraw = r->pass = r->detail = false, r->targets = 0;
         r->pso = p, r->off = IsOff(p), r->cur = kNone, r->nchunks = 0, r->rec = false;
         if (SUCCEEDED(hr) && g_active.load(std::memory_order_acquire)) {
             r->type = uint8_t(l->GetType());
@@ -258,13 +309,15 @@ void STDMETHODCALLTYPE HkClearState(List* l, ID3D12PipelineState* p) {
 }
 void STDMETHODCALLTYPE HkDraw(List* l, UINT a, UINT b, UINT c, UINT d) {
     Inside in;
+    auto draw = [&] { Orig<void(STDMETHODCALLTYPE*)(List*, UINT, UINT, UINT, UINT)>(kDraw)(l, a, b, c, d); };
     if (Work(l, kDrawJob))
-        Orig<void(STDMETHODCALLTYPE*)(List*, UINT, UINT, UINT, UINT)>(kDraw)(l, a, b, c, d);
+        draw(), Again(l, draw);
 }
 void STDMETHODCALLTYPE HkDrawIndexed(List* l, UINT a, UINT b, UINT c, INT d, UINT e) {
     Inside in;
+    auto draw = [&] { Orig<void(STDMETHODCALLTYPE*)(List*, UINT, UINT, UINT, INT, UINT)>(kDrawIndexed)(l, a, b, c, d, e); };
     if (Work(l, kDrawJob))
-        Orig<void(STDMETHODCALLTYPE*)(List*, UINT, UINT, UINT, INT, UINT)>(kDrawIndexed)(l, a, b, c, d, e);
+        draw(), Again(l, draw);
 }
 void STDMETHODCALLTYPE HkDispatch(List* l, UINT a, UINT b, UINT c) {
     Inside in;
@@ -273,8 +326,9 @@ void STDMETHODCALLTYPE HkDispatch(List* l, UINT a, UINT b, UINT c) {
 }
 void STDMETHODCALLTYPE HkMesh(List* l, UINT a, UINT b, UINT c) {
     Inside in;
+    auto draw = [&] { Orig<void(STDMETHODCALLTYPE*)(List*, UINT, UINT, UINT)>(kMesh)(l, a, b, c); };
     if (Work(l, kDrawJob))
-        Orig<void(STDMETHODCALLTYPE*)(List*, UINT, UINT, UINT)>(kMesh)(l, a, b, c);
+        draw(), Again(l, draw);
 }
 void STDMETHODCALLTYPE HkSetPso(List* l, ID3D12PipelineState* p) {
     Inside in;
@@ -294,9 +348,12 @@ void STDMETHODCALLTYPE HkRays(List* l, const D3D12_DISPATCH_RAYS_DESC* d) {
 void STDMETHODCALLTYPE HkIndirect(List* l, ID3D12CommandSignature* s, UINT n, ID3D12Resource* a, UINT64 ao, ID3D12Resource* c,
                                   UINT64 co) {
     Inside in;
-    if (Work(l, kDrawJob))  // draw or compute is told from the shaders' names
+    auto draw = [&] {
         Orig<void(STDMETHODCALLTYPE*)(List*, ID3D12CommandSignature*, UINT, ID3D12Resource*, UINT64, ID3D12Resource*, UINT64)>(
             kIndirect)(l, s, n, a, ao, c, co);
+    };
+    if (Work(l, kDrawJob))  // draw or compute is told from the shaders' names
+        draw(), Again(l, draw);
 }
 void STDMETHODCALLTYPE HkOldBarrier(List* l, UINT n, const D3D12_RESOURCE_BARRIER* b) {
     Inside in;
@@ -312,6 +369,7 @@ void STDMETHODCALLTYPE HkBarrier(List* l, UINT32 n, const void* groups) {
             FlushMask(r, l);
     Orig<void(STDMETHODCALLTYPE*)(List*, UINT32, const void*)>(kBarrier)(l, n, groups);
 }
+void NotePass(Rec* r, const D3D12_CPU_DESCRIPTOR_HANDLE* h, BOOL range, const D3D12_CPU_DESCRIPTOR_HANDLE* depth);
 void STDMETHODCALLTYPE HkTargets(List* l, UINT n, const D3D12_CPU_DESCRIPTOR_HANDLE* h, BOOL range,
                                  const D3D12_CPU_DESCRIPTOR_HANDLE* depth) {
     Inside in;
@@ -319,12 +377,14 @@ void STDMETHODCALLTYPE HkTargets(List* l, UINT n, const D3D12_CPU_DESCRIPTOR_HAN
     if (Rec* r = g_maskWant.load(std::memory_order_relaxed) && at >= 0 ? Find(l) : nullptr) {
         if (r->dirty)
             FlushMask(r, l);
-        r->maskTargets = false;
+        r->maskTargets = r->pass = false;
         r->targets = 0;
         for (UINT i = 0; h && i < n && i < 4; ++i) {  // the host makes the views right before this call, on this thread
             SIZE_T p = range ? h[0].ptr + SIZE_T(i) * g_rtvSize : h[i].ptr;
             r->target[r->targets++] = *reinterpret_cast<ID3D12Resource**>(p + at);
         }
+        if (n == 2 && h && depth && depth->ptr && r->target[0] && r->target[1] && g_redrawTable.count.load(std::memory_order_relaxed))
+            NotePass(r, h, range, depth);
     }
     Orig<void(STDMETHODCALLTYPE*)(List*, UINT, const D3D12_CPU_DESCRIPTOR_HANDLE*, BOOL, const D3D12_CPU_DESCRIPTOR_HANDLE*)>(
         kTargets)(l, n, h, range, depth);
@@ -340,9 +400,114 @@ ID3D12Device* g_device = nullptr;
 uint64_t g_frequency = 0;
 uint64_t Presents();
 
+ID3D12Resource* MakeTarget(uint64_t w, uint32_t h, DXGI_FORMAT f, bool depth) {
+    D3D12_HEAP_PROPERTIES hp{};
+    hp.Type = D3D12_HEAP_TYPE_DEFAULT;
+    D3D12_RESOURCE_DESC d{};
+    d.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    d.Width = w, d.Height = h, d.DepthOrArraySize = d.MipLevels = 1, d.Format = f, d.SampleDesc.Count = 1;
+    d.Flags = depth ? D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL : D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+    D3D12_CLEAR_VALUE cv{};
+    cv.Format = f;
+    ID3D12Resource* t = nullptr;
+    g_device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &d, depth ? D3D12_RESOURCE_STATE_DEPTH_WRITE : D3D12_RESOURCE_STATE_RENDER_TARGET,
+                                      &cv, __uuidof(ID3D12Resource), reinterpret_cast<void**>(&t));
+    return t;
+}
+ID3D12DescriptorHeap* MakeHeap(D3D12_DESCRIPTOR_HEAP_TYPE type, UINT n) {
+    D3D12_DESCRIPTOR_HEAP_DESC hd{};
+    hd.Type = type, hd.NumDescriptors = n;
+    ID3D12DescriptorHeap* h = nullptr;
+    g_device->CreateDescriptorHeap(&hd, __uuidof(ID3D12DescriptorHeap), reinterpret_cast<void**>(&h));
+    return h;
+}
+
+// Two targets and a depth buffer were set: are they the mask's? Then their views are kept (the host reuses the places) so
+// that Again can set them back.
+void NotePass(Rec* r, const D3D12_CPU_DESCRIPTOR_HANDLE* h, BOOL range, const D3D12_CPU_DESCRIPTOR_HANDLE* depth) {
+    D3D12_RESOURCE_DESC a = r->target[0]->GetDesc();
+    if (a.Format != DXGI_FORMAT_R8G8B8A8_UNORM || a.SampleDesc.Count != 1 || a.MipLevels != 1 || g_dsvAt < 0)
+        return;
+    D3D12_RESOURCE_DESC b = r->target[1]->GetDesc();
+    if (b.Format != DXGI_FORMAT_R8G8_UNORM || b.Width != a.Width || b.Height != a.Height)
+        return;
+    auto* z = *reinterpret_cast<ID3D12Resource**>(depth->ptr + g_dsvAt.load());
+    if (!z)
+        return;
+    if (!g_detailReady.load(std::memory_order_acquire)) {
+        std::lock_guard<std::mutex> lock(g_maskMutex);
+        Detail& d = g_detail;
+        if (d.failed)
+            return;
+        if (!d.color) {
+            D3D12_RESOURCE_DESC zd = z->GetDesc();
+            DXGI_FORMAT f = zd.Format == DXGI_FORMAT_R32G8X24_TYPELESS || zd.Format == DXGI_FORMAT_D32_FLOAT_S8X24_UINT ? DXGI_FORMAT_D32_FLOAT_S8X24_UINT
+                            : zd.Format == DXGI_FORMAT_R32_TYPELESS || zd.Format == DXGI_FORMAT_D32_FLOAT ? DXGI_FORMAT_D32_FLOAT
+                            : zd.Format == DXGI_FORMAT_R24G8_TYPELESS || zd.Format == DXGI_FORMAT_D24_UNORM_S8_UINT ? DXGI_FORMAT_D24_UNORM_S8_UINT
+                                                                                                                    : DXGI_FORMAT_UNKNOWN;
+            if (f != DXGI_FORMAT_UNKNOWN) {
+                d.color = MakeTarget(a.Width, a.Height, a.Format, false), d.aux = MakeTarget(a.Width, a.Height, b.Format, false);
+                d.depth = MakeTarget(a.Width, a.Height, f, true);
+                d.rtvs = MakeHeap(D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 2), d.dsvs = MakeHeap(D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 1);
+                d.savedRtvs = MakeHeap(D3D12_DESCRIPTOR_HEAP_TYPE_RTV, kRecs * 2), d.savedDsvs = MakeHeap(D3D12_DESCRIPTOR_HEAP_TYPE_DSV, kRecs);
+            }
+            d.failed = !d.color || !d.aux || !d.depth || !d.rtvs || !d.dsvs || !d.savedRtvs || !d.savedDsvs;
+            LOG_I("gpu: details picture %llux%u, the game's depth format %d: %s", (unsigned long long)a.Width, a.Height, int(zd.Format), d.failed ? "not possible" : "ready");
+            if (d.failed)
+                return;
+            D3D12_CPU_DESCRIPTOR_HANDLE v = d.rtvs->GetCPUDescriptorHandleForHeapStart();
+            g_device->CreateRenderTargetView(d.color, nullptr, v);
+            v.ptr += g_rtvSize;
+            g_device->CreateRenderTargetView(d.aux, nullptr, v);
+            g_device->CreateDepthStencilView(d.depth, nullptr, d.dsvs->GetCPUDescriptorHandleForHeapStart());
+            d.stencil = f != DXGI_FORMAT_D32_FLOAT;
+            d.width = a.Width, d.height = a.Height;
+            g_detailReady.store(true, std::memory_order_release);
+        }
+    }
+    if (a.Width != g_detail.width || a.Height != g_detail.height)
+        return;  // another resolution since: no details until the core is loaded again
+    SIZE_T at = SIZE_T(r - g_recs);
+    D3D12_CPU_DESCRIPTOR_HANDLE rtv = g_detail.savedRtvs->GetCPUDescriptorHandleForHeapStart(), dsv = g_detail.savedDsvs->GetCPUDescriptorHandleForHeapStart();
+    rtv.ptr += at * 2 * g_rtvSize, dsv.ptr += at * g_dsvSize;
+    for (UINT i = 0; i < 2; ++i, rtv.ptr += g_rtvSize)
+        g_device->CopyDescriptorsSimple(1, rtv, range ? D3D12_CPU_DESCRIPTOR_HANDLE{h[0].ptr + SIZE_T(i) * g_rtvSize} : h[i], D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+    g_device->CopyDescriptorsSimple(1, dsv, *depth, D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+    r->pass = true;
+}
+
+// The finished details picture beside the finished mask. g_maskMutex held.
+void CopyDetail(List* l) {
+    MaskCopy& c = g_detailCopy;
+    if (!g_detailReady.load(std::memory_order_acquire))
+        return;
+    if (!c.tex) {
+        D3D12_HEAP_PROPERTIES hp{};
+        hp.Type = D3D12_HEAP_TYPE_DEFAULT;
+        c.desc = g_detail.color->GetDesc(), c.desc.Flags = D3D12_RESOURCE_FLAG_NONE;
+        if (FAILED(g_device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &c.desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                                     __uuidof(ID3D12Resource), reinterpret_cast<void**>(&c.tex)))) {
+            c.tex = nullptr;
+            return;
+        }
+        c.target = -1;
+    }
+    D3D12_RESOURCE_BARRIER b{};
+    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    b.Transition = {g_detail.color, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE};
+    auto barrier = Orig<void(STDMETHODCALLTYPE*)(List*, UINT, const D3D12_RESOURCE_BARRIER*)>(kOldBarrier);
+    barrier(l, 1, &b);
+    l->CopyResource(c.tex, g_detail.color);
+    std::swap(b.Transition.StateBefore, b.Transition.StateAfter);
+    barrier(l, 1, &b);
+    c.present = Presents(), c.copies++, c.seq = g_maskSeq.load(std::memory_order_relaxed), c.thread = GetCurrentThreadId();
+}
+
 void FlushMask(Rec* r, List* l) {
     r->dirty = false;
     std::lock_guard<std::mutex> lock(g_maskMutex);
+    if (r->detail && r->pass)
+        CopyDetail(l);
     for (int i = 0; i < r->targets; ++i) {
         ID3D12Resource* from = r->target[i];
         if (!from)
@@ -517,6 +682,25 @@ void Install() {
                 for (UINT i = 0; i < g_rtvSize / 8; ++i)
                     if (w[i] == reinterpret_cast<uint64_t>(tex))
                         g_rtvAt = int(i * 8);
+        }
+        if (tex)
+            tex->Release();
+        if (heap)
+            heap->Release();
+        heap = nullptr, tex = nullptr;
+        g_dsvSize = g_device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+        hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
+        rd.Format = DXGI_FORMAT_D32_FLOAT, rd.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+        if (SUCCEEDED(g_device->CreateDescriptorHeap(&hd, __uuidof(ID3D12DescriptorHeap), reinterpret_cast<void**>(&heap))) &&
+            SUCCEEDED(g_device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_DEPTH_WRITE, nullptr,
+                                                        __uuidof(ID3D12Resource), reinterpret_cast<void**>(&tex)))) {
+            D3D12_CPU_DESCRIPTOR_HANDLE h = heap->GetCPUDescriptorHandleForHeapStart();
+            g_device->CreateDepthStencilView(tex, nullptr, h);
+            uint64_t w[32] = {};
+            if (g_dsvSize >= 8 && g_dsvSize <= sizeof w && probe::Read(h.ptr, w, g_dsvSize))
+                for (UINT i = 0; i < g_dsvSize / 8; ++i)
+                    if (w[i] == reinterpret_cast<uint64_t>(tex))
+                        g_dsvAt = int(i * 8);
         }
         if (tex)
             tex->Release();
@@ -940,6 +1124,27 @@ void FindMask() {
     // The last one makes the finished full-size mask from the small one (with the game's own upscaling); without it the
     // bodies are drawn in full size too. MaskTexture takes the largest.
     static const std::set<std::string> kNames = {"PS_PedEntityMaskD", "PS_PedEntityMask", "PS_SmhPedEntityMask", "PS_TAA2_UpscaleEntityMask"};
+    static const std::set<std::string> kAgain = {"PS_PedEntityMaskD", "PS_PedEntityMask", "PS_SmhPedEntityMask", "PS_EntityMask", "PS_TwoLayerEntityMask"};
+    for (auto& [pso, key] : g_keys) {
+        bool yes = false;
+        for (size_t at = 0; at + 16 <= key.size(); at += 16)
+            if (auto it = g_names.find(key.substr(at, 16)); it != g_names.end())
+                yes |= kAgain.count(it->second) > 0;
+        if (OffTable* t = yes ? &g_redrawTable : &g_otherTable; !InTable(t, pso))
+            for (uint32_t i = HashPtr(pso), k = 0; k < 64; ++k, i = (i + 1) % OffTable::kSize)
+                if (!t->at[i].load(std::memory_order_relaxed)) {
+                    t->at[i].store(pso, std::memory_order_relaxed), t->count.fetch_add(1, std::memory_order_release);
+                    break;
+                }
+    }
+    static std::unordered_map<void*, int> nameless;  // two searches without a name: not asked for again
+    for (void* pso : psos)
+        if (!g_keys.count(pso) && ++nameless[pso] == 2)
+            for (uint32_t i = HashPtr(pso), k = 0; k < 64; ++k, i = (i + 1) % OffTable::kSize)
+                if (!g_otherTable.at[i].load(std::memory_order_relaxed)) {
+                    g_otherTable.at[i].store(pso, std::memory_order_relaxed), g_otherTable.count.fetch_add(1, std::memory_order_release);
+                    break;
+                }
     int n = 0;
     for (auto& [pso, key] : g_keys)
         for (size_t at = 0; at + 16 <= key.size(); at += 16)
@@ -952,7 +1157,7 @@ void FindMask() {
                 break;
             }
     g_maskTable.count.fetch_add(n, std::memory_order_release);
-    LOG_I("gpu: %d new entity mask pipelines, %d in all", n, g_maskTable.count.load());
+    LOG_I("gpu: %d new entity mask pipelines, %d in all, %d to repeat", n, g_maskTable.count.load(), g_redrawTable.count.load());
 }
 }  // namespace
 
@@ -975,7 +1180,7 @@ void WantMask(bool on) {
     g_maskWant.store(on, std::memory_order_relaxed);
     static std::atomic<uint64_t> next{0};
     uint64_t now = GetTickCount64();
-    if (!on || core::Stopping() || now < next.load() || SharpMask())
+    if (!on || core::Stopping() || now < next.load() || (SharpMask() && !g_newJobs.exchange(false)))
         return;
     if (g_busy.exchange(true))
         return;
@@ -1023,6 +1228,11 @@ ID3D12Resource* MaskTexture(int* format) {
     return best->tex;
 }
 
+ID3D12Resource* DetailTexture() {
+    std::lock_guard<std::mutex> lock(g_maskMutex);
+    return g_maskWant.load(std::memory_order_relaxed) && g_detailCopy.tex && Presents() - g_detailCopy.present < 4 ? g_detailCopy.tex : nullptr;
+}
+
 #if SKYLINE_DEBUG
 json DumpMask() {
     std::lock_guard<std::mutex> lock(g_maskMutex);
@@ -1031,8 +1241,8 @@ json DumpMask() {
     core::Host()->GetGfxInfo(&info);
     auto* queue = static_cast<ID3D12CommandQueue*>(info.queue);
     json out = json::array();
-    for (int k = 0; k < int(std::size(g_maskCopies)); ++k) {
-        MaskCopy& c = g_maskCopies[k];
+    for (int k = 0; k <= int(std::size(g_maskCopies)); ++k) {  // the last one: the details
+        MaskCopy& c = k < int(std::size(g_maskCopies)) ? g_maskCopies[k] : g_detailCopy;
         if (!c.tex || !queue)
             continue;
         D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp{};
@@ -1109,7 +1319,7 @@ json DumpMask() {
                         last += " " + m->second;
         flushes.push_back(s + last);
     }
-    return {{"flushes", flushes}, {"copies", out}, {"pipelines", g_maskTable.count.load()}, {"busy", g_busy.load()}};
+    return {{"flushes", flushes}, {"copies", out}, {"pipelines", g_maskTable.count.load()}, {"repeat", g_redrawTable.count.load()}, {"redrawn", g_redrawn.load()}, {"busy", g_busy.load()}};
 }
 #endif
 

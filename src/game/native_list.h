@@ -49,11 +49,24 @@ inline Nat N_SET_VEHICLE_DEFORMATION_DISABLED{"VEHICLE::_SET_VEHICLE_DEFORMATION
 inline Nat N_SHIELD_VEHICLE_PROOFS{"VEHICLE::_SHIELD_VEHICLE_PROOFS"};  // inverted: false shields
 inline Nat N_SET_VEHICLE_TYRES_CAN_BURST{"VEHICLE::SET_VEHICLE_TYRES_CAN_BURST"};
 inline Nat N_SET_VEHICLE_FIXED{"VEHICLE::SET_VEHICLE_FIXED"};
+// Flip upright (read offline 2026-12-17, all null-checked): rotation = v3 radians (pitch, roll, yaw), order, bool; on ground =
+// vehicle, bool, int, bool (0, 0, 0 = the plain snap) and refuses anything that isn't a vehicle; last vehicle may be empty.
+inline Nat N_SET_ENTITY_ROTATION{"ENTITY::SET_ENTITY_ROTATION"};
+inline Nat N_VEHICLE_ON_GROUND{"VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY"};
+inline Nat N_ENTITY_UPRIGHT{"ENTITY::GET_ENTITY_UPRIGHT_VALUE"};  // 1 = upright, -1 = on the roof
+inline Nat N_LAST_VEHICLE{"PLAYER::GET_PLAYERS_LAST_VEHICLE"};
 inline Nat N_SET_VEHICLE_TYRE_FIXED{"VEHICLE::SET_VEHICLE_TYRE_FIXED"};
 inline Nat N_SET_VEHICLE_ENGINE_HEALTH{"VEHICLE::SET_VEHICLE_ENGINE_HEALTH"};
 inline Nat N_SET_VEHICLE_BODY_HEALTH{"VEHICLE::SET_VEHICLE_BODY_HEALTH"};
 inline Nat N_SET_VEHICLE_PETROL_TANK_HEALTH{"VEHICLE::SET_VEHICLE_PETROL_TANK_HEALTH"};
 inline Nat N_SET_VEHICLE_DIRT_LEVEL{"VEHICLE::SET_VEHICLE_DIRT_LEVEL"};
+// Fuel and nitro (read offline 2026-12-17, null-checked): plain floats in the vehicle's engine part; levels are 0..1 of the
+// capacity. _SET_MIN_PETROL_LEVEL_FRACTION doesn't check that part: not used.
+inline Nat N_FUEL{"VEHICLE::_GET_VEHICLE_PETROL_CAPACITY_AND_LEVEL"};
+inline Nat N_SET_FUEL{"VEHICLE::_SET_PETROL_LEVEL_FRACTION"};
+inline Nat N_HAS_NITRO{"VEHICLE::_HAS_NITROUS"};  // capacity > 0
+inline Nat N_SET_NITRO{"VEHICLE::_SET_NITROUS_LEVEL"};
+inline Nat N_SET_NITRO_CAPACITY{"VEHICLE::_OVERRIDE_NITROUS_CAPACITY"};
 inline Nat N_SET_VEHICLE_DOORS_LOCKED{"VEHICLE::SET_VEHICLE_DOORS_LOCKED"};
 inline Nat N_SET_VEHICLE_NEEDS_KEYS{"VEHICLE::_SET_VEHICLE_NEEDS_KEYS"};
 inline Nat N_SET_VEHICLE_NEVER_UNLOCKS{"VEHICLE::_SET_VEHICLE_NEVER_UNLOCKS"};
@@ -285,10 +298,19 @@ inline Nat* kAll[] = {&N_PLAYER_PED_ID,
                &N_SET_VEHICLE_TYRES_CAN_BURST,
                &N_SET_VEHICLE_FIXED,
                &N_SET_VEHICLE_TYRE_FIXED,
+               &N_SET_ENTITY_ROTATION,
+               &N_VEHICLE_ON_GROUND,
+               &N_ENTITY_UPRIGHT,
+               &N_LAST_VEHICLE,
                &N_SET_VEHICLE_ENGINE_HEALTH,
                &N_SET_VEHICLE_BODY_HEALTH,
                &N_SET_VEHICLE_PETROL_TANK_HEALTH,
                &N_SET_VEHICLE_DIRT_LEVEL,
+               &N_FUEL,
+               &N_SET_FUEL,
+               &N_HAS_NITRO,
+               &N_SET_NITRO,
+               &N_SET_NITRO_CAPACITY,
                &N_SET_VEHICLE_DOORS_LOCKED,
                &N_SET_VEHICLE_NEEDS_KEYS,
                &N_SET_VEHICLE_NEVER_UNLOCKS,

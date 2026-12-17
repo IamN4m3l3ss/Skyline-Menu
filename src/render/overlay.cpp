@@ -149,7 +149,7 @@ struct MaskView {
     ID3D12Resource* tex = nullptr;
     D3D12_GPU_DESCRIPTOR_HANDLE gpu{};
 };
-MaskView g_maskViews[12];
+MaskView g_maskViews[13];
 std::atomic<uint64_t> g_chamsDrawn{0};
 
 #if SKYLINE_DEBUG
@@ -322,27 +322,30 @@ void DrawChams(UINT frame) {
         }
         g_chamsFormat = g_format;
     }
-    MaskView* v = nullptr;
-    for (MaskView& e : g_maskViews)
-        if (e.tex == mask || !e.tex) {
-            v = &e;
-            break;
+    auto view = [](ID3D12Resource* tex) -> MaskView* {
+        for (MaskView& e : g_maskViews) {
+            if (!e.tex) {
+                D3D12_CPU_DESCRIPTOR_HANDLE cpu{};
+                SrvAlloc(nullptr, &cpu, &e.gpu);
+                g_device->CreateShaderResourceView(tex, nullptr, cpu);
+                e.tex = tex;
+            }
+            if (e.tex == tex)
+                return &e;
         }
-    if (!v)
+        return nullptr;
+    };
+    ID3D12Resource* detail = gpu::DetailTexture();
+    MaskView *v = view(mask), *w = detail ? view(detail) : v;
+    if (!v || !w)
         return;
-    if (!v->tex) {
-        D3D12_CPU_DESCRIPTOR_HANDLE cpu{};
-        SrvAlloc(nullptr, &cpu, &v->gpu);
-        g_device->CreateShaderResourceView(mask, nullptr, cpu);
-        v->tex = mask;
+    D3D12_RESOURCE_BARRIER b[2]{};
+    for (int i = 0; i < 2; ++i) {
+        b[i].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        b[i].Transition = {i ? detail : mask, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, D3D12_RESOURCE_STATE_COPY_DEST,
+                           D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE};
     }
-    D3D12_RESOURCE_BARRIER b{};
-    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-    b.Transition.pResource = mask;
-    b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-    b.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
-    b.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-    g_list->ResourceBarrier(1, &b);
+    g_list->ResourceBarrier(detail ? 2 : 1, b);
     D3D12_VIEWPORT vp{0, 0, float(g_width), float(g_height), 0, 1};
     D3D12_RECT sc{0, 0, LONG(g_width), LONG(g_height)};
     const features::ChamLook l = features::GetChamLook();
@@ -367,6 +370,7 @@ void DrawChams(UINT frame) {
     g_list->SetGraphicsRoot32BitConstants(0, 15, more, 17);
     g_list->SetGraphicsRootShaderResourceView(2, g_spotBuf->GetGPUVirtualAddress() + first * sizeof(features::ChamSpot));
     g_list->SetGraphicsRootDescriptorTable(1, v->gpu);
+    g_list->SetGraphicsRootDescriptorTable(3, w->gpu);
     g_list->DrawInstanced(3, 1, 0, 0);
     if (nspots) {
         g_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
@@ -384,8 +388,9 @@ void DrawChams(UINT frame) {
         g_list->SetPipelineState(g_spotPso);
         g_list->DrawInstanced(4, nspots, 0, 0);
     }
-    std::swap(b.Transition.StateBefore, b.Transition.StateAfter);
-    g_list->ResourceBarrier(1, &b);
+    for (auto& e : b)
+        std::swap(e.Transition.StateBefore, e.Transition.StateAfter);
+    g_list->ResourceBarrier(detail ? 2 : 1, b);
 #if SKYLINE_DEBUG
     ShotStep(mask, g_spotMem + first, nspots);
 #endif

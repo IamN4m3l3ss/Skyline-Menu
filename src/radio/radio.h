@@ -25,6 +25,9 @@ void SetGamePausedProbe(bool (*probe)());
 bool Playing();           // started by the user (true while auto-paused too)
 int Current();            // track index, -1 none
 std::vector<std::string> Tracks();  // display names
+// The current track's cover (cover.h) if it is not number `have`; false = nothing new. Empty pixels = it has none.
+bool Cover(uint32_t& have, std::vector<uint8_t>& pixels);
+std::string Title();                // the current track's display name, "" = none
 std::wstring Folder();            // the music folder (ends in a backslash)
 std::wstring DefaultFolder();     // the music folder in the Skyline home
 void SetFolder(std::wstring dir); // remembered in <home>settings\radio.ini; rescans (and restarts if playing)

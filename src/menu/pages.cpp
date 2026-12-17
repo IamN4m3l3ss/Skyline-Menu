@@ -149,12 +149,17 @@ static void BuildVehicleTab(int vehicle) {
     menu::AddToggle(vehicle, "God Mode", std::string() +
                     Missing({&N_GET_VEHICLE_PED_IS_USING, &N_SET_VEHICLE_STRONG}), &g_vehGod);
     menu::AddAction(vehicle, "Repair", std::string() + Missing({&N_SET_VEHICLE_FIXED}), [] { Post(RepairVehicle); });
+    menu::AddAction(vehicle, "Refuel", std::string() + Missing({&N_FUEL, &N_SET_FUEL}), [] { Post(Refuel); });
+    menu::AddAction(vehicle, "Flip Upright", std::string() + Missing({&N_SET_ENTITY_ROTATION, &N_VEHICLE_ON_GROUND}),
+                    [] { Post(FlipVehicle); });
     menu::AddAction(vehicle, "Unlock", std::string() +
                     Missing({&N_SET_VEHICLE_DOORS_LOCKED, &N_SET_VEHICLE_NEEDS_KEYS}), [] { Post(UnlockVehicle); })
         .key = "Vehicle/Unlock / No Keys";
     menu::AddAction(vehicle, "Remove Tracker", std::string() +
                     Missing({&N_GET_MOD_ITEM_IN_SLOT, &N_REMOVE_MOD_ITEM}), [] { Post(RemoveTracker); });
     menu::AddDivider(vehicle, "Driving");
+    menu::AddToggle(vehicle, "Infinite Fuel", std::string() + Missing({&N_SET_FUEL}), &g_infFuel);
+    menu::AddToggle(vehicle, "Infinite Nitro", std::string() + Missing({&N_HAS_NITRO, &N_SET_NITRO, &N_SET_NITRO_CAPACITY}), &g_infNitro);
     menu::AddList(vehicle, "Speed", std::string() +
                   Missing({&N_MODIFY_VEHICLE_TOP_SPEED, &N_SET_VEHICLE_CHEAT_POWER_INCREASE}),
                   &g_vehSpeed, {"Normal", "1.5x", "2x", "3x", "4x", "5x"}).key = "Vehicle/Speed Multiplier";

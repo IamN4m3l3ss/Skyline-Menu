@@ -5,6 +5,7 @@
 // Approach after VISE (MIT) docs/ui/radio.md and core/src/game_ui.cpp; code is ours.
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace station {
 
@@ -23,6 +24,11 @@ void SetLabel(const std::string& utf8);    // shown from the next lookup on (<= 
 bool SwapName(bool on, std::string& why);  // script thread: WKTT's name entry shows our label (on) or its own
 void SetNameOn(bool on);                   // off: lookups of our key run the game's own (test: blank vs WKTT)
 void TextStats(uint64_t& lookups, uint64_t& served);  // lookups of our key so far, and how many we answered
+// Our picture instead of the slot's in the wheel, while the station is published. Script thread, again and again:
+// cheap once done. False = UNAVAILABLE (reason in why).
+bool ShowIcon(std::string& why);
+bool SetCover(const std::vector<uint8_t>& rgba);  // 256x256 instead of our own picture (empty = ours again); false = not shown now
+uint64_t IconAsked();  // how often the wheel was given it
 void Shutdown();                           // clears the hook's handler
 
 }  // namespace station

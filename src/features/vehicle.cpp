@@ -35,6 +35,29 @@ void VehSpeedApply(Handle v, int level) {
     Call(N_SET_VEHICLE_CHEAT_POWER_INCREASE, Args().h(v).f(m - 1.0f));
 }
 
+void FuelApply(Handle v, int level) {
+    if (level)
+        Call(N_SET_FUEL, Args().h(v).f(1.0f));
+}
+
+static Handle g_nitroGiven;  // had no nitro tank before
+
+void NitroApply(Handle v, int level) {
+    if (level) {
+        if (!(CallInt(N_HAS_NITRO, Args().h(v)) & 0xFF)) {
+            Call(N_SET_NITRO_CAPACITY, Args().h(v).f(100.0f));
+            g_nitroGiven = v;
+            LOG_I("features: nitro: tank added, has nitro now: %d", CallInt(N_HAS_NITRO, Args().h(v)) & 0xFF);
+        }
+        Call(N_SET_NITRO, Args().h(v).f(1.0f));
+    } else if (g_nitroGiven == v) {
+        Call(N_SET_NITRO, Args().h(v).f(0.0f));
+        Call(N_SET_NITRO_CAPACITY, Args().h(v).f(0.0f));
+        g_nitroGiven = {};
+        LOG_I("features: nitro: tank taken back");
+    }
+}
+
 void SyncVeh(VehEffect& e, int want, Handle veh, int frame) {
     if (e.on && (!(e.on == veh) || want == 0)) {
         if (Exists(e.on))
@@ -55,7 +78,7 @@ void SyncVeh(VehEffect& e, int want, Handle veh, int frame) {
 constexpr uint32_t kTrackerSlot = 0x8C570222;  // joaat("TRACKER")
 
 constexpr uint32_t kTrackers[] = {0x8BC8BE8D /*BASIC_TRACKER*/, 0x3A402C7E, 0xBCD8A25F /*ADVANCED_TRACKER*/,
-                                  0x2147F71C, 0x6CFDDD3E /*MILITARY_TRACKER*/};
+                                  0x2147F71C, 0x6CFDDD3E /*MILITARY_TRACKER*/, 0x499DEBEC /*AIRCRAFT_TRACKER, seen on a plane*/};
 
 struct TrackerJob {
     Handle veh;
@@ -166,6 +189,61 @@ void RepairVehicle() {
     Call(N_SET_VEHICLE_PETROL_TANK_HEALTH, Args().h(veh).f(1.0f));
     Call(N_SET_VEHICLE_DIRT_LEVEL, Args().h(veh).f(0.0f));
     menu::Notify("Vehicle repaired and cleaned");
+}
+
+void Refuel() {
+    Handle veh = PlayerVehicle(PlayerPed());
+    if (!veh) {
+        menu::Notify("Not in a vehicle");
+        return;
+    }
+    float size = 0, before = 0, after = 0;
+    Call(N_FUEL, Args().h(veh).p(&size).p(&before));
+    if (!(size > 0)) {
+        menu::Notify("This vehicle has no fuel tank");
+        return;
+    }
+    Call(N_SET_FUEL, Args().h(veh).f(1.0f));
+    Call(N_FUEL, Args().h(veh).p(&size).p(&after));
+    LOG_I("features: fuel: %.2f -> %.2f of %.2f", double(before), double(after), double(size));
+    menu::Notify(after >= size * 0.99f ? "Refueled" : "Could not refuel this vehicle");
+}
+
+// Puts the vehicle back on its wheels, facing the same way: the one you're in, or on foot the last one you used.
+static Handle g_flipVeh;
+static int g_flipDue = -1;
+
+void FlipVehicle() {
+    Handle ped = PlayerPed(), veh = PlayerVehicle(ped);
+    if (!veh) {
+        veh = CallHandle(N_LAST_VEHICLE);
+        V3 me, at;
+        if (!Exists(veh) || !CallV3(N_GET_ENTITY_COORDS, Args().h(ped).b(true), me) ||
+            !CallV3(N_GET_ENTITY_COORDS, Args().h(veh).b(true), at) || Dist(me, at) > 50) {
+            menu::Notify("No vehicle near you");
+            return;
+        }
+    }
+    float heading = CallFloat(N_GET_ENTITY_HEADING, Args().h(veh)), up = CallFloat(N_ENTITY_UPRIGHT, Args().h(veh));
+    if (!std::isfinite(heading))
+        return;
+    Call(N_SET_ENTITY_ROTATION, Args().h(veh).v3(0, 0, heading).i(2).b(false));
+    bool placed = CallInt(N_VEHICLE_ON_GROUND, Args().h(veh).b(false).i(0).b(false)) & 0xFF;
+    LOG_I("features: flip: upright %.2f, heading %.2f, on ground %d", double(up), double(heading), placed);
+    g_flipVeh = veh;
+    g_flipDue = g_frame.load() + 30;
+}
+
+void FlipStep(int frame) {  // a second later: did it work?
+    if (g_flipDue < 0 || frame < g_flipDue)
+        return;
+    g_flipDue = -1;
+    if (!Exists(g_flipVeh))
+        return;
+    float up = CallFloat(N_ENTITY_UPRIGHT, Args().h(g_flipVeh));
+    LOG_I("features: flip: now upright %.2f, heading %.2f", double(up),
+          double(CallFloat(N_GET_ENTITY_HEADING, Args().h(g_flipVeh))));
+    menu::Notify(up > 0.6f ? "Vehicle flipped" : "Could not flip the vehicle");
 }
 
 void UnlockVehicle() {
