@@ -74,3 +74,7 @@ The zips end up in `build-stable/release/` and `build-pengvin/`. `./build.sh` al
 - Kerosene by ACDevkit (MIT): research several features follow
 - Save Garage by NotHGM: outfit and fitness research
 - Dear ImGui, Zydis, miniaudio, nlohmann/json, Barlow font: licences in `third_party/`
+
+## License
+
+[MIT](LICENSE). Third-party parts keep their own licences.

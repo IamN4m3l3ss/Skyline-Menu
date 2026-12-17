@@ -15,7 +15,7 @@ if [ "${1:-}" = pengvin ]; then
   cp $B/out/skyline.so $M/
   sed "s/VERSION/$(sed -n 's/.*SKYLINE_VERSION "\(.*\)".*/\1/p' src/version.h)/" src/pengvin/mod.toml > $M/mod.toml
   cp src/pengvin/INSTALL.md $M/README.md  # PengVIn shows it on its Mods page
-  cp db/*.json $M/db/; cp db/NOTICE.md db/LICENSE-* $M/licenses/
+  cp db/*.json $M/db/; cp LICENSE db/NOTICE.md db/LICENSE-* $M/licenses/
   for l in imgui/LICENSE.txt miniaudio/LICENSE nlohmann/LICENSE.MIT; do cp third_party/$l $M/licenses/$(basename $(dirname $l)).txt; done
   cp third_party/fonts/OFL-Barlow.txt $M/licenses/
   (cd $B/zip && cmake -E tar cf ../Skyline-PengVIn.zip --format=zip skyline)
@@ -37,7 +37,7 @@ R=$B/release; Z=$R/zip; M=$Z/skyline
 rm -rf $R; mkdir -p $M/db $M/licenses
 cp $B/out/skyline.dll $Z/skyline.asi
 cp INSTALL.txt $M/
-cp db/*.json $M/db/; cp db/NOTICE.md db/LICENSE-* $M/licenses/
+cp db/*.json $M/db/; cp LICENSE db/NOTICE.md db/LICENSE-* $M/licenses/
 for l in imgui/LICENSE.txt miniaudio/LICENSE nlohmann/LICENSE.MIT zydis/LICENSE zydis/dependencies/zycore/LICENSE; do
   cp third_party/$l $M/licenses/$(basename $(dirname $l)).txt
 done
