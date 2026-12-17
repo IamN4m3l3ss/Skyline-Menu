@@ -2,7 +2,8 @@
 # Builds Skyline with mingw-w64.
 #   ./build.sh          debug:  build/out/skyline.dll + skyline.core.dll (hot reload, MCP server, GPU snapshots)
 #   ./build.sh stable   stable: build-stable/out/skyline.dll (the menu only)
-#   ./build.sh release  stable, packed for others: build-stable/release/Skyline.zip
+#   ./build.sh release  stable, packed for others: build-stable/release/Skyline.zip (for VISE or a mods folder) and
+#                       Skyline-with-modloader.zip (for the game folder)
 set -e
 cd "$(dirname "$0")"
 case "${1:-debug}" in
@@ -25,5 +26,9 @@ for l in imgui/LICENSE.txt miniaudio/LICENSE nlohmann/LICENSE.MIT zydis/LICENSE 
   cp third_party/$l $M/licenses/$(basename $(dirname $l)).txt
 done
 cp third_party/fonts/OFL-Barlow.txt $M/licenses/
-(cd $Z && cmake -E tar cf ../Skyline.zip --format=zip *); rm -rf $Z
+(cd $Z && cmake -E tar cf ../Skyline.zip --format=zip *)
+# the same files in mods/, with the mod loader that loads them
+mkdir $R/with; mv $Z $R/with/mods; cp $B/out/modloader/Bink2Scarlett.dll $R/with/
+cp modloader/INSTALL.txt $R/with/; rm $R/with/mods/skyline/INSTALL.txt
+(cd $R/with && cmake -E tar cf ../Skyline-with-modloader.zip --format=zip *); rm -rf $R/with
 ls -l $R
