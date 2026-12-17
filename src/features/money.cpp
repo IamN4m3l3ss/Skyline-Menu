@@ -28,16 +28,16 @@ constexpr uint32_t kCashItem = 0x7C407083;  // joaat("currency_cash")
 constexpr uint32_t kBankBucket = 0x545AA73A;
 constexpr uint32_t kPayReason = 0xBC9403C8;
 constexpr int64_t kWalletCap = 20000, kBankCap = 999999999;
-using BalanceFn = int64_t (*)();
-using ReadyFn = uint32_t (*)(uint32_t id, uint64_t storage);
-using CurrencyDefFn = void* (*)(uint32_t hash);
-using ForEachFn = void (*)(uint64_t owner, void* def, void* callback);
-using ItemLookupFn = uint64_t (*)(uint64_t items, uint16_t count, uint32_t type, uint32_t variant);
-using HudFn = void (*)(int64_t total, int64_t cash, int64_t stash, int64_t bank);
-using EntityFn = uint64_t (*)(uint32_t handle);
-using PedEntityFn = uint64_t (*)(const void* ref16);
-using InvCashFn = int64_t (*)(uint64_t inventory);
-using PayFn = void (*)(uint64_t query, uint32_t* tx, uint32_t item, int64_t amount, uint32_t reason, const uint8_t* flags);
+using BalanceFn = int64_t (__fastcall*)();
+using ReadyFn = uint32_t (__fastcall*)(uint32_t id, uint64_t storage);
+using CurrencyDefFn = void* (__fastcall*)(uint32_t hash);
+using ForEachFn = void (__fastcall*)(uint64_t owner, void* def, void* callback);
+using ItemLookupFn = uint64_t (__fastcall*)(uint64_t items, uint16_t count, uint32_t type, uint32_t variant);
+using HudFn = void (__fastcall*)(int64_t total, int64_t cash, int64_t stash, int64_t bank);
+using EntityFn = uint64_t (__fastcall*)(uint32_t handle);
+using PedEntityFn = uint64_t (__fastcall*)(const void* ref16);
+using InvCashFn = int64_t (__fastcall*)(uint64_t inventory);
+using PayFn = void (__fastcall*)(uint64_t query, uint32_t* tx, uint32_t item, int64_t amount, uint32_t reason, const uint8_t* flags);
 
 static struct {
     BalanceFn bank, stash, cash, total;

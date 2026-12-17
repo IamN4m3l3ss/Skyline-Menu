@@ -170,6 +170,9 @@ static void BuildFolderPage(menu::Page& pg) {
         };
     };
     if (g_browse.empty()) {
+#ifdef __linux__
+        g_browse = core::Widen(getenv("HOME") ? getenv("HOME") : "") + L"/";
+#else
         add(menu::Kind::Divider, "Drives", "", {});
         pg.title = "Music Folder";
         wchar_t drives[512] = {};
@@ -180,7 +183,14 @@ static void BuildFolderPage(menu::Page& pg) {
         }
         pg.selected = 1;
         return;
+#endif
     }
+#ifdef __linux__
+    constexpr wchar_t kSep = L'/';
+    std::replace(g_browse.begin(), g_browse.end(), L'\\', kSep);
+#else
+    constexpr wchar_t kSep = L'\\';
+#endif
     add(menu::Kind::Divider, WUtf8(g_browse), "", {});
     pg.title = "Music Folder";
     add(menu::Kind::Action, "Use This Folder", "", [] {
@@ -191,11 +201,11 @@ static void BuildFolderPage(menu::Page& pg) {
         radio::SetFolder(radio::DefaultFolder());
     });
     std::wstring up = g_browse.substr(0, g_browse.size() - 1);  // without the trailing backslash
-    size_t cut = up.find_last_of(L'\\');
+    size_t cut = up.find_last_of(kSep);
     add(menu::Kind::Action, ".. (Up)", "", go(cut == std::wstring::npos || up.size() <= 2 ? L"" : up.substr(0, cut + 1)));
     std::vector<std::wstring> dirs;
     std::error_code ec;
-    for (auto it = std::filesystem::directory_iterator(g_browse, std::filesystem::directory_options::skip_permission_denied, ec);
+    for (auto it = std::filesystem::directory_iterator(core::Path(g_browse), std::filesystem::directory_options::skip_permission_denied, ec);
          !ec && it != std::filesystem::directory_iterator() && dirs.size() < 1000; it.increment(ec)) {
         std::wstring name = it->path().filename().wstring();
         if (!name.empty() && name[0] != L'.' && it->is_directory(ec))
@@ -205,7 +215,7 @@ static void BuildFolderPage(menu::Page& pg) {
     if (!dirs.empty())
         add(menu::Kind::Divider, "Folders", "", {});
     for (const std::wstring& d : dirs)
-        add(menu::Kind::Action, WUtf8(d), "", go(g_browse + d + L"\\"));
+        add(menu::Kind::Action, WUtf8(d), "", go(g_browse + d + kSep));
     pg.selected = 1;
 }
 
@@ -284,7 +294,7 @@ void BuildRadioMenu(int page) {
     menu::SetOnEnter(folder, BuildFolderPage);
     menu::AddSubmenu(page, "Music Folder", "", folder).action = [] {
         g_browse = radio::Folder();
-        if (std::error_code ec; !std::filesystem::is_directory(g_browse, ec))
+        if (std::error_code ec; !std::filesystem::is_directory(core::Path(g_browse), ec))
             g_browse.clear();
     };
     menu::AddDivider(page, "Sound");

@@ -1,17 +1,19 @@
-Install
+Skyline
 
-Close the game, then put skyline.asi and the skyline folder into one of these:
+INSTALL
+1. Close the game.
+2. Put skyline.asi and the skyline folder into VISE's plugins folder.
+   Not using VISE? If what you start the game with has its own mods folder, put them there. If not, download
+   Skyline-with-modloader.zip instead.
 
-- VISE's plugins folder. VISE: https://github.com/letilav0/VISE/releases
-- the mods folder of what you start the game with, if it has one
+OPEN THE MENU
+F4, or RB + D-pad left on a controller. You can change both in Settings.
 
-Only in one of them. Neither? Use Skyline-with-modloader.zip.
+UPDATE
+Replace the files. Your settings are kept.
 
-Menu: F4, or RB + D-pad left on a controller. If VISE's own menu uses the same buttons, Skyline picks others and tells you.
-Change them in Settings.
+REMOVE
+Delete skyline.asi and the skyline folder.
 
-New version of Skyline: replace the files.
-
-Remove: delete skyline.asi and the skyline folder.
-
-Doesn't show up? Look in skyline/logs/skyline.log, and in VISE's vise.log if you use it.
+DOESN'T SHOW UP?
+Look in skyline/logs/skyline.log.

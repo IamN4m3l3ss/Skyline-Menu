@@ -1,6 +1,6 @@
 # Skyline Menu (Alpha)
 
-In-game mod menu. Works with [VISE](https://github.com/letilav0/VISE) next to your other VISE mods, or without it.
+In-game mod menu. Works on its own, with [VISE](https://github.com/letilav0/VISE), and on [PengVIn](https://radicle.network/nodes/seed.pipapo.org/rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b).
 
 <img src="images/menu.png" alt="The menu, Player tab" height="430"> <img src="images/chams.png" alt="Chams: purple in sight, pink behind cover, with weak spots" height="430">
 
@@ -24,35 +24,54 @@ In-game mod menu. Works with [VISE](https://github.com/letilav0/VISE) next to yo
 
 ## Install
 
-Close the game and pick **one** of these. The downloads are in [Releases](https://github.com/IamN4m3l3ss/Skyline-Menu/releases).
+Download one zip from [Releases](https://github.com/IamN4m3l3ss/Skyline-Menu/releases/latest) and close the game.
 
-| You use | Download | Put everything from it into |
-| --- | --- | --- |
-| [VISE](https://github.com/letilav0/VISE/releases) | `Skyline.zip` | VISE's `plugins` folder |
-| Something with its own `mods` folder | `Skyline.zip` | that `mods` folder |
-| Neither | `Skyline-with-modloader.zip` | the game folder, see below |
+### Just the menu: `Skyline-with-modloader.zip`
 
-**With the mod loader:** first rename `Bink2Scarlett.dll` in the game folder to `Bink2ScarlettHooked.dll` (only once), then put in the files from the zip. Other `.dll` and `.asi` mods go into the `mods` folder too. More: [modloader](modloader/README.md).
+1. In the game folder, rename `Bink2Scarlett.dll` to `Bink2ScarlettHooked.dll`. You only do this once.
+2. Put everything from the zip into the game folder.
 
-For a new version of Skyline, replace the files.
+Other `.dll` and `.asi` mods go into the `mods` folder too.
 
-**Coming from v0.1.0?** Delete `mods/skyline.dll`, the file is called `skyline.asi` now. Your settings are in the `skyline` folder next to it: keep the two together.
+### With VISE: `Skyline.zip`
+
+Put everything from the zip into VISE's `plugins` folder.
+
+Does what you start the game with have its own `mods` folder? Then you can use this zip there too.
+
+### On PengVIn: `Skyline-PengVIn.zip`
+
+1. Put the `skyline` folder into PengVIn's mods folder.
+2. Turn Skyline on in the launcher, on the **Mods** page.
+
+This one is new and has no chams.
+
+### Update
+
+Replace the files with the new ones, your settings are kept. Never use two of these at the same time.
 
 ## Use
 
-Open the menu with **F4**, or **RB + D-pad left** on a controller. If VISE's own menu uses the same buttons, Skyline picks others and tells you. You can change them in Settings. Switch tabs with Q / E or LB / RB.
+| | Keyboard | Controller |
+| --- | --- | --- |
+| Open the menu | F4 (PengVIn: F9) | RB + D-pad left (PengVIn: right) |
+| Switch tabs | Q / E | LB / RB |
+| Give an item a hotkey | F3 (PengVIn: F8) | Y |
 
-Music for Skyline Radio goes into the `music` folder in the `skyline` folder (MP3, FLAC, WAV).
+You can change the open keys in Settings. If VISE's menu uses the same ones, Skyline picks others and tells you.
+
+Music for Skyline Radio (MP3, FLAC, WAV) goes into `skyline/music`, or pick a folder in the Radio tab.
 
 ## Build
 
-Needs `cmake`, `ninja` and `mingw-w64` (with C++23).
+Needs `cmake`, `ninja` and `mingw-w64` (with C++23), or for PengVIn just GCC.
 
 ```
 ./build.sh release
+./build.sh pengvin
 ```
 
-This makes both zips in `build-stable/release/`. `./build.sh` alone builds the debug version, for working on Skyline itself. Where everything is: [src/README.md](src/README.md).
+The zips end up in `build-stable/release/` and `build-pengvin/`. `./build.sh` alone builds the debug version, for working on Skyline itself. Where everything is: [src/README.md](src/README.md).
 
 ## Credits
 

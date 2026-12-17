@@ -247,7 +247,13 @@ static void BuildViewTab(int view) {
     menu::AddToggle(esp, "Threats Only", "Armed or hostile people", &g_espHostileOnly);
     menu::AddInt(esp, "Range", "", &g_espRange, 25, 400, 25).fmt = "%d m";
     menu::AddDivider(esp, "Look");
-    menu::AddList(esp, "Style", "", &g_espStyle, {"Skeleton", "Box", "Both", "Off", "Chams"}, [] { menu::Refresh(); });
+    menu::AddList(esp, "Style", "", &g_espStyle,
+#ifdef __linux__  // the bodies are coloured by a D3D12 shader
+                  {"Skeleton", "Box", "Both", "Off"},
+#else
+                  {"Skeleton", "Box", "Both", "Off", "Chams"},
+#endif
+                  [] { menu::Refresh(); });
     {
         int cham = menu::AddPage("Chams");
         menu::AddInt(cham, "Glow", "", &g_chamGlow, 0, 100, 5).fmt = "%d%%";

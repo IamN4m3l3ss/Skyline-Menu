@@ -86,7 +86,7 @@ void FilterLocked() {
 void ScanNow() {
     std::vector<Track> found;
     std::error_code ec;
-    std::filesystem::path dir(Folder());
+    const std::filesystem::path dir = core::Path(Folder());
     if (Folder() == DefaultFolder())
         std::filesystem::create_directories(dir, ec);
     size_t visited = 0;  // a whole drive picked by mistake: stop after 50,000 entries
@@ -167,7 +167,14 @@ void Start(int i) {
             t = g_tracks[size_t(i)];
         }
         CloseSound();
-        ma_result r = ma_sound_init_from_file_w(&g_engine, t.path.c_str(),
+#ifdef __linux__
+        auto open = ma_sound_init_from_file;
+        const std::string file = Utf8(t.path);
+#else
+        auto open = ma_sound_init_from_file_w;
+        const std::wstring& file = t.path;
+#endif
+        ma_result r = open(&g_engine, file.c_str(),
                                                 MA_SOUND_FLAG_STREAM | MA_SOUND_FLAG_NO_SPATIALIZATION |
                                                     MA_SOUND_FLAG_NO_PITCH,
                                                 nullptr, nullptr, &g_sound);
@@ -252,7 +259,13 @@ void Worker() {
 
 }  // namespace
 
-std::wstring DefaultFolder() { return std::wstring(core::Host()->home) + L"music\\"; }
+std::wstring DefaultFolder() {
+#ifdef __linux__
+    return std::wstring(core::Host()->home) + L"music/";
+#else
+    return std::wstring(core::Host()->home) + L"music\\";
+#endif
+}
 
 std::wstring Folder() {
     std::lock_guard lk(g_mu);

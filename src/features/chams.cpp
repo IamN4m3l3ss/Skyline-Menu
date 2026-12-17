@@ -31,11 +31,11 @@ using json = nlohmann::json;
 // The game draws the entity mask only while somebody asks for it: title+0x32A8860(on, bit) keeps the askers' bits at
 // title+0x8528167 and the switch at +0x8528161. Focus is bit 1; 2, 4, 8, 0x10, 0x20 and 0x40 are used too, 0x80 by
 // nobody (all 14 callers read 2026-12-15), so that one is ours.
-static bool (*g_maskPassFn)(bool on, uint8_t bit) = nullptr;
+static bool (__fastcall* g_maskPassFn)(bool on, uint8_t bit) = nullptr;
 
 // What the mask natives call (entity, 6 channels, weight, with attached things, with parent, same type only, filter).
 // The natives always pass weight 0; Focus gives the ped it shows through walls 0.5 (read live 2026-12-15 20:33).
-static void (*g_maskSetFn)(uint64_t ent, const float* channels, float weight, bool, bool, bool, void*) = nullptr;
+static void (__fastcall* g_maskSetFn)(uint64_t ent, const float* channels, float weight, bool, bool, bool, void*) = nullptr;
 
 static std::atomic<uint64_t> g_maskOwned[96];  // entities
 static std::atomic<uint32_t> g_maskThread{0}, g_maskOwnedCount{0};
@@ -59,7 +59,7 @@ void LocateMaskPass() {
         LOG_W("features: entity mask switch unavailable: %s", why.c_str());
         return;
     }
-    g_maskPassFn = addr::entity_mask_pass.as<bool (*)(bool, uint8_t)>();
+    g_maskPassFn = addr::entity_mask_pass.as<bool (__fastcall*)(bool, uint8_t)>();
     uint8_t bits = 0;
     g_maskPass = probe::Read(addr::entity_mask_bits.at, &bits, 1) && (bits & 0x80);  // left on by a core before this one
     const Address& set = addr::entity_mask_set;

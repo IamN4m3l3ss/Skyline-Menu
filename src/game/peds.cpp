@@ -24,7 +24,7 @@ void LocateEsp() {
         LOG_W("features: ESP bones unavailable: %s (entity positions only)", why.c_str());
         return;
     }
-    g_pedEntityFn = addr::ped_entity.as<uint64_t (*)(const void*)>();
+    g_pedEntityFn = addr::ped_entity.as<uint64_t (__fastcall*)(const void*)>();
     g_entMul = addr::ped_component_step.at;  // the globals the lookup reads
     g_entTab = addr::ped_component_slots.at;
     g_entPool = addr::ped_component_pool.at;

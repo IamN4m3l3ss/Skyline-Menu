@@ -1,4 +1,5 @@
 build/
 build-stable/
+build-pengvin/
 .cache/
 .mcp.json

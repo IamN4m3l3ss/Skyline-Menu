@@ -11,6 +11,7 @@
 | `menu/pages.cpp` | What is on each tab |
 | `render/` | The overlay, the chams shader, the hook on the game's drawing |
 | `radio/` | Skyline Radio: the player, and the station on the car radio wheel |
+| `pengvin/` | The version for PengVIn: its host table, drawing and input, and stand-ins for the few Windows calls |
 | `debug/` | Debug version only: MCP server, research tools |
 
 **Add a switch:** put its `g_...` variable and its code in the feature's file, then one `menu::Add...` line in `menu/pages.cpp`.

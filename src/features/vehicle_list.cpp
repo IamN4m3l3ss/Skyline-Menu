@@ -6,6 +6,9 @@
 
 #include <windows.h>
 
+#include <fstream>
+#include <iterator>
+
 #include <nlohmann/json.hpp>
 
 #include <atomic>
@@ -26,20 +29,11 @@ const std::string& VehClass(size_t i) {
 }
 
 bool LoadVehicles(std::string& why) {
-    std::wstring path = std::wstring(core::Host()->home) + L"db\\vehicles.json";
-    std::string text;
-    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (f != INVALID_HANDLE_VALUE) {
-        LARGE_INTEGER sz{};
-        GetFileSizeEx(f, &sz);
-        text.resize(size_t(sz.QuadPart));
-        DWORD got = 0;
-        if (!ReadFile(f, text.data(), DWORD(text.size()), &got, nullptr) || got != text.size())
-            text.clear();
-        CloseHandle(f);
-    }
+    const std::wstring path = core::DbDir() + L"vehicles.json";
+    std::ifstream f(core::Path(path), std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     if (text.empty()) {
-        why = "no vehicle list at " + core::Narrow(path.c_str()) + " (run tools/deploy.sh)";
+        why = "no vehicle list at " + core::Narrow(path.c_str()) + "";
         return false;
     }
     try {

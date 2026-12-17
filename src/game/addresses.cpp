@@ -20,9 +20,17 @@ bool Check(Address& a, uintptr_t at, const json& e) {
         return true;
     for (int b : probe::ParsePattern(e.at("bytes").get<std::string>()))
         a.bytes.push_back(uint8_t(b));
-    const size_t n = a.bytes.size(), must = std::min(n, e.value("live", n));
-    std::vector<uint8_t> shipped(n), live(must);
-    if (!n || !probe::PristineRead(at, shipped.data(), n) || (must && !probe::Read(at, live.data(), must))) {
+    const size_t n = a.bytes.size();
+    size_t must = std::min(n, e.value("live", n));
+#ifdef __linux__  // no shipped copy to compare with: the version of the game is right (Init), the running bytes must match
+    const std::vector<uint8_t>& shipped = a.bytes;
+    const bool readable = true;
+#else
+    std::vector<uint8_t> shipped(n);
+    const bool readable = probe::PristineRead(at, shipped.data(), n);
+#endif
+    std::vector<uint8_t> live(must);
+    if (!n || !readable || (must && !probe::Read(at, live.data(), must))) {
         a.why = std::string(a.name) + ": can't read " + probe::Describe(at);
         return false;
     }
@@ -33,6 +41,12 @@ bool Check(Address& a, uintptr_t at, const json& e) {
     a.skip = e.value("hook_at", 0u);
     if (a.skip >= must)
         a.skip = 0;
+#ifdef __linux__
+    struct AtEntry {  // hooks go to the entry there, unless somebody else has it
+        Address& a;
+        ~AtEntry() { a.skip = a.shared ? a.skip : 0; }
+    } atEntry{a};
+#endif
     if (std::equal(live.begin(), live.end(), a.bytes.begin()))
         return true;
     // Before our spot: the shipped bytes, or another mod's jump (E9 rel32, or FF 25 with the address behind it).
@@ -54,28 +68,34 @@ bool Check(Address& a, uintptr_t at, const json& e) {
 json ListForThisGame(const wchar_t* kind, std::string& why) {
     uint32_t time = 0, size = 0;
     probe::TitleIdentity(time, size);
-    const std::wstring dir = std::wstring(core::Host()->home) + L"db\\";
-    WIN32_FIND_DATAW fd{};
-    HANDLE h = FindFirstFileW((dir + kind + L"*.json").c_str(), &fd);
-    if (h == INVALID_HANDLE_VALUE) {
+    const std::wstring dir = core::DbDir();
+    std::vector<std::filesystem::path> files;
+    std::error_code ec;
+    const std::string start = core::Narrow(kind);
+    for (auto it = std::filesystem::directory_iterator(core::Path(dir), ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec))
+        if (it->path().extension() == ".json" && it->path().filename().string().rfind(start, 0) == 0)
+            files.push_back(it->path());
+    std::sort(files.begin(), files.end());
+    if (files.empty()) {
         why = "no " + core::Narrow(kind) + " list in " + core::Narrow(dir.c_str());
         return {};
     }
     why = "no " + core::Narrow(kind) + " list for this version of the game";
     json found;
-    do {
+    for (const auto& file : files) {
+        if (!found.is_null())
+            break;
         try {
-            std::ifstream f((dir + fd.cFileName).c_str(), std::ios::binary);
+            std::ifstream f(file, std::ios::binary);
             json j = json::parse(f);
             if (std::stoul(j.at("build").at("timestamp").get<std::string>(), nullptr, 16) == time &&
                 std::stoul(j.at("build").at("image_size").get<std::string>(), nullptr, 16) == size)
                 found = std::move(j);
         } catch (const std::exception& e) {
-            why = core::Narrow(fd.cFileName) + " is unreadable: " + e.what();
+            why = file.filename().string() + " is unreadable: " + e.what();
             LOG_W("addresses: %s", why.c_str());
         }
-    } while (found.is_null() && FindNextFileW(h, &fd));
-    FindClose(h);
+    }
     return found;
 }
 

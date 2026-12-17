@@ -663,8 +663,13 @@ std::atomic<bool> g_binding{false};
 std::string g_bindKey, g_bindLabel;          // render thread: the item being bound
 
 constexpr const char *kOpenKeyId = "Skyline/Open Key", *kOpenPadId = "Skyline/Open Pad";
+#ifdef __linux__
+constexpr int kOpenKeys[] = {VK_F9, VK_F10, VK_F12};
+constexpr uint16_t kOpenPads[] = {0x0208, 0x0104, 0x0108};  // RB + right, LB + left, LB + right
+#else
 constexpr int kOpenKeys[] = {VK_F4, VK_F9, VK_F12};  // the first free one
 constexpr uint16_t kOpenPads[] = {0x0204, 0x0208, 0x0104};  // RB + left, RB + right, LB + left
+#endif
 std::atomic<int> g_openKey{kOpenKeys[0]};
 std::atomic<uint16_t> g_openPad{kOpenPads[0]};
 std::atomic<bool> g_openKeyPicked{false}, g_openPadPicked{false}, g_bindingOpen{false};
@@ -674,7 +679,7 @@ std::string WhyNotOpen(uint32_t code) {
     const uint32_t v = code & 0xFFFF;
     if (code & kHotkeyPad)
         return v & (v - 1) ? "" : "Hold at least two buttons";
-    for (int k : {VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_BACK, VK_F3, VK_SPACE, VK_SHIFT, VK_LSHIFT, VK_LCONTROL,
+    for (int k : std::initializer_list<int>{VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_BACK, kBindKey, VK_SPACE, VK_SHIFT, VK_LSHIFT, VK_LCONTROL,
                   int('Q'), int('E'), int('W'), int('A'), int('S'), int('D')})
         if (int(v) == k)
             return HotkeyName(code) + " is needed elsewhere";
@@ -894,7 +899,7 @@ int AddHotkeysPage() {
         if (pg.items.empty()) {
             Item it;
             it.label = "No hotkeys yet";
-            it.desc = "Press F3 or Y on an option to add one";
+            it.desc = "Press " + HotkeyName(kHotkeyKey | kBindKey) + " or Y on an option to add one";
             it.proxy = true;
             it.action = [] {};
             pg.items.push_back(std::move(it));
@@ -1480,10 +1485,11 @@ void Draw(ImDrawList* dl, float W, float H, double now, float dt) {
     const float fh = T.footer * s;
     dl->AddRectFilled({x, y}, {x + w, y + fh}, Fade(T.bar, a), r, ImDrawFlags_RoundCornersBottom);
     {
+        static const std::string keys = "Q / E TABS   ENTER SELECT   BACK RETURN   " + HotkeyName(kHotkeyKey | kBindKey) + " HOTKEY";
         const char* hint = g_binding   ? "PRESS A KEY OR PAD BUTTONS   ESC / B CANCEL   DEL / Y REMOVE"
                            : g_editing ? "TYPE A NUMBER   ENTER CONFIRM   BACK CANCEL"
                            : g_pad     ? "LB / RB TABS   A SELECT   B RETURN   Y HOTKEY"
-                                       : "Q / E TABS   ENTER SELECT   BACK RETURN   F3 HOTKEY";
+                                       : keys.c_str();
         float size = 14 * s;
         ImVec2 hs = Measure(g_heading, size, hint);
         Text(dl, g_heading, size, {x + (w - hs.x) * 0.5f, y + (fh - hs.y) * 0.5f}, Fade(T.textDim, a), hint);

@@ -15,6 +15,9 @@
 #include <vector>
 
 namespace script {
+#ifdef __linux__
+uintptr_t HostTls();  // pengvin/host.cpp
+#endif
 namespace {
 
 // The script VM interpreter (rage scrThread run loop): 30,299 bytes at title+0x3DE2550 (VISE profile
@@ -76,6 +79,13 @@ uint32_t ScriptIdOf(uintptr_t ctx) {
 std::atomic<uint64_t> g_curMatch{0}, g_curOther{0}, g_curNone{0};
 std::atomic<uintptr_t> g_curLast{0};
 
+#ifdef __linux__
+uintptr_t CurrentScriptCtx() {
+    const uintptr_t block = HostTls();
+    return block ? *reinterpret_cast<uintptr_t*>(block + 0x1478) : 0;
+}
+std::atomic<int> g_tlsSlot{-1};
+#else
 // the host maps the title as a DLL, so its TLS index is not 0: every title `mov r64, gs:[0x58]` became a call to a thunk
 // returning gs:[0x58] + 8*index . The slot offset is read from that thunk, reached through the
 // patched load in title+0x4F61F00 (the game's "current script id" helper), after checking both byte sequences.
@@ -132,6 +142,7 @@ uintptr_t CurrentScriptCtx() {
     // title+0x3DE1F10, the only way into the interpreter, stores the object it passes as rcx here for the run.
     return *reinterpret_cast<uintptr_t*>(block + 0x1478);
 }
+#endif
 std::atomic<double> g_firstTick{0}, g_lastTaskTick{0};
 
 void OnTick(void*, const SkyPreCallRegs* regs) {
@@ -346,6 +357,9 @@ void SetPinFilter(PinFilterFn fn) {
 // Only meaningful on the script thread inside our tick; 0 if unknown.
 // The title's TLS block on this OS thread (script thread only; 0 if the TLS slot is unknown).
 uintptr_t TitleTlsBlock() {
+#ifdef __linux__
+    return HostTls();
+#else
     int slot = g_tlsSlot.load(std::memory_order_relaxed);
     if (slot == -2) {
         ResolveTitleTls();
@@ -358,6 +372,7 @@ uintptr_t TitleTlsBlock() {
     if (!tlsArray || !probe::Read(tlsArray + slot, &block, 8))
         return 0;
     return block;
+#endif
 }
 
 uint32_t CurrentScriptId() {

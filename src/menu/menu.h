@@ -95,6 +95,11 @@ void LoadValues(const std::wstring& path);
 // A code is kHotkeyKey | virtual key, or kHotkeyPad | a chord of XInput buttons.
 constexpr uint32_t kHotkeyKey = 0x10000, kHotkeyPad = 0x20000;
 constexpr uint32_t kBindCancel = 1, kBindClear = 2;  // Input::bound results besides a code
+#ifdef __linux__  // F1, F2, F3 and F11 are the host's, F4 and RB + left its best known mods'
+inline constexpr int kBindKey = 0x77;  // F8: hotkey for the selected item
+#else
+inline constexpr int kBindKey = 0x72;  // F3: hotkey for the selected item
+#endif
 void LoadHotkeys(const std::wstring& path);
 bool Binding();                       // any thread: waiting for the key or pad chord to bind
 bool BindingOpen();                   // ... for opening the menu itself

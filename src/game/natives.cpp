@@ -32,7 +32,7 @@ struct Frame {
     int32_t argCount;
     int32_t pad;
 };
-using Handler = void (*)(Frame*);
+using Handler = void (__fastcall*)(Frame*);
 
 std::string Upper(std::string s) {
     for (auto& c : s)

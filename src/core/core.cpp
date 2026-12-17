@@ -53,6 +53,21 @@ std::wstring Widen(const std::string& s) {
     return w;
 }
 
+std::filesystem::path Path(std::wstring file) {
+#ifdef __linux__
+    for (wchar_t& c : file)
+        if (c == L'\\')
+            c = L'/';
+    return Narrow(file.c_str());
+#else
+    return file;
+#endif
+}
+
+#ifndef __linux__  // there the lists come with the package, apart from the settings (pengvin/host.cpp)
+std::wstring DbDir() { return std::wstring(g_host->home) + L"db\\"; }
+#endif
+
 std::string HomeA() { return Narrow(g_host ? g_host->home : L""); }
 
 void Log(int level, const char* fmt, ...) {

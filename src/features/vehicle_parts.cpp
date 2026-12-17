@@ -56,7 +56,7 @@ static std::vector<uint32_t> StoredParts(uint32_t stateId) {
 // Vehicle -> its mods component, the lookup title+0x4E68150 does (byte-checked in LocateVehMods).
 static bool g_vmCheck = false;
 
-static uint64_t (*g_vehEntityFn)(const void*) = nullptr;
+static uint64_t (__fastcall* g_vehEntityFn)(const void*) = nullptr;
 static uintptr_t g_vmMul = 0, g_vmTab = 0, g_vmPool = 0;
 
 void LocateVehMods() {
@@ -66,7 +66,7 @@ void LocateVehMods() {
         LOG_W("features: stored-vehicle parts unavailable: %s", why.c_str());
         return;
     }
-    g_vehEntityFn = addr::vehicle_entity.as<uint64_t (*)(const void*)>();
+    g_vehEntityFn = addr::vehicle_entity.as<uint64_t (__fastcall*)(const void*)>();
     g_vmMul = addr::vehicle_component_step.at;
     g_vmTab = addr::vehicle_component_slots.at;
     g_vmPool = addr::vehicle_component_pool.at;

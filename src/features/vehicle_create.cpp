@@ -32,7 +32,7 @@ namespace features {
 // The vehicle has no world spawn point: the game's own placements of a model are not touched.
 constexpr uint64_t kVehicleTaskType = 0xB160382E3F59FF92ull;
 
-using PinFn = void (*)(void* holder, void* task);
+using PinFn = void (__fastcall*)(void* holder, void* task);
 static PinFn g_pin = nullptr, g_unpin = nullptr;
 
 void LocateCreate() {

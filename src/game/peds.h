@@ -2,6 +2,8 @@
 // People: skeleton and bones, who is alive, downed, hostile, and who is near.
 #include "game/calls.h"
 
+#include <windows.h>
+
 #include <atomic>
 #include <cstdint>
 #include <utility>
@@ -12,7 +14,7 @@ namespace features {
 // GET_PED_BONE_COORDS goes entity -> title+0x4FA1050 (component slot 0x14 through the entity tables) -> [comp+8]
 // without checks. The same lookup, done here with reads, must succeed before it is called.
 inline bool g_skelCheck = false;
-inline uint64_t (*g_pedEntityFn)(const void*) = nullptr;
+inline uint64_t (__fastcall* g_pedEntityFn)(const void*) = nullptr;
 
 void LocateEsp();
 bool PedHasSkeleton(Handle ped);

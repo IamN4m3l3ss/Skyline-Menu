@@ -1,17 +1,22 @@
-Install (with the mod loader)
+Skyline, with its mod loader
 
+INSTALL
 1. Close the game.
-2. In the game folder, rename Bink2Scarlett.dll to Bink2ScarlettHooked.dll. Only the first time: if Bink2ScarlettHooked.dll is
-   already there, skip this step.
+2. In the game folder, rename Bink2Scarlett.dll to Bink2ScarlettHooked.dll. You only do this once.
 3. Put everything from this zip into the game folder.
 
-Menu: F4, or RB + D-pad left on a controller. You can change both in Settings.
+OPEN THE MENU
+F4, or RB + D-pad left on a controller. You can change both in Settings.
 
-Other mods (.dll and .asi) go into the mods folder too.
+OTHER MODS
+.dll and .asi mods go into the mods folder too.
 
-New version of Skyline: step 3 again, and replace the files. Had mods/skyline.dll? Delete it, it is skyline.asi now.
+UPDATE
+Do only step 3 again and replace the files. Your settings are kept.
 
-Remove Skyline: delete mods/skyline.asi and mods/skyline.
-Remove the mod loader: delete Bink2Scarlett.dll and rename Bink2ScarlettHooked.dll back to Bink2Scarlett.dll.
+REMOVE
+Skyline: delete mods/skyline.asi and mods/skyline.
+Mod loader: delete Bink2Scarlett.dll and rename Bink2ScarlettHooked.dll back to Bink2Scarlett.dll.
 
-Doesn't show up? Look in mods/modloader.log and mods/skyline/logs/skyline.log.
+DOESN'T SHOW UP?
+Look in mods/modloader.log and mods/skyline/logs/skyline.log.
