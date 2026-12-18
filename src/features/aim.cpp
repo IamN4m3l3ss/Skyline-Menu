@@ -146,7 +146,14 @@ void InstallFireHook() {
     const uintptr_t target = addr::weapon_fire.at;
     const bool rehook = addr::weapon_fire.hooked;  // after a core reload the entry is our jump
     if (!rehook) {
-        json xr = probe::XrefsTo(target + 1, kFirePrologue - 1, 4);
+        json xr;
+        try {
+            xr = probe::XrefsTo(target + 1, kFirePrologue - 1, 4);
+        } catch (const std::exception& e) {
+            g_fireWhy = std::string("could not check what branches into the fire function's prologue: ") + e.what();
+            LOG_W("features: real-bullet aim unavailable: %s", g_fireWhy.c_str());
+            return;
+        }
         if (xr.value("count", 0) != 0) {
             g_fireWhy = "code branches into the fire function's prologue";
             LOG_W("features: real-bullet aim unavailable: %s", g_fireWhy.c_str());

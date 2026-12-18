@@ -253,7 +253,7 @@ static void BuildViewTab(int view) {
     menu::AddInt(esp, "Range", "", &g_espRange, 25, 400, 25).fmt = "%d m";
     menu::AddDivider(esp, "Look");
     menu::AddList(esp, "Style", "", &g_espStyle,
-#ifdef __linux__  // the bodies are coloured by a D3D12 shader
+#ifdef __linux__  // our colouring pass is D3D12 only so far
                   {"Skeleton", "Box", "Both", "Off"},
 #else
                   {"Skeleton", "Box", "Both", "Off", "Chams"},
@@ -288,7 +288,11 @@ static void BuildViewTab(int view) {
         // Listed under Style only while the style is Chams.
         menu::SetOnEnter(esp, [cham](menu::Page& p) {
             auto it = std::find_if(p.items.begin(), p.items.end(), [](const menu::Item& i) { return i.label == "Chams"; });
+#ifdef __linux__
+            const bool want = false;  // the game colours them there: no settings of ours
+#else
             bool want = g_espStyle.load() == kStyleChams;
+#endif
             if (want == (it != p.items.end()))
                 return;
             if (!want) {

@@ -4,8 +4,15 @@
 #   ./build.sh stable   stable: build-stable/out/skyline.dll (the menu only)
 #   ./build.sh release  stable, packed for others: build-stable/release/Skyline.zip (for a mods folder) and Skyline-VISE.zip
 #   ./build.sh pengvin  for PengVIn, with the system's own compiler: build-pengvin/Skyline-PengVIn.zip
+#   ./build.sh pengvin-dev  PengVIn with hot reload: build-pengvin-dev/out/skyline.so + skyline.core.so (tools/deploy-pengvin.sh)
 set -e
 cd "$(dirname "$0")"
+if [ "${1:-}" = pengvin-dev ]; then
+  cmake -S src/pengvin -B build-pengvin-dev -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKYLINE_PV_DEV=ON >/dev/null
+  cmake --build build-pengvin-dev
+  ls -l build-pengvin-dev/out/
+  exit 0
+fi
 if [ "${1:-}" = pengvin ]; then
   B=build-pengvin M=$B/zip/skyline
   touch src/pengvin/host.cpp
@@ -25,7 +32,7 @@ fi
 case "${1:-debug}" in
   debug)  B=build D=ON ;;
   stable|release) B=build-stable D=OFF ;;
-  *) echo "usage: build.sh [debug|stable|release|pengvin]"; exit 1 ;;
+  *) echo "usage: build.sh [debug|stable|release|pengvin|pengvin-dev]"; exit 1 ;;
 esac
 touch src/core/core.cpp src/loader/loader.cpp  # build stamps reported in game are this build's
 cmake -S . -B $B -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64-x86_64.cmake -DCMAKE_BUILD_TYPE=Release -DSKYLINE_DEBUG=$D >/dev/null

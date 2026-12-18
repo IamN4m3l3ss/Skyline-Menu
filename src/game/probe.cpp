@@ -6,6 +6,10 @@
 
 #include <windows.h>
 #include <tlhelp32.h>
+#ifdef __linux__
+#include <link.h>
+#include <unistd.h>
+#endif
 
 #include <Zydis/Zydis.h>
 
@@ -48,6 +52,33 @@ bool Read(uintptr_t addr, void* out, size_t len) {
            (ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(addr), out, len, &got) && got == len);
 }
 
+#ifdef __linux__
+std::vector<Module> Modules() {  // PengVIn: the title (mapped by PengVIn, no file of its own) and the ELF libraries
+    std::vector<Module> list;
+    const SkyHostApi* h = core::Host();
+    if (h->titleBase)
+        list.push_back({"title", core::Narrow(h->titlePath), h->titleBase, h->titleSize, true});
+    dl_iterate_phdr(
+        [](dl_phdr_info* info, size_t, void* user) {
+            uintptr_t lo = ~uintptr_t(0), hi = 0;
+            for (int i = 0; i < info->dlpi_phnum; ++i)
+                if (info->dlpi_phdr[i].p_type == PT_LOAD) {
+                    const uintptr_t a = info->dlpi_addr + info->dlpi_phdr[i].p_vaddr;
+                    lo = std::min(lo, a), hi = std::max(hi, a + info->dlpi_phdr[i].p_memsz);
+                }
+            if (hi > lo) {
+                const std::string path = info->dlpi_name && *info->dlpi_name ? info->dlpi_name : "(main program)";
+                static_cast<std::vector<Module>*>(user)->push_back(
+                    {path.substr(path.find_last_of('/') + 1), path, lo, uint32_t(std::min<uintptr_t>(hi - lo, UINT32_MAX)), false});
+            }
+            return 0;
+        },
+        &list);
+    std::sort(list.begin(), list.end(), [](const Module& a, const Module& b) { return a.base < b.base; });
+    return list;
+}
+
+#else
 std::vector<Module> Modules() {
     std::vector<Module> list;
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
@@ -71,6 +102,8 @@ std::vector<Module> Modules() {
     std::sort(list.begin(), list.end(), [](const Module& a, const Module& b) { return a.base < b.base; });
     return list;
 }
+
+#endif
 
 bool FindModule(const std::string& name, Module& out) {
     std::string want = Lower(name);
@@ -531,9 +564,14 @@ json Status() {
                     {"loader_build", h->loaderBuild},
                     {"home", core::HomeA()},
                     {"uptime_s", h->Now()}};
+#ifdef __linux__
+    char exe[4096] = {};
+    j["process"] = {{"pid", GetCurrentProcessId()}, {"exe", readlink("/proc/self/exe", exe, sizeof exe - 1) > 0 ? exe : ""}};
+#else
     wchar_t exe[MAX_PATH];
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     j["process"] = {{"pid", GetCurrentProcessId()}, {"exe", core::Narrow(exe)}};
+#endif
     if (h->titleBase) {
         Pe pe = ReadPe(h->titleBase);
         // The system rewrites ImageBase in the mapped header when it relocates: the file has the real preference.
@@ -1093,6 +1131,11 @@ json PatchDiff(size_t maxRanges) {
 // may hold the heap or loader lock). Its stack is then read with ReadProcessMemory and scanned for return
 // addresses (a qword into a module, right after a call instruction): a heuristic call chain, newest first,
 // meant for "where is this thread blocked". False positives are possible; RIP is exact.
+#ifdef __linux__
+json Threads(size_t, size_t) {  // a thread's registers need ptrace from outside the process
+    throw std::runtime_error("threads: not available on PengVIn");
+}
+#else
 static bool LooksLikeReturn(uintptr_t q) {
     uint8_t b[8];
     if (!Read(q - 8, b, 8))
@@ -1204,5 +1247,7 @@ json Threads(size_t maxFrames, size_t stackBytes) {
             {"note", "rip is exact; stack_scan lists return-address candidates found on the stack (newest first), "
                      "a heuristic: stale entries from earlier calls can appear"}};
 }
+
+#endif
 
 }  // namespace probe

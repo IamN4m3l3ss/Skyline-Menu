@@ -54,7 +54,13 @@ bool Check(Address& a, uintptr_t at, const json& e) {
     a.shared = !front && (live[0] == 0xE9 || (live[0] == 0xFF && live[1] == 0x25));
     auto from = live.begin() + a.skip;
     auto expect = a.bytes.begin() + a.skip;
-    a.hooked = e.value("hook", false) && live.end() - from > 5 && *from == 0xE9 && std::equal(from + 5, live.end(), expect + 5);
+    // Our own jump from an earlier core: E9 rel32, then the shipped bytes; PengVIn fills the rest of the instruction it
+    // cut with NOPs first (pengvin-loader mods/patches.rs, install: patch_bytes.resize(len, 0x90)).
+    auto rest = from + 5;
+    if (live.end() - from > 5)
+        while (rest < live.end() && rest - from < 20 && *rest == 0x90 && *rest != *(expect + (rest - from)))
+            ++rest;
+    a.hooked = e.value("hook", false) && live.end() - from > 5 && *from == 0xE9 && std::equal(rest, live.end(), expect + (rest - from));
     const bool ok = (front || a.shared) && (a.hooked || std::equal(from, live.end(), expect));
     if (!ok)
         a.why = std::string(a.name) + ": " + probe::Describe(at) + " was changed by something else";

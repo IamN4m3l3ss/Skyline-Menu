@@ -180,7 +180,10 @@ uint32_t OnPad(uintptr_t, uint32_t slot, bool connected, pengvin::Pad* pad) {
     return eat;
 }
 
+std::atomic<uint64_t> g_frames{0}, g_drawn{0};
+
 void Draw(const pengvin::Surface& s) {
+    g_frames.fetch_add(1, std::memory_order_relaxed);
     std::lock_guard lock(g_mutex);
     if (!g_on || s.width < 1 || s.height < 1)
         return;
@@ -208,7 +211,30 @@ void Draw(const pengvin::Surface& s) {
                 UpdateTexture(s, *t);
     for (const ImDrawList* list : data->CmdLists)
         DrawList(s, *list);
+    g_drawn.fetch_add(1, std::memory_order_relaxed);
 }
+
+#if SKYLINE_MCP
+nlohmann::json Status() {
+    return {{"host", "PengVIn"},
+            {"ready", g_ctx != nullptr},
+            {"presents_seen", g_frames.load()},
+            {"frames_drawn", g_drawn.load()},
+            {"menu_open", menu::Open()},
+            {"menu", menu::State()},
+            {"features", features::Status()}};
+}
+
+nlohmann::json Inject(const std::vector<std::string>& keys) {
+    const uint64_t start = g_frames.load();
+    input::Inject(keys);
+    for (int i = 0; i < 300 && input::Injected(); i++)  // one per drawn frame
+        Sleep(10);
+    nlohmann::json j = Status();
+    j["frames_waited"] = g_frames.load() - start;
+    return j;
+}
+#endif
 
 bool Init() {
     input::Start({Poll, Focused, KeyDown, ReadPads, Block});
@@ -225,6 +251,18 @@ void Shutdown() {
     input::Stop();
     std::lock_guard lock(g_mutex);
     g_on = false;
+}
+
+size_t Canvases(uint32_t* out, size_t cap) {
+    std::lock_guard lock(g_mutex);
+    size_t n = 0;
+    if (g_ctx) {
+        ImGui::SetCurrentContext(g_ctx);
+        for (ImTextureData* t : ImGui::GetPlatformIO().Textures)
+            if (t->TexID != ImTextureID_Invalid && n < cap)
+                out[n++] = uint32_t(t->TexID);
+    }
+    return n;
 }
 
 }  // namespace overlay

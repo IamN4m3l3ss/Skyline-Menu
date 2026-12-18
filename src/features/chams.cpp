@@ -100,6 +100,28 @@ constexpr float kCodeOther = 0, kCodeThreat = 0.08f, kCodeHostile = 0.16f, kCode
 
 static std::atomic<float> g_glowWeight{0.5f};
 
+#ifdef __linux__
+// PengVIn has no colouring pass of ours: the effect Focus plays colours the mask (2026-12-15, tints the picture a little).
+constexpr uint32_t kFocusFx = 0x0CCBB65B;
+static bool g_glowFx = false;
+static void GlowFx(bool on) {
+    if (!N_FX_PLAY.n || !N_FX_PLAYING.n || !N_FX_STOP.n)
+        return;
+    if (on && !(CallInt(N_FX_PLAYING, Args().i(int32_t(kFocusFx))) & 0xFF)) {
+        Call(N_FX_PLAY, Args().i(int32_t(kFocusFx)));
+        if (!g_glowFx)
+            LOG_I("features: chams effect started");
+        g_glowFx = true;
+    } else if (!on && g_glowFx) {
+        Call(N_FX_STOP, Args().i(int32_t(kFocusFx)));
+        g_glowFx = false;
+        LOG_I("features: chams effect stopped");
+    }
+}
+#else
+static void GlowFx(bool) {}
+#endif
+
 static uint64_t GlowMark(Handle h, float code) {
     alignas(16) Handle ref = h;
     uint64_t ent = Exists(h) ? g_pedEntityFn(&ref) : 0;
@@ -107,7 +129,11 @@ static uint64_t GlowMark(Handle h, float code) {
         return 0;
     g_maskThread.store(GetCurrentThreadId(), std::memory_order_relaxed);
     // Channels 0 and 2 are what the game gives everybody; 1 and 3 are 0 there: ours.
+#ifdef __linux__
+    alignas(16) const float ch[6] = {0xBF / 255.0f, 0, 0x59 / 255.0f, 0, 0, 0};  // PengVIn: the game colours it (Focus effect)
+#else
     alignas(16) const float ch[6] = {0xBF / 255.0f, code < 0 ? 0.0f : (1 - code) / std::max(code, 1 - code), 0x59 / 255.0f, code < 0 ? 0.0f : code / std::max(code, 1 - code), 0, 0};
+#endif
     g_maskSetFn(ent, ch, code >= 0 ? g_glowWeight.load(std::memory_order_relaxed) : 0.0f, true, false, true, nullptr);  // not whoever they hang on
     g_maskThread.store(0, std::memory_order_relaxed);
     return ent;
@@ -118,6 +144,7 @@ void GlowClear() {
     for (const Handle& h : g_highlighted)
         GlowMark(h, -1);
     g_highlighted.clear();
+    GlowFx(false);
     MaskPass(false);
     gpu::WantMask(false);
 }
@@ -156,6 +183,7 @@ void GlowUpdate() {
         if (std::find(want.begin(), want.end(), h) == want.end())
             GlowMark(h, -1);
     gpu::WantMask(true);
+    GlowFx(true);
     g_highlighted = std::move(want);
 }
 

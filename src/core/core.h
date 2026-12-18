@@ -1,4 +1,8 @@
 #pragma once
+// The MCP server and research tools: the Windows debug build, and the PengVIn dev build (no GPU tools there).
+#ifndef SKYLINE_MCP
+#define SKYLINE_MCP SKYLINE_DEBUG
+#endif
 // Core-wide helpers: the host (loader) API, logging through the loader's log, settings.
 #include "skyline_abi.h"
 

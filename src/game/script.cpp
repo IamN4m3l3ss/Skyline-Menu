@@ -234,7 +234,14 @@ bool Init() {
     const bool rehook = addr::script_interpreter.hooked;  // after a core reload our own jump is there
     // Nothing branches into the bytes the jump replaces.
     if (!rehook) {
-        json xr = probe::XrefsTo(target + 1, kHookBytes - 1, 4);
+        json xr;
+        try {
+            xr = probe::XrefsTo(target + 1, kHookBytes - 1, 4);
+        } catch (const std::exception& e) {
+            g_why = std::string("could not check what branches into the interpreter's prologue: ") + e.what();
+            LOG_W("script: %s", g_why.c_str());
+            return false;
+        }
         if (xr.value("count", 0) != 0) {
             g_why = "code branches into the interpreter's prologue: " + xr["xrefs"].dump();
             LOG_W("script: %s", g_why.c_str());

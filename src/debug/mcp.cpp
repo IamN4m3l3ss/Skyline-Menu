@@ -4,14 +4,20 @@
 
 #include "core/core.h"
 #include "game/natives.h"
+#if SKYLINE_DEBUG
 #include "features/chams.h"
+#endif
 #include "debug/nearby.h"
 #include "features/esp.h"
 #include "render/overlay.h"
 #include "game/probe.h"
 #include "game/script.h"
+#if SKYLINE_DEBUG
 #include "debug/watch.h"
+#endif
+#if SKYLINE_DEBUG
 #include "render/gpu.h"
+#endif
 #include "version.h"
 
 #include <winsock2.h>
@@ -37,7 +43,25 @@ static std::mutex g_sockMutex;
 static SOCKET g_listen = INVALID_SOCKET;
 static SOCKET g_client = INVALID_SOCKET;
 
+#ifdef __linux__
+static const int kSendFlags = MSG_NOSIGNAL;  // a closed client must not kill the game with SIGPIPE
+static void RecvTimeout(SOCKET s, unsigned ms) {
+    timeval t{long(ms / 1000), long(ms % 1000) * 1000};
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t);
+}
+#else
+static const int kSendFlags = 0;
+static void RecvTimeout(SOCKET s, DWORD ms) { setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&ms), sizeof ms); }
+#endif
+
+#ifdef __linux__
+// PengVIn gives the game a network of its own (loopback only), but the files are
+// shared: the server is a Unix socket in the home folder, and tools/mcp-bridge.py makes it 127.0.0.1:<port> outside.
+static std::string SockPath() { return core::HomeA() + "mcp.sock"; }
+static std::string Url() { return "unix:" + SockPath() + " (tools/mcp-bridge.py -> http://127.0.0.1:" + std::to_string(core::g.mcpPort) + "/mcp)"; }
+#else
 static std::string Url() { return "http://127.0.0.1:" + std::to_string(core::g.mcpPort) + "/mcp"; }
+#endif
 
 // ----------------------------------------------------------------- tools
 struct Tool {
@@ -97,6 +121,7 @@ static json ToolReload(const json&) {
                      "Call status afterwards and check core_file/core_reloads to verify it happened."}};
 }
 
+#if SKYLINE_DEBUG
 static json WatchWritesTool(const json& a) {
     if (!core::g.mcpNativeCalls)
         throw std::runtime_error("native calls are off: set NativeCalls=1 in [MCP] of settings\\skyline.ini");
@@ -134,6 +159,7 @@ static json WatchWritesTool(const json& a) {
               r.threads, r.total, r.clean ? "all threads clear again" : "NOT all threads could be cleared");
     return {{"threads", r.threads}, {"armed", r.armed}, {"cleared", r.cleared}, {"clean", r.clean}, {"total", r.total}, {"hits", hits}};
 }
+#endif
 
 static const std::vector<Tool>& Tools() {
     static const std::vector<Tool> tools = {
@@ -315,6 +341,7 @@ static const std::vector<Tool>& Tools() {
          "Nearby people: entity address, distance and the parts of their render container (type -> address). Runs "
          "natives on the script thread (needs [MCP] NativeCalls=1); changes nothing.",
          Obj({}), false, [](const json&) { return features::NearbyPedsTool(); }},
+#if SKYLINE_DEBUG
         {"ped_mask",
          "Research: the entity mask (Focus glow) of nearby people. channel -1 only reads, 0-5 marks them, 6 takes the "
          "mark off, 7 / 8 switch the mask pass on / off. Values: channels 0-3 as one dword, 4-5 as one word, weight.",
@@ -351,6 +378,7 @@ static const std::vector<Tool>& Tools() {
               {"max_hits", Int("stop after this many, at most 64", 8)}},
              {"addresses"}),
          false, WatchWritesTool},
+#endif
         {"vehicles_nearby",
          "The player's nearby vehicles as the game lists them (PED::GET_PED_NEARBY_VEHICLES): handles, model hashes, "
          "distances. Runs natives on the script thread (needs [MCP] NativeCalls=1); changes nothing.",
@@ -496,7 +524,7 @@ static void Send(SOCKET s, int code, const char* status, const std::string& body
     std::string resp = "HTTP/1.1 " + std::to_string(code) + " " + status +
                        "\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) +
                        "\r\nConnection: close\r\n\r\n" + body;
-    send(s, resp.data(), int(resp.size()), 0);
+    send(s, resp.data(), int(resp.size()), kSendFlags);
 }
 
 static void Serve(SOCKET c) {
@@ -545,8 +573,7 @@ static void Serve(SOCKET c) {
 
 // Close after the client did, so TIME_WAIT lands on the client and the next core can bind the port at once.
 static void DrainClient(SOCKET c) {
-    DWORD timeout = 1500;
-    setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
+    RecvTimeout(c, 1500);
     char buf[512];
     int n;
     while (!g_stop && (n = recv(c, buf, sizeof(buf), 0)) > 0) {
@@ -565,6 +592,17 @@ static void ServerThread() {
     }
     SOCKET s = INVALID_SOCKET;
     for (int attempt = 0; !g_stop; attempt++) {  // the previous core's socket may take a moment to go
+#ifdef __linux__
+        s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        sockaddr_un addr{};
+        addr.sun_family = AF_UNIX;
+        const std::string path = SockPath();
+        snprintf(addr.sun_path, sizeof addr.sun_path, "%s", path.c_str());
+        unlink(path.c_str());  // an earlier core's or session's
+        if (path.size() < sizeof addr.sun_path && bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0 &&
+            chmod(path.c_str(), 0600) == 0 && listen(s, 8) == 0)
+            break;
+#else
         s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
@@ -574,6 +612,7 @@ static void ServerThread() {
         setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&excl), sizeof(excl));
         if (bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0 && listen(s, 8) == 0)
             break;
+#endif
         int err = WSAGetLastError();
         closesocket(s);
         s = INVALID_SOCKET;
@@ -603,8 +642,7 @@ static void ServerThread() {
             std::lock_guard<std::mutex> lock(g_sockMutex);
             g_client = c;
         }
-        DWORD timeout = 5000;
-        setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout), sizeof(timeout));
+        RecvTimeout(c, 5000);
         if (!g_stop)
             Serve(c);
         DrainClient(c);
@@ -638,6 +676,9 @@ void Stop() {
     {
         std::lock_guard<std::mutex> lock(g_sockMutex);
         if (g_listen != INVALID_SOCKET) {
+#ifdef __linux__
+            shutdown(g_listen, SHUT_RDWR);  // close() alone doesn't wake a thread in accept() there
+#endif
             closesocket(g_listen);
             g_listen = INVALID_SOCKET;
         }

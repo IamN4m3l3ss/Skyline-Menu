@@ -13,7 +13,7 @@
 #include "radio/radio.h"
 #include "radio/station.h"
 #include "version.h"
-#if SKYLINE_DEBUG
+#if SKYLINE_MCP
 #include "debug/mcp.h"
 #endif
 
@@ -80,7 +80,7 @@ void Log(int level, const char* fmt, ...) {
         g_host->Log(level, buf);
 }
 
-#if SKYLINE_DEBUG
+#if SKYLINE_MCP
 static std::string RandomToken() {
     std::string t;
     static const char hex[] = "0123456789abcdef";
@@ -121,7 +121,7 @@ namespace {
 bool CoreInit(const SkyHostApi* host, const char*, size_t) {
     core::g_host = host;
     core::g_stopping = false;
-#if SKYLINE_DEBUG
+#if SKYLINE_MCP
     core::LoadSettings();
 #endif
     probe::Init();
@@ -131,7 +131,7 @@ bool CoreInit(const SkyHostApi* host, const char*, size_t) {
     features::Init();
     radio::Init();
     overlay::Init();
-#if SKYLINE_DEBUG
+#if SKYLINE_MCP
     if (core::g.mcpEnabled)
         mcp::Start();
     else
@@ -142,7 +142,7 @@ bool CoreInit(const SkyHostApi* host, const char*, size_t) {
 
 void CoreShutdown(SkyStateBlob*) {
     core::g_stopping = true;
-#if SKYLINE_DEBUG
+#if SKYLINE_MCP
     mcp::Stop();
 #endif
     gpu::Shutdown();  // before the menu it notifies
@@ -162,6 +162,8 @@ const SkyCoreApi kApi = {SKYLINE_ABI_VERSION, sizeof(SkyCoreApi), SKYLINE_VERSIO
 
 #if SKYLINE_DEBUG
 extern "C" __declspec(dllexport)  // the loader finds it in skyline.core.dll
+#elif SKYLINE_PV_DEV
+extern "C" __attribute__((visibility("default")))  // PengVIn dev build: skyline.so finds it in skyline.core.so
 #else
 extern "C"  // the loader is in the same DLL
 #endif

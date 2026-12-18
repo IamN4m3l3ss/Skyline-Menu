@@ -15,7 +15,18 @@
 
 HANDLE GetCurrentProcess() { return nullptr; }
 
+// PengVIn's guarded copies (set by host.cpp). The kernel's process_vm_readv refuses the title's memory there: the card
+// driver maps it (VM_PFNMAP | VM_IO; PengVIn crates/pengvin-loader/src/title_read.rs).
+bool (*g_pvRead)(uintptr_t, uint8_t*, size_t) = nullptr;
+bool (*g_pvWrite)(uintptr_t, const uint8_t*, size_t) = nullptr;
+
 BOOL ReadProcessMemory(HANDLE, LPCVOID at, LPVOID out, SIZE_T n, SIZE_T* got) {
+    if (g_pvRead) {
+        const bool ok = n == 0 || g_pvRead(uintptr_t(at), static_cast<uint8_t*>(out), n);
+        if (got)
+            *got = ok ? n : 0;
+        return ok;
+    }
     iovec to{out, n}, from{const_cast<void*>(at), n};
     const ssize_t r = process_vm_readv(getpid(), &to, 1, &from, 1, 0);
     if (got)
@@ -24,6 +35,12 @@ BOOL ReadProcessMemory(HANDLE, LPCVOID at, LPVOID out, SIZE_T n, SIZE_T* got) {
 }
 
 BOOL WriteProcessMemory(HANDLE, LPVOID at, LPCVOID in, SIZE_T n, SIZE_T* put) {
+    if (g_pvWrite) {
+        const bool ok = n == 0 || g_pvWrite(uintptr_t(at), static_cast<const uint8_t*>(in), n);
+        if (put)
+            *put = ok ? n : 0;
+        return ok;
+    }
     iovec from{const_cast<void*>(in), n}, to{at, n};
     const ssize_t r = process_vm_writev(getpid(), &from, 1, &to, 1, 0);
     if (put)
@@ -76,7 +93,12 @@ DWORD WaitForSingleObject(HANDLE h, DWORD ms) {
     std::unique_lock lk(e->m);
     return e->cv.wait_for(lk, std::chrono::milliseconds(ms), [&] { return e->set; }) ? WAIT_OBJECT_0 : WAIT_TIMEOUT;
 }
-BOOL CloseHandle(HANDLE h) { return delete static_cast<Event*>(h), TRUE; }
+// Files (compat_debug.cpp) are odd numbers: fd << 1 | 1; events are heap pointers.
+BOOL CloseHandle(HANDLE h) {
+    if (uintptr_t(h) & 1)
+        return close(int(uintptr_t(h) >> 1)) == 0;
+    return delete static_cast<Event*>(h), TRUE;
+}
 
 // As Windows: n = -1 counts (and writes) the final 0 too; cap 0 only counts.
 int WideCharToMultiByte(UINT, DWORD, const wchar_t* in, int n, char* out, int cap, const char*, BOOL*) {
