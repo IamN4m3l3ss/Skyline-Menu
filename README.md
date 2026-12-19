@@ -1,4 +1,4 @@
-<p align="center"><img src="images/listing/banner.png" alt="Skyline mod menu" width="100%"></p>
+<p align="center"><img src="images/logo-wide.png" alt="Skyline mod menu" width="100%"></p>
 
 <p align="center">
   <b>An in-game mod menu.</b> Works from a <code>mods</code> folder, with <a href="https://github.com/letilav0/VISE">VISE</a>, and on <a href="https://radicle.network/nodes/seed.pipapo.org/rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b">PengVIn</a>.<br>
