@@ -23,13 +23,13 @@
 
 ## Make it yours
 
-<img src="images/listing/scripts-themes.jpg" alt="A Lua script next to the menu in three themes" width="100%">
+<img src="images/listing/scripts-themes.jpg" alt="A Lua script next to the menu in different colours" width="100%">
 
 Lua scripts go into `skyline/scripts` and load by themselves. They can call any native, add their own items and pages
 to the Scripts tab, draw on screen and add speedometer styles: [LUA.md](LUA.md), example in `scripts/example.lua`.
 
 Themes go into `skyline/themes` and are picked in Settings: colours, a banner picture, fonts and layout.
-[THEMES.md](THEMES.md), examples in `themes/`.
+See [THEMES.md](THEMES.md).
 
 ## Every tab
 

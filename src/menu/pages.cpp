@@ -50,11 +50,12 @@ std::string Missing(std::initializer_list<const Nat*> ns) {
     return m.empty() ? "" : " Unavailable: missing " + m + ".";
 }
 
-static std::atomic<int> g_menuSize{1}, g_menuColour{0};
+static std::atomic<int> g_menuSize{1}, g_menuColour{0}, g_menuSide{0};
 
 void ApplyMenuLook() {
     constexpr float sizes[] = {0.85f, 1.0f, 1.2f};
     menu::SetScale(sizes[std::clamp(g_menuSize.load(), 0, 2)]);
+    menu::SetSide(g_menuSide.load() == 1);
     menu::SetColour(g_menuColour.load());
 }
 
@@ -436,6 +437,7 @@ static void BuildSettingsTab(int settings) {
         return menu::HotkeyName(menu::kHotkeyPad | menu::OpenPad());
     };
     menu::AddList(settings, "Menu Size", "", &g_menuSize, {"Small", "Normal", "Large"}, ApplyMenuLook);
+    menu::AddList(settings, "Menu Position", "", &g_menuSide, {"Left", "Right"}, ApplyMenuLook);
     menu::AddList(settings, "Colour", "", &g_menuColour, menu::kColours, ApplyMenuLook);
     {  // themes/<name>.ini; the pick is kept by name in settings/theme.ini (files come and go)
         const auto ini = core::Path(std::wstring(core::Host()->home) + L"settings\\theme.ini");

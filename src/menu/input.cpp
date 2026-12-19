@@ -26,6 +26,7 @@ struct Pending {
 std::mutex g_inputMutex;
 Pending g_pending;
 std::atomic<bool> g_menuOpen{false};  // mirrored from the render thread
+std::atomic<double> g_dpadAt{0};
 Source g_source;
 std::atomic<bool> g_inputStop{false};
 std::thread g_inputThread;
@@ -85,6 +86,14 @@ void InputThread() {
         bool trig = false;
         g_source.pads(now, pad, trig);
         bool open = g_menuOpen.load();
+        {  // the d-pad alone: chords (the menu's RB + d-pad, hotkeys) are not the game's wheels
+            constexpr WORD kPad4 = XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_DPAD_RIGHT;
+            static double chordAt = 0;
+            if (pad & ~kPad4)
+                chordAt = now;
+            if (!open && (pad & kPad4) && !(pad & ~kPad4) && now - chordAt > 0.3)
+                g_dpadAt.store(now);
+        }
 
         // Typing a number: the number row and numpad are digits, Backspace deletes (the menu cancels on an
         // empty field), only the arrows / pad navigate.
@@ -297,5 +306,7 @@ bool Injected() {
     std::lock_guard<std::mutex> lock(g_inputMutex);
     return !g_injected.empty();
 }
+
+double DpadAt() { return g_dpadAt.load(); }
 
 }  // namespace input

@@ -4,8 +4,8 @@ A theme changes how the menu looks: colours, the banner (your own picture or the
 layout. Themes are `.ini` files in the `themes` folder inside Skyline's folder (the one that holds `settings` and
 `logs`). Pick one under **Settings → Theme**. **Reload Theme** applies changes you saved to the file.
 
-`themes/Midnight.ini` (colours and layout) and `themes/Sunset.ini` (with a banner picture) in this repository are
-examples. Copy one, rename it, and change what you like. The file name is the theme's name.
+The file name is the theme's name. Every value is optional: what a theme leaves out comes from the built-in look and the
+Colour picked in Settings.
 
 Everything is optional: whatever a theme leaves out stays as in the default look and the chosen **Colour**.
 
@@ -64,8 +64,7 @@ All sizes are in pixels at 1080p and follow **Menu Size**.
 
 ```ini
 [Layout]
-Side=Left           ; Left or Right
-X=56                ; distance from that side
+X=56                ; distance from the screen edge (Settings > Menu Position picks the side)
 Y=72                ; distance from the top
 Width=432
 Rows=14             ; rows shown before the list scrolls (4 to 30)

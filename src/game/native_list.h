@@ -63,7 +63,12 @@ inline Nat N_SET_VEHICLE_DIRT_LEVEL{"VEHICLE::SET_VEHICLE_DIRT_LEVEL"};
 // Fuel and nitro (read offline 2026-12-17, null-checked): plain floats in the vehicle's engine part; levels are 0..1 of the
 // capacity. _SET_MIN_PETROL_LEVEL_FRACTION doesn't check that part: not used.
 inline Nat N_FUEL{"VEHICLE::_GET_VEHICLE_PETROL_CAPACITY_AND_LEVEL"};
-inline Nat N_VEH_RPM{"VEHICLE::GET_VEHICLE_ENVEFF_SCALE"};  // misnamed: engine RPM, -1 without engine (speedo.cpp)
+inline Nat N_VEH_RPM{"VEHICLE::GET_VEHICLE_ENVEFF_SCALE"};
+// Both read offline 2026-12-19: no arguments; the cinematic one asks a static camera object (title+0x4E76200, never null)
+inline Nat N_CINEMATIC_CAM{"CAMERA::IS_CINEMATIC_CAM_RENDERING"};
+// Read offline 2026-12-19: (handle, relative) -> vector; no entity / no physics = zero; relative = along the entity's own axes (y forward)
+inline Nat N_ENTITY_SPEED_VECTOR{"ENTITY::GET_ENTITY_SPEED_VECTOR"};
+inline Nat N_CUTSCENE_PLAYING{"ANIMSCENE::_IS_CUTSCENE_PLAYING"};  // misnamed: engine RPM, -1 without engine (speedo.cpp)
 inline Nat N_SET_FUEL{"VEHICLE::_SET_PETROL_LEVEL_FRACTION"};
 inline Nat N_HAS_NITRO{"VEHICLE::_HAS_NITROUS"};  // capacity > 0
 inline Nat N_SET_NITRO{"VEHICLE::_SET_NITROUS_LEVEL"};
@@ -308,7 +313,7 @@ inline Nat* kAll[] = {&N_PLAYER_PED_ID,
                &N_SET_VEHICLE_PETROL_TANK_HEALTH,
                &N_SET_VEHICLE_DIRT_LEVEL,
                &N_FUEL,
-               &N_VEH_RPM,
+               &N_VEH_RPM, &N_CINEMATIC_CAM, &N_CUTSCENE_PLAYING, &N_ENTITY_SPEED_VECTOR,
                &N_SET_FUEL,
                &N_HAS_NITRO,
                &N_SET_NITRO,

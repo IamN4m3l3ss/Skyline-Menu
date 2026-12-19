@@ -46,6 +46,7 @@ struct Theme {
 const Theme kBaseTheme = T;
 
 float g_scale = 1;
+bool g_sideRight = false;  // Settings > Menu Position
 
 struct Colours {
     ImU32 accentA, accentB, divider, skyTop, skyMid, skyLow, cityFar;
@@ -144,8 +145,7 @@ void ApplyLook() {
     float rows = float(T.maxRows);
     Number("layout.rows", rows, 4, 30);
     T.maxRows = int(rows);
-    if (const std::string* v = Key("layout.side"))
-        T.right = Lower(*v) == "right";
+    T.right = g_sideRight;  // the user's, not the theme's
 }
 // A file of the theme, only inside the themes folder.
 bool ThemeFile(const std::string& name, std::filesystem::path& out) {
@@ -792,6 +792,10 @@ void* TitleFont() { return g_title; }
 void* BodyFont() { return g_bold ? g_bold : g_body; }
 
 void SetScale(float scale) { g_scale = std::clamp(scale, 0.5f, 1.5f); }
+void SetSide(bool right) {
+    g_sideRight = right;
+    T.right = right;
+}
 
 void SetOnEnter(int page, std::function<void(Page&)> fn) { g_pages.at(page).onEnter = std::move(fn); }
 

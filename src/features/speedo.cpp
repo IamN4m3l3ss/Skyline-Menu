@@ -1,4 +1,5 @@
 #include "features/speedo.h"
+#include "menu/input.h"
 
 #include "core/core.h"
 #include "features/skyline_radio.h"
@@ -76,11 +77,16 @@ void SpeedoStep(Handle ped) {
         return;
     Handle veh = PlayerVehicle(ped);
     Reading r;
-    if (veh) {
+    // not over the cinematic camera or a cutscene (owner, 2026-12-19; checked live: cinematic camera = true)
+    const bool cinematic = (N_CINEMATIC_CAM.n && CallInt(N_CINEMATIC_CAM) & 0xFF) || (N_CUTSCENE_PLAYING.n && CallInt(N_CUTSCENE_PLAYING) & 0xFF);
+    // nor over the game's d-pad wheels (radio, character, camera mode): held + 0.5 s
+    const bool wheel = core::Host()->Now() - input::DpadAt() < 0.5;
+    if (veh && !cinematic && !wheel) {
         static Handle last{};
         static float maxRpm = 0;
+        static bool noGears = false;  // this vehicle reads gear 0 while going forward (motorcycles): it doesn't report gears
         if (!(last == veh))
-            last = veh, maxRpm = 0;
+            last = veh, maxRpm = 0, noGears = false;
         r.speed = CallFloat(N_GET_ENTITY_SPEED, Args().h(veh));
         r.rpm = CallFloat(N_VEH_RPM, Args().h(veh), -1);
         if (std::isfinite(r.rpm) && r.rpm > maxRpm && r.rpm < 30000)
@@ -94,6 +100,16 @@ void SpeedoStep(Handle ped) {
             // down again braking; +0xE0 follows it, +0xDC leads it while shifting). 0 = reverse (as in RAGE; not seen yet).
             if (int32_t g = -1; r.gears && Rd(gb + 0xD4, g) && g >= 0 && g <= r.gears)
                 r.gear = g;
+            // 0 = reverse on cars (owner: right); bikes read 0 the whole time (owner, 2026-12-19)
+            if (r.gear == 0 && !noGears && N_ENTITY_SPEED_VECTOR.n) {
+                V3 v{};
+                if (CallV3(N_ENTITY_SPEED_VECTOR, Args().h(veh).b(true), v) && v.y > 2.0f) {
+                    noGears = true;
+                    LOG_I("features: speedometer: gear 0 at %.1f m/s forward: no gear shown for this vehicle", v.y);
+                }
+            }
+            if (noGears)
+                r.gear = -2;
         }
         r.at = Now();
     }

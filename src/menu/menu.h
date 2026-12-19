@@ -79,6 +79,7 @@ Item& AddInput(int page, std::string label, std::string desc, long long max, std
                std::function<void(long long)> submit);
 void Clear();
 void SetScale(float scale);   // 1 = the design size
+void SetSide(bool right);     // menu at the right edge of the screen
 extern const std::vector<std::string> kColours;
 void SetColour(int index);    // of kColours
 // Themes: <home>themes/<name>.ini (THEMES.md). Applied at the next frame; "Default" = the built-in look.

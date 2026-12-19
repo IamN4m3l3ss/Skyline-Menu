@@ -25,7 +25,9 @@ namespace features {
 // int64 quantity is written after every item passed its checks, then read back through the game's bank getter.
 constexpr uint32_t kCashItem = 0x7C407083;  // joaat("currency_cash")
 
-constexpr uint32_t kBankBucket = 0x545AA73A;
+// The game's bank balance (title+0xB7C940) is the cash in two containers added together (read 2026-12-19: a deposit
+// can land in the second, which we didn't search).
+constexpr uint32_t kBankBucket = 0x545AA73A, kBankBucket2 = 0x3CC9BCDC;
 constexpr uint32_t kPayReason = 0xBC9403C8;
 constexpr int64_t kWalletCap = 20000, kBankCap = 999999999;
 using BalanceFn = int64_t (__fastcall*)();
@@ -169,7 +171,7 @@ struct alignas(16) GameCallback {
 
 static_assert(offsetof(GameCallback, invoke) == 0x50 && offsetof(GameCallback, destroy) == 0x60);
 
-static uint32_t CollectCash(void* payload, uint64_t element, uint32_t variant) {
+static uint32_t __fastcall CollectCash(void* payload, uint64_t element, uint32_t variant) {  // called by the game: its calling convention
     CashScan* scan = *static_cast<CashScan**>(payload);
     uint64_t list = 0;
     uint16_t count = 0;
@@ -182,7 +184,7 @@ static uint32_t CollectCash(void* payload, uint64_t element, uint32_t variant) {
 }
 
 // Set (absolute) or add to the bank. Returns a message for the menu.
-static std::string BankChange(bool absolute, int64_t v) {
+static std::string BankChangeInner(bool absolute, int64_t v) {
     if (!g_money)
         return "Money is unavailable: " + g_moneyWhy;
     uint64_t info = 0;
@@ -193,18 +195,24 @@ static std::string BankChange(bool absolute, int64_t v) {
     uint32_t id = 0;
     if (!ped || !Rd(ped + 0x0C, id) || !Rd(ped + 0x10, storage) || !g_m.ready(id, storage))
         return "Your bank isn't ready yet";
-    void* def = g_m.currencyDef(kBankBucket);
-    if (!def)
-        return "The game doesn't know the bank container";
     CashScan scan{g_m.lookup, 0, {}};
-    GameCallback cb{};
-    cb.payload[0] = &scan;
-    cb.invoke = reinterpret_cast<void*>(&CollectCash);
-    cb.copy = reinterpret_cast<void*>(g_m.copy16);
-    cb.destroy = reinterpret_cast<void*>(g_m.noop);
-    g_m.forEach(ped, def, &cb);
+    int defs = 0;
+    for (uint32_t bucket : {kBankBucket, kBankBucket2}) {  // as the game's bank getter: both containers
+        void* def = g_m.currencyDef(bucket);
+        if (!def)
+            continue;
+        ++defs;
+        GameCallback cb{};
+        cb.payload[0] = &scan;
+        cb.invoke = reinterpret_cast<void*>(&CollectCash);
+        cb.copy = reinterpret_cast<void*>(g_m.copy16);
+        cb.destroy = reinterpret_cast<void*>(g_m.noop);
+        g_m.forEach(ped, def, &cb);
+    }
+    if (!defs)
+        return "The game doesn't know the bank container";
     if (!scan.count)
-        return "No bank account item yet (the game makes it with your first deposit)";
+        return "No bank money found";
     int64_t q[8] = {}, sum = 0;
     for (uint32_t k = 0; k < scan.count; ++k) {
         uint64_t idef = 0;
@@ -254,6 +262,12 @@ static std::string BankChange(bool absolute, int64_t v) {
     LOG_I("features: bank: HUD message posted (total %lld, cash %lld, stash %lld, bank %lld)", (long long)tot,
           (long long)cash, (long long)stash, (long long)after);
     return "Bank: $" + std::to_string(after);
+}
+
+static std::string BankChange(bool absolute, int64_t v) {
+    std::string m = BankChangeInner(absolute, v);
+    LOG_I("features: bank %s %lld: %s", absolute ? "set" : "add", (long long)v, m.c_str());
+    return m;
 }
 
 static std::atomic<int> g_bankMode{0};  // 0 add, 1 set to
