@@ -1,5 +1,8 @@
 #include "features/chams.h"
 
+#include <algorithm>
+#include <mutex>
+
 #include "core/core.h"
 #include "game/addresses.h"
 #include "features/esp.h"
@@ -38,6 +41,8 @@ static bool (__fastcall* g_maskPassFn)(bool on, uint8_t bit) = nullptr;
 static void (__fastcall* g_maskSetFn)(uint64_t ent, const float* channels, float weight, bool, bool, bool, void*) = nullptr;
 
 static std::atomic<uint64_t> g_maskOwned[96];  // entities
+alignas(16) static float g_maskChan[96][8];
+static std::atomic<float> g_glowWeight{0.5f};      // and the channels we gave each (PengVIn: written over Focus's)
 static std::atomic<uint32_t> g_maskThread{0}, g_maskOwnedCount{0};
 
 static bool OnMaskSet(void*, const SkyPreCallRegs* r, uint64_t* ret) {
@@ -52,6 +57,26 @@ static bool OnMaskSet(void*, const SkyPreCallRegs* r, uint64_t* ret) {
         }
     return false;
 }
+
+#ifdef __linux__
+// PengVIn has no replace hooks: a pre-call handler makes the game's own call write our values instead. The loader's stub
+// (pengvin/host.cpp MakeStub) pops the integer registers from the block it hands us, and keeps xmm0-15 at
+// ((block - 24 - 0x100) & ~15) + 16 n: rdx = channels, xmm2 = weight.
+static void OnMaskPre(void*, const SkyPreCallRegs* r) {
+    uint32_t n = g_maskOwnedCount.load(std::memory_order_acquire);
+    if (!n || GetCurrentThreadId() == g_maskThread.load(std::memory_order_relaxed))
+        return;
+    for (uint32_t i = 0; i < n && i < 96; ++i)
+        if (g_maskOwned[i].load(std::memory_order_relaxed) == r->rcx) {
+            auto* regs = const_cast<SkyPreCallRegs*>(r);
+            regs->rdx = reinterpret_cast<uint64_t>(g_maskChan[i]);
+            const uintptr_t xmm = ((reinterpret_cast<uintptr_t>(r) - 24 - 0x100) & ~uintptr_t(15)) + 2 * 16;
+            *reinterpret_cast<float*>(xmm) = g_glowWeight.load(std::memory_order_relaxed);
+            g_maskDropped.fetch_add(1, std::memory_order_relaxed);
+            return;
+        }
+}
+#endif
 
 void LocateMaskPass() {
     std::string why;
@@ -76,6 +101,16 @@ void LocateMaskPass() {
         else
             LOG_W("features: entity mask setter not hooked (chams will flicker in Focus): %s", err);
     }
+#ifdef __linux__
+    if (SKY_HOST_HAS(h, HookPreCall) && SKY_HOST_HAS(h, HookSetHandler)) {
+        char err[256] = {};
+        int32_t slot = h->HookPreCall(set.at, set.bytes.data(), 32, "entity mask setter", err, sizeof err);
+        if (slot >= 0 && h->HookSetHandler(slot, OnMaskPre, nullptr))
+            g_maskSlot = slot;
+        else
+            LOG_W("features: entity mask setter not hooked (chams will flicker in Focus): %s", err);
+    }
+#endif
     if (g_maskSlot >= 0)
         LOG_I("features: entity mask setter hooked (slot %d)", g_maskSlot);
     g_maskSetFn = set.as<decltype(g_maskSetFn)>();
@@ -98,29 +133,12 @@ constexpr int kByHealth = 1;
 // 2026-12-15, tools/re/weighttest.py), and nothing at weight 0.
 constexpr float kCodeOther = 0, kCodeThreat = 0.08f, kCodeHostile = 0.16f, kCodeDowned = 0.24f, kCodeHealth = 0.32f;
 
-static std::atomic<float> g_glowWeight{0.5f};
 
-#ifdef __linux__
-// PengVIn has no colouring pass of ours: the effect Focus plays colours the mask (2026-12-15, tints the picture a little).
-constexpr uint32_t kFocusFx = 0x0CCBB65B;
-static bool g_glowFx = false;
-static void GlowFx(bool on) {
-    if (!N_FX_PLAY.n || !N_FX_PLAYING.n || !N_FX_STOP.n)
-        return;
-    if (on && !(CallInt(N_FX_PLAYING, Args().i(int32_t(kFocusFx))) & 0xFF)) {
-        Call(N_FX_PLAY, Args().i(int32_t(kFocusFx)));
-        if (!g_glowFx)
-            LOG_I("features: chams effect started");
-        g_glowFx = true;
-    } else if (!on && g_glowFx) {
-        Call(N_FX_STOP, Args().i(int32_t(kFocusFx)));
-        g_glowFx = false;
-        LOG_I("features: chams effect stopped");
-    }
+
+static void Channels(float code, float* ch) {
+    const float c[8] = {0xBF / 255.0f, code < 0 ? 0.0f : (1 - code) / std::max(code, 1 - code), 0x59 / 255.0f, code < 0 ? 0.0f : code / std::max(code, 1 - code), 0, 0, 0, 0};
+    memcpy(ch, c, sizeof c);
 }
-#else
-static void GlowFx(bool) {}
-#endif
 
 static uint64_t GlowMark(Handle h, float code) {
     alignas(16) Handle ref = h;
@@ -129,11 +147,8 @@ static uint64_t GlowMark(Handle h, float code) {
         return 0;
     g_maskThread.store(GetCurrentThreadId(), std::memory_order_relaxed);
     // Channels 0 and 2 are what the game gives everybody; 1 and 3 are 0 there: ours.
-#ifdef __linux__
-    alignas(16) const float ch[6] = {0xBF / 255.0f, 0, 0x59 / 255.0f, 0, 0, 0};  // PengVIn: the game colours it (Focus effect)
-#else
-    alignas(16) const float ch[6] = {0xBF / 255.0f, code < 0 ? 0.0f : (1 - code) / std::max(code, 1 - code), 0x59 / 255.0f, code < 0 ? 0.0f : code / std::max(code, 1 - code), 0, 0};
-#endif
+    alignas(16) float ch[8];
+    Channels(code, ch);
     g_maskSetFn(ent, ch, code >= 0 ? g_glowWeight.load(std::memory_order_relaxed) : 0.0f, true, false, true, nullptr);  // not whoever they hang on
     g_maskThread.store(0, std::memory_order_relaxed);
     return ent;
@@ -144,7 +159,6 @@ void GlowClear() {
     for (const Handle& h : g_highlighted)
         GlowMark(h, -1);
     g_highlighted.clear();
-    GlowFx(false);
     MaskPass(false);
     gpu::WantMask(false);
 }
@@ -159,10 +173,11 @@ void GlowUpdate() {
             GlowClear();
         return;
     }
-    MaskPass(true);
+    MaskPass(!gpu::MaskPaused());
     bool threatsOnly = g_espHostileOnly.load();
     std::vector<Handle> want;
     std::vector<uint64_t> owned;
+    std::vector<float> codes;
     for (const Tracked& p : g_tracked)
         if (p.animal > 0 ? animals : people && (!threatsOnly || p.hostile || p.threat)) {
             float code = p.downed ? kCodeDowned : p.hostile ? kCodeHostile : p.threat || p.animal > 0 ? kCodeThreat : kCodeOther;
@@ -171,19 +186,22 @@ void GlowUpdate() {
                 float left = most > 0 ? float(CallInt(N_GET_ENTITY_HEALTH, Args().h(p.h))) / float(most) : 1.0f;
                 code = kCodeHealth + (1 - kCodeHealth) * std::clamp(left, 0.0f, 1.0f);
             }
-            want.push_back(p.h), owned.push_back(GlowMark(p.h, code));
+            want.push_back(p.h);
+            if (uint64_t ent = GlowMark(p.h, code))
+                owned.push_back(ent), codes.push_back(code);
         }
-    owned.erase(std::remove(owned.begin(), owned.end(), 0ull), owned.end());
     if (owned.size() > 96)
         owned.resize(96);
-    for (size_t i = 0; i < owned.size(); ++i)
+    g_maskOwnedCount.store(std::min<uint32_t>(g_maskOwnedCount.load(), uint32_t(owned.size())), std::memory_order_release);
+    for (size_t i = 0; i < owned.size(); ++i) {
+        Channels(codes[i], g_maskChan[i]);
         g_maskOwned[i].store(owned[i], std::memory_order_relaxed);
+    }
     g_maskOwnedCount.store(uint32_t(owned.size()), std::memory_order_release);
     for (const Handle& h : g_highlighted)
         if (std::find(want.begin(), want.end(), h) == want.end())
             GlowMark(h, -1);
     gpu::WantMask(true);
-    GlowFx(true);
     g_highlighted = std::move(want);
 }
 
@@ -192,6 +210,22 @@ constexpr float kChamRgb[10][3] = {{1, .13f, .13f}, {1, .55f, .1f}, {1, .88f, .1
 
 // Research: the entity mask of nearby people. channel < 0 reads only, 0-5 marks them, 6 takes the mark off.
 const std::vector<ChamSpot>& ChamSpots(int set) { return g_spots[set]; }
+
+static std::mutex g_spotsMu;
+static std::vector<ChamSpot> g_spotsPub[kSpotSets];
+void PublishSpots() {
+    std::lock_guard lk(g_spotsMu);
+    for (int i = 0; i < kSpotSets; ++i)
+        g_spotsPub[i] = g_spots[i];
+}
+size_t CopySpots(int set, ChamSpot* out, size_t max) {
+    if (set < 0 || set >= kSpotSets)
+        return 0;
+    std::lock_guard lk(g_spotsMu);
+    const size_t n = std::min(max, g_spotsPub[set].size());
+    std::copy_n(g_spotsPub[set].begin(), n, out);
+    return n;
+}
 
 ChamLook GetChamLook() {
     ChamLook l;

@@ -21,6 +21,8 @@ nlohmann::json SetOff(const std::vector<std::string>& keys);  // exactly these p
 void WantMask(bool on);
 extern std::atomic<uint32_t> g_screenWidth;  // set by the overlay
 uint64_t MaskAge();
+// The game's mask pass held off for a while (PengVIn census); chams keep their marks meanwhile.
+bool MaskPaused();
 ID3D12Resource* MaskTexture(int* format);  // the sharpest fresh copy (in COPY_DEST, lives as long as the process) or null
 ID3D12Resource* DetailTexture();  // everybody with hair and held things, in sight or not; same rules; or null
 nlohmann::json DumpMask();

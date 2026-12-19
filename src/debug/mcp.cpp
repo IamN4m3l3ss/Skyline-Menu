@@ -35,6 +35,12 @@
 
 using json = nlohmann::json;
 
+#ifdef __linux__
+namespace pvk {
+std::string Tool(int mode, int frames, int keep, int cam);  // pengvin/vk.cpp
+}
+#endif
+
 namespace mcp {
 
 static std::atomic<bool> g_stop{false};
@@ -341,6 +347,16 @@ static const std::vector<Tool>& Tools() {
          "Nearby people: entity address, distance and the parts of their render container (type -> address). Runs "
          "natives on the script thread (needs [MCP] NativeCalls=1); changes nothing.",
          Obj({}), false, [](const json&) { return features::NearbyPedsTool(); }},
+#ifdef __linux__
+        {"pv_chams",
+         "PengVIn chams: mode 0 copies every write into a mask image, 1 bodies passes only, 2 bodies + passes with depth, "
+         "3 only full-screen passes without depth; -1 only reads. avg 1-4 = masks averaged; keep 0-95 = resolve history %; cam 0-2 = weak spots' camera (older, named, newer). Returns counts since the last call.",
+         Obj({{"mode", Int("-1 read, 0-3 set", -1)}, {"avg", Int("1-4 masks averaged, 0 keep", 0)},
+              {"keep", Int("0-95 resolve history %, -1 keep", -1)}, {"cam", Int("0-2 spot camera, -1 keep", -1)}}), false,
+         [](const json& a) {
+             return json{{"text", ::pvk::Tool(a.value("mode", -1), a.value("avg", 0), a.value("keep", -1), a.value("cam", -1))}};
+         }},
+#endif
 #if SKYLINE_DEBUG
         {"ped_mask",
          "Research: the entity mask (Focus glow) of nearby people. channel -1 only reads, 0-5 marks them, 6 takes the "

@@ -1,5 +1,7 @@
 #include "menu/pages.h"
 
+#include "core/core.h"
+#include "features/speedo.h"
 #include "features/aim.h"
 #include "features/chams.h"
 #include "features/esp.h"
@@ -23,6 +25,7 @@
 #include "game/peds.h"
 #include "game/title.h"
 #include "menu/menu.h"
+#include "lua/scripting.h"
 #include "render/gpu.h"
 #include "version.h"
 
@@ -31,6 +34,8 @@
 #include <cstdint>
 #include <initializer_list>
 #include <mutex>
+#include <fstream>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -167,6 +172,17 @@ static void BuildVehicleTab(int vehicle) {
                     [] { Post([] { SetVehicleSpeed(25.0f, false); }); });
     menu::AddAction(vehicle, "Stop", std::string() + Missing({&N_SET_VEHICLE_FORWARD_SPEED}),
                     [] { Post([] { SetVehicleSpeed(0, true); }); });
+    menu::AddDivider(vehicle, "HUD");
+    menu::AddToggle(vehicle, "Speedometer", std::string() + Missing({&N_GET_ENTITY_SPEED}), &g_speedo);
+    menu::AddList(vehicle, "Speed Units", "", &g_speedoUnits, {"mph", "km/h"});
+    menu::AddList(vehicle, "Speedometer Style", "", &g_speedoStyle, SpeedoStyleNames(), SpeedoStylePicked);
+    menu::AddInt(vehicle, "Speedometer Size", "", &g_speedoSize, 50, 200, 10);
+    menu::AddList(vehicle, "Speedometer Position", "", &g_speedoPos, kSpeedoPositions);
+    menu::SetOnEnter(vehicle, [](menu::Page& p) {  // styles from scripts come and go
+        for (menu::Item& it : p.items)
+            if (it.label == "Speedometer Style")
+                it.options = SpeedoStyleNames();
+    });
 }
 
 static void BuildCombatTab(int combat) {
@@ -253,7 +269,7 @@ static void BuildViewTab(int view) {
     menu::AddInt(esp, "Range", "", &g_espRange, 25, 400, 25).fmt = "%d m";
     menu::AddDivider(esp, "Look");
     menu::AddList(esp, "Style", "", &g_espStyle,
-#ifdef __linux__  // our colouring pass is D3D12 only so far
+#if defined(__linux__) && !SKYLINE_MCP  // PengVIn: chams only in the dev build so far
                   {"Skeleton", "Box", "Both", "Off"},
 #else
                   {"Skeleton", "Box", "Both", "Off", "Chams"},
@@ -288,8 +304,8 @@ static void BuildViewTab(int view) {
         // Listed under Style only while the style is Chams.
         menu::SetOnEnter(esp, [cham](menu::Page& p) {
             auto it = std::find_if(p.items.begin(), p.items.end(), [](const menu::Item& i) { return i.label == "Chams"; });
-#ifdef __linux__
-            const bool want = false;  // the game colours them there: no settings of ours
+#if defined(__linux__) && !SKYLINE_MCP
+            const bool want = false;
 #else
             bool want = g_espStyle.load() == kStyleChams;
 #endif
@@ -421,6 +437,35 @@ static void BuildSettingsTab(int settings) {
     };
     menu::AddList(settings, "Menu Size", "", &g_menuSize, {"Small", "Normal", "Large"}, ApplyMenuLook);
     menu::AddList(settings, "Colour", "", &g_menuColour, menu::kColours, ApplyMenuLook);
+    {  // themes/<name>.ini; the pick is kept by name in settings/theme.ini (files come and go)
+        const auto ini = core::Path(std::wstring(core::Host()->home) + L"settings\\theme.ini");
+        std::string picked;
+        if (std::ifstream f(ini); f && std::getline(f, picked) && picked.rfind("Theme=", 0) == 0)
+            menu::SetTheme(picked.substr(6));
+        menu::Item it;
+        it.kind = menu::Kind::List, it.label = "Theme", it.noSave = true, it.wrap = true;
+        it.options = menu::ThemeNames();
+        auto names = std::make_shared<std::vector<std::string>>(it.options);
+        it.vget = [names] {
+            const std::string cur = menu::ThemeName();
+            auto at = std::find(names->begin(), names->end(), cur);
+            return at == names->end() ? 0 : int(at - names->begin());
+        };
+        it.vset = [names, ini](int i) {
+            if (i < 0 || i >= int(names->size()))
+                return;
+            menu::SetTheme((*names)[size_t(i)]);
+            std::ofstream(ini, std::ios::trunc) << "Theme=" << (*names)[size_t(i)] << "\n";
+        };
+        menu::Add(settings, std::move(it));
+        menu::AddAction(settings, "Reload Theme", "", [] { menu::SetTheme(menu::ThemeName()); });
+        menu::SetOnEnter(settings, [names](menu::Page& p) {  // new theme files show up
+            *names = menu::ThemeNames();
+            for (menu::Item& i : p.items)
+                if (i.label == "Theme")
+                    i.options = *names;
+        });
+    }
 #if SKYLINE_DEBUG
     menu::AddDivider(settings, "Performance");
     menu::AddAction(settings, "GPU Snapshot", "", [] { menu::Notify("Taking a snapshot"), gpu::RequestSnapshot(); });
@@ -458,6 +503,7 @@ void BuildMenu() {
     int world = menu::AddTab("World", menu::Icon::World);
     int story = menu::AddTab("Story", menu::Icon::Story);
     int radioPage = menu::AddTab("Radio", menu::Icon::Radio);
+    int scripts = menu::AddTab("Scripts", menu::Icon::Scripts);
     int settings = menu::AddTab("Settings", menu::Icon::Settings);
 
     BuildPlayerTab(player);
@@ -467,6 +513,7 @@ void BuildMenu() {
     BuildWorldTab(world);
     BuildStoryTab(story);
     BuildRadioMenu(radioPage);
+    lua::BuildMenu(scripts);
     BuildSettingsTab(settings);
 }
 

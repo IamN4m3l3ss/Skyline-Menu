@@ -29,9 +29,17 @@ inline constexpr int kSpotShifts = 11, kSpotUsual = 4;  // half a frame a step; 
 inline constexpr int kSpotShifts = 1, kSpotUsual = 0;
 #endif
 inline constexpr int kSpotCams = 3, kSpotSets = kSpotCams * kSpotShifts;
+#ifdef __linux__  // PengVIn: no camera picking (D3D12 occlusion counts); the middle one fits (owner 2026-12-19)
+inline std::atomic<int> g_spotCam{1};
+#else
 inline std::atomic<int> g_spotCam{0};
+#endif
 inline constexpr int kSpotsPerPerson = 9;    // always that many, r = 0 for a missing one
 const std::vector<ChamSpot>& ChamSpots(int set);
+// For a renderer on another thread than the ESP drawing (PengVIn): DrawEspBoxes publishes its sets when done, CopySpots
+// reads one of them under a lock.
+void PublishSpots();
+size_t CopySpots(int set, ChamSpot* out, size_t max);
 ChamLook GetChamLook();
 nlohmann::json PedMaskTool(int channel, float strength, float distance);
 

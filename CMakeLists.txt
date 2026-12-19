@@ -33,9 +33,15 @@ add_library(imgui STATIC ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IM
 target_include_directories(imgui PUBLIC ${IMGUI_DIR})
 target_compile_definitions(imgui PUBLIC ${COMMON_DEFS} IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS)
 
+# Lua 5.4 (MIT, third_party/lua) for scripts: the library only
+file(GLOB LUA_SRC ${TP}/lua/*.c)
+set_source_files_properties(${LUA_SRC} PROPERTIES LANGUAGE CXX)  # errors as exceptions
+add_library(lualib STATIC ${LUA_SRC})
+target_compile_options(lualib PRIVATE -w)
+
 # Everything but the loader
 set(CORE_SRC)
-set(CORE_PARTS core game menu features render radio)
+set(CORE_PARTS core game menu features render radio lua)
 if(SKYLINE_DEBUG)
   list(APPEND CORE_PARTS debug)
 endif()
@@ -65,7 +71,7 @@ foreach(t ${TARGETS})
   target_link_options(${t} PRIVATE ${LINK} -s)
 endforeach()
 target_include_directories(${MENU_TARGET} PRIVATE ${TP})
-target_link_libraries(${MENU_TARGET} PRIVATE imgui ws2_32)
+target_link_libraries(${MENU_TARGET} PRIVATE imgui lualib ws2_32)
 # miniaudio (third_party/miniaudio, public domain / MIT-0) for Skyline Radio: playback only, Windows backends
 target_compile_definitions(${MENU_TARGET} PRIVATE MA_NO_ENCODING MA_ENABLE_ONLY_SPECIFIC_BACKENDS MA_ENABLE_WASAPI
   MA_ENABLE_DSOUND MA_ENABLE_WINMM)

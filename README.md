@@ -20,7 +20,10 @@ In-game mod menu. Works from a `mods` folder, with [VISE](https://github.com/let
 - **World:** teleport to waypoint, time, weather
 - **Story:** money, Jason and Lucia's relationship, criminal profiles
 - **Radio:** your own music with playlists, also as a station in the car radio with song name and cover
-- **Settings:** hotkeys for any item and for the menu itself (keyboard or controller), menu size and colour
+- **HUD:** speedometer with RPM and gear, six styles, size and position
+- **Settings:** hotkeys for any item and for the menu itself (keyboard or controller), menu size, colour and themes
+- **Scripts:** Lua scripts with their own menu items, drawing and speedometer styles ([LUA.md](LUA.md))
+- **Themes:** your own colours, banner picture, fonts and layout ([THEMES.md](THEMES.md))
 
 ## Install
 
@@ -57,6 +60,14 @@ You can change the open keys in Settings. If VISE's menu uses the same ones, Sky
 
 Music for Skyline Radio (MP3, FLAC, WAV) goes into `skyline/music`, or pick a folder in the Radio tab.
 
+## Scripts and themes
+
+Lua scripts go into `skyline/scripts` and load by themselves; they can call any native, add items to the Scripts tab,
+draw on screen and add speedometer styles. See [LUA.md](LUA.md) and `scripts/example.lua`.
+
+Themes go into `skyline/themes` and are picked in Settings. See [THEMES.md](THEMES.md) and the two examples in
+`themes/`.
+
 ## Build
 
 Needs `cmake`, `ninja` and `mingw-w64` (with C++23), or for PengVIn just GCC.
@@ -73,7 +84,7 @@ The zips end up in `build-stable/release/` and `build-pengvin/`. `./build.sh` al
 - [VISE](https://github.com/letilav0/VISE) (MIT) and [openRAGE natives](https://github.com/openRAGE-org/gta6-natives) (CC0): native database, see `db/NOTICE.md`
 - Kerosene by ACDevkit (MIT): research several features follow
 - Save Garage by NotHGM: outfit and fitness research
-- Dear ImGui, Zydis, miniaudio, nlohmann/json, Barlow font: licences in `third_party/`
+- Dear ImGui, Zydis, miniaudio, nlohmann/json, Lua, stb_image, Barlow font: licences in `third_party/`
 
 ## License
 

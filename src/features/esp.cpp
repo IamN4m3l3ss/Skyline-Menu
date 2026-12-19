@@ -341,6 +341,9 @@ void DrawEspBoxes(ImDrawList* dl, float w, float h, double now) {
         g_aspect.store(w / h, std::memory_order_relaxed);
     for (auto& s : g_spots)
         s.clear();
+    struct Publish {
+        ~Publish() { PublishSpots(); }
+    } publish;  // whichever way this returns
     const bool people = g_esp.load(std::memory_order_relaxed), animals = g_espAnimals.load(std::memory_order_relaxed);
     const bool esp = people || animals;
     if (g_silentAim.load(std::memory_order_relaxed) && g_saShowFov.load(std::memory_order_relaxed))

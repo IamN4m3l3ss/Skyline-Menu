@@ -57,7 +57,7 @@ struct Page {
 
 // Building (before the overlay starts drawing)
 int AddPage(const std::string& title, const std::string& key = {});
-enum class Icon { Player, Vehicle, Combat, View, World, Story, Radio, Settings };
+enum class Icon { Player, Vehicle, Combat, View, World, Story, Radio, Scripts, Settings };
 int AddTab(const std::string& title, Icon icon, const std::string& key = {});
 int AddHotkeysPage();  // lists every hotkey; Enter changes one
 int HotkeyCount();
@@ -81,6 +81,10 @@ void Clear();
 void SetScale(float scale);   // 1 = the design size
 extern const std::vector<std::string> kColours;
 void SetColour(int index);    // of kColours
+// Themes: <home>themes/<name>.ini (THEMES.md). Applied at the next frame; "Default" = the built-in look.
+std::vector<std::string> ThemeNames();
+void SetTheme(const std::string& name);
+std::string ThemeName();
 // Rebuild the current page (its onEnter) before the next frame: for actions that change what a page lists. Safe to
 // call from an item's own action (the rebuild runs after it returns). Render thread.
 void Refresh();
@@ -135,5 +139,9 @@ void SetOpen(bool open);
 void Draw(ImDrawList* dl, float screenW, float screenH, double now, float dt);
 std::string State();  // "Page > item [value]" for status tools (render-thread data, read racily)
 void SetFonts(void* body, void* bold, void* title, void* heading);  // ImFont*
+// For HUD pieces drawn outside the menu: the chosen colour set's two accents, and the menu's fonts (ImFont*).
+void Accents(uint32_t& a, uint32_t& b);
+void* TitleFont();
+void* BodyFont();
 
 }  // namespace menu

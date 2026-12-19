@@ -158,4 +158,24 @@ std::vector<uint8_t> LoadCover(const std::filesystem::path& song) {
     return out;
 }
 
+bool DecodeImage(const std::filesystem::path& file, std::vector<uint8_t>& rgba, int& w, int& h) {
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(file, ec);
+    if (ec || size == 0 || size > 64u << 20)
+        return false;
+    std::vector<uint8_t> data(size);
+    std::ifstream f(file, std::ios::binary);
+    if (!f.read(reinterpret_cast<char*>(data.data()), std::streamsize(size)))
+        return false;
+    int n = 0;
+    uint8_t* px = stbi_load_from_memory(data.data(), int(data.size()), &w, &h, &n, 4);
+    if (!px)
+        return false;
+    const bool ok = w > 0 && h > 0 && w <= 4096 && h <= 4096;
+    if (ok)
+        rgba.assign(px, px + size_t(w) * size_t(h) * 4);
+    stbi_image_free(px);
+    return ok;
+}
+
 }  // namespace radio

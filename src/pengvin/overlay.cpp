@@ -21,11 +21,21 @@
 #include <mutex>
 #include <vector>
 
-namespace gpu {  // coloured bodies and snapshots are D3D12 only
+namespace pvk {  // pengvin/vk.cpp
+void Chams(bool on);
+void Stop();
+uint64_t MaskAge();
+bool GuiSubmit(const ImDrawData* d, float w, float h);  // true: the card draws the overlay (PengVIn's CPU drawing is left out)
+void GuiTexture(uint32_t id, uint32_t w, uint32_t h, uint32_t x, uint32_t y, uint32_t rw, uint32_t rh, const uint8_t* px,
+                size_t pitch, bool destroy);
+}  // namespace pvk
+
+namespace gpu {  // snapshots are D3D12 only; chams: pengvin/vk.cpp (dev core so far)
 std::atomic<uint64_t> g_frameSeq{0};
-void WantMask(bool) {}
-uint64_t MaskAge() { return ~0ull; }
-void Shutdown() {}
+void WantMask(bool on) { pvk::Chams(on); }
+uint64_t MaskAge() { return pvk::MaskAge(); }
+bool MaskPaused() { return false; }
+void Shutdown() { pvk::Stop(); }
 }  // namespace gpu
 
 namespace overlay {
@@ -107,14 +117,19 @@ void UpdateTexture(const pengvin::Surface& s, ImTextureData& t) {
             LOG_E("overlay: no canvas of %d x %d for the fonts", t.Width, t.Height);
         t.SetTexID(id);
         t.SetStatus(ImTextureStatus_OK);
+        pvk::GuiTexture(id, uint32_t(t.Width), uint32_t(t.Height), 0, 0, uint32_t(t.Width), uint32_t(t.Height),
+                        static_cast<const uint8_t*>(t.GetPixels()), size_t(t.GetPitch()), false);
     } else if (t.Status == ImTextureStatus_WantUpdates) {
         const ImTextureRect& r = t.UpdateRect;
         const size_t pitch = size_t(t.GetPitch());
         s.canvasUpdateRect(s.ctx, uint32_t(t.TexID), r.x, r.y, r.w, r.h, static_cast<uint8_t*>(t.GetPixelsAt(r.x, r.y)),
                            pitch * (r.h - 1) + size_t(r.w) * 4, uint32_t(pitch));
+        pvk::GuiTexture(uint32_t(t.TexID), uint32_t(t.Width), uint32_t(t.Height), r.x, r.y, r.w, r.h,
+                        static_cast<const uint8_t*>(t.GetPixelsAt(r.x, r.y)), pitch, false);
         t.SetStatus(ImTextureStatus_OK);
     } else if (t.Status == ImTextureStatus_WantDestroy && t.UnusedFrames > 0) {
         s.canvasDestroy(s.ctx, uint32_t(t.TexID));
+        pvk::GuiTexture(uint32_t(t.TexID), 0, 0, 0, 0, 0, 0, nullptr, 0, true);
         t.SetTexID(ImTextureID_Invalid);
         t.SetStatus(ImTextureStatus_Destroyed);
     }
@@ -181,9 +196,12 @@ uint32_t OnPad(uintptr_t, uint32_t slot, bool connected, pengvin::Pad* pad) {
 }
 
 std::atomic<uint64_t> g_frames{0}, g_drawn{0};
+// Cost of our drawing per frame, menu closed [0] / open [1] (research: fps drop with the menu open, 2026-12-19)
+std::atomic<uint64_t> g_costUs[2]{}, g_costFrames[2]{}, g_uploads[2]{}, g_uploadBytes[2]{}, g_verts[2]{};
 
 void Draw(const pengvin::Surface& s) {
     g_frames.fetch_add(1, std::memory_order_relaxed);
+    const double t0 = core::Host()->Now();
     std::lock_guard lock(g_mutex);
     if (!g_on || s.width < 1 || s.height < 1)
         return;
@@ -195,8 +213,10 @@ void Draw(const pengvin::Surface& s) {
     g_last = now;
     menu::Update(input::Take(), now, dt);
     input::SetOpen(menu::Open());
-    if (!menu::WantsDraw() && !features::WantsOverlay())
+    if (!menu::WantsDraw() && !features::WantsOverlay()) {
+        pvk::GuiSubmit(nullptr, s.width, s.height);  // nothing: the card stops drawing the last frame
         return;
+    }
     ImGuiIO& io = ImGui::GetIO();
     io.DisplaySize = ImVec2(s.width, s.height);
     io.DeltaTime = dt;
@@ -205,12 +225,23 @@ void Draw(const pengvin::Surface& s) {
     menu::Draw(ImGui::GetForegroundDrawList(), s.width, s.height, now, dt);
     ImGui::Render();
     const ImDrawData* data = ImGui::GetDrawData();
+    const int open = menu::Open() ? 1 : 0;
     if (data->Textures)
         for (ImTextureData* t : *data->Textures)
-            if (t->Status != ImTextureStatus_OK)
+            if (t->Status != ImTextureStatus_OK) {
+                g_uploads[open].fetch_add(1, std::memory_order_relaxed);
+                g_uploadBytes[open].fetch_add(uint64_t(t->Status == ImTextureStatus_WantUpdates ? t->UpdateRect.w * t->UpdateRect.h * 4
+                                                                                              : t->GetSizeInBytes()),
+                                              std::memory_order_relaxed);
                 UpdateTexture(s, *t);
-    for (const ImDrawList* list : data->CmdLists)
-        DrawList(s, *list);
+            }
+    // On the card when it can (PengVIn rasterises mod drawing on the CPU: the menu halved the frame rate)
+    if (!pvk::GuiSubmit(data, s.width, s.height))
+        for (const ImDrawList* list : data->CmdLists)
+            DrawList(s, *list);
+    g_verts[open].fetch_add(uint64_t(data->TotalVtxCount), std::memory_order_relaxed);
+    g_costUs[open].fetch_add(uint64_t((core::Host()->Now() - t0) * 1e6), std::memory_order_relaxed);
+    g_costFrames[open].fetch_add(1, std::memory_order_relaxed);
     g_drawn.fetch_add(1, std::memory_order_relaxed);
 }
 
@@ -220,6 +251,16 @@ nlohmann::json Status() {
             {"ready", g_ctx != nullptr},
             {"presents_seen", g_frames.load()},
             {"frames_drawn", g_drawn.load()},
+            {"cost", [] {
+                 nlohmann::json c = nlohmann::json::object();
+                 for (int i = 0; i < 2; ++i) {
+                     const uint64_t n = std::max<uint64_t>(1, g_costFrames[i].exchange(0));
+                     c[i ? "menu_open" : "menu_closed"] = {{"frames", n}, {"us_per_frame", g_costUs[i].exchange(0) / n},
+                                                           {"uploads", g_uploads[i].exchange(0)}, {"upload_kb", g_uploadBytes[i].exchange(0) / 1024},
+                                                           {"verts_per_frame", g_verts[i].exchange(0) / n}};
+                 }
+                 return c;
+             }()},
             {"menu_open", menu::Open()},
             {"menu", menu::State()},
             {"features", features::Status()}};

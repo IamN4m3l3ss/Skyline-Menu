@@ -17,6 +17,8 @@
 #include "features/vehicle_create.h"
 #include "features/vehicle_list.h"
 #include "features/vehicle_parts.h"
+#include "features/speedo.h"
+#include "lua/scripting.h"
 #include "features/view.h"
 #include "features/wardrobe.h"
 #include "features/weapons.h"
@@ -104,6 +106,7 @@ static void OnFrame(int frame) {
     PreviewStep(ped, frame);
     TrackerStep(frame);
     FlipStep(frame);
+    SpeedoStep(ped);
     AirStep();
     EquipStep();
     DeletePendingStep();
@@ -126,6 +129,7 @@ static void OnFrame(int frame) {
     if (N_GET_ATTR_RANK.n && N_SET_ATTR_RANK.n)
         GymStep(ped);
     WalletStep(ped);
+    lua::Tick();
     RelStep(core::Host()->Now());
     ProfileStep(core::Host()->Now());
     ShotStep(ped);
@@ -175,6 +179,7 @@ void Init() {
     LocateMoney();
     LocateEsp();
     LocateVehMods();
+    LocateSpeedo();
     LocateMaskPass();
     InstallFireHook();
     BuildMenu();
@@ -252,8 +257,19 @@ void Shutdown() {
             LOG_W("features: could not turn effects off before unloading: %s", err.c_str());
     }
     if (g_maskSlot >= 0)
+#ifdef __linux__  // PengVIn: a pre-call hook (chams.cpp OnMaskPre); its host has no replace hooks (HookSetReplace is null)
+        core::Host()->HookSetHandler(g_maskSlot, nullptr, nullptr);  // waits until the handler isn't running
+#else
         core::Host()->HookSetReplace(g_maskSlot, nullptr, nullptr);  // waits until the handler isn't running
+#endif
     g_maskSlot = -1;
+    // Lua states are closed on the script thread (a script may be inside a native); else once ticks have stopped
+    if (!script::Available() || !script::Run([] { lua::Shutdown(); }, 1000, err)) {
+        script::SetPinFilter(nullptr);
+        script::SetTick(nullptr);
+        lua::Shutdown();
+        return;
+    }
     script::SetPinFilter(nullptr);
     script::SetTick(nullptr);
 }
@@ -261,10 +277,12 @@ void Shutdown() {
 void DrawOverlay(ImDrawList* dl, float w, float h, double now) {
     DrawEspBoxes(dl, w, h, now);
     DrawCrosshair(dl, w, h);
+    DrawSpeedo(dl, w, h);
+    lua::Draw(dl, w, h);
 }
 
 bool WantsOverlay() {
-    return g_esp.load(std::memory_order_relaxed) || g_espAnimals.load(std::memory_order_relaxed) ||
+    return lua::WantsOverlay() || g_esp.load(std::memory_order_relaxed) || g_espAnimals.load(std::memory_order_relaxed) || g_speedo.load(std::memory_order_relaxed) ||
            (g_silentAim.load(std::memory_order_relaxed) && g_saShowFov.load(std::memory_order_relaxed));
 }
 

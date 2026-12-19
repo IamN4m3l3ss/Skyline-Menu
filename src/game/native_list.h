@@ -19,9 +19,6 @@ inline Nat N_PLAYER_PED_ID{"PLAYER::PLAYER_PED_ID"};
 inline Nat N_GET_FRAME_COUNT{"MISC::GET_FRAME_COUNT"};
 inline Nat N_SET_ENTITY_INVINCIBLE{"ENTITY::SET_ENTITY_INVINCIBLE"};
 inline Nat N_GET_ENTITY_MAX_HEALTH{"ENTITY::GET_ENTITY_MAX_HEALTH"};
-inline Nat N_FX_PLAY{"GRAPHICS::_PLAY_ANIMPOSTFX_STACKHASH"};
-inline Nat N_FX_STOP{"GRAPHICS::_STOP_ANIMPOSTFX_STACKHASH"};
-inline Nat N_FX_PLAYING{"GRAPHICS::_IS_ANIMPOSTFX_STACKHASH_PLAYING"};
 inline Nat N_SET_ENTITY_HEALTH{"ENTITY::SET_ENTITY_HEALTH"};
 inline Nat N_GET_PLAYER_WANTED_LEVEL{"PLAYER::GET_PLAYER_WANTED_LEVEL"};
 inline Nat N_CLEAR_PLAYER_WANTED_LEVEL{"PLAYER::CLEAR_PLAYER_WANTED_LEVEL"};
@@ -66,6 +63,7 @@ inline Nat N_SET_VEHICLE_DIRT_LEVEL{"VEHICLE::SET_VEHICLE_DIRT_LEVEL"};
 // Fuel and nitro (read offline 2026-12-17, null-checked): plain floats in the vehicle's engine part; levels are 0..1 of the
 // capacity. _SET_MIN_PETROL_LEVEL_FRACTION doesn't check that part: not used.
 inline Nat N_FUEL{"VEHICLE::_GET_VEHICLE_PETROL_CAPACITY_AND_LEVEL"};
+inline Nat N_VEH_RPM{"VEHICLE::GET_VEHICLE_ENVEFF_SCALE"};  // misnamed: engine RPM, -1 without engine (speedo.cpp)
 inline Nat N_SET_FUEL{"VEHICLE::_SET_PETROL_LEVEL_FRACTION"};
 inline Nat N_HAS_NITRO{"VEHICLE::_HAS_NITROUS"};  // capacity > 0
 inline Nat N_SET_NITRO{"VEHICLE::_SET_NITROUS_LEVEL"};
@@ -274,9 +272,6 @@ inline Nat* kAll[] = {&N_PLAYER_PED_ID,
                &N_GET_FRAME_COUNT,
                &N_SET_ENTITY_INVINCIBLE,
                &N_GET_ENTITY_MAX_HEALTH,
-               &N_FX_PLAY,
-               &N_FX_STOP,
-               &N_FX_PLAYING,
                &N_SET_ENTITY_HEALTH,
                &N_GET_PLAYER_WANTED_LEVEL,
                &N_CLEAR_PLAYER_WANTED_LEVEL,
@@ -313,6 +308,7 @@ inline Nat* kAll[] = {&N_PLAYER_PED_ID,
                &N_SET_VEHICLE_PETROL_TANK_HEALTH,
                &N_SET_VEHICLE_DIRT_LEVEL,
                &N_FUEL,
+               &N_VEH_RPM,
                &N_SET_FUEL,
                &N_HAS_NITRO,
                &N_SET_NITRO,

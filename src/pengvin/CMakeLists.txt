@@ -11,12 +11,20 @@ set(TP ${SRC}/../third_party)
 option(SKYLINE_PV_DEV "skyline.so loads skyline.core.so and reloads it when it changes" OFF)
 
 set(FILES)
-foreach(part core game menu features radio pengvin)
+foreach(part core game menu features radio lua pengvin)
   file(GLOB part_src CONFIGURE_DEPENDS ${SRC}/${part}/*.cpp)
   list(APPEND FILES ${part_src})
 endforeach()
 list(REMOVE_ITEM FILES ${SRC}/game/probe.cpp)  # pengvin/probe.cpp
 set(IMGUI ${TP}/imgui/imgui.cpp ${TP}/imgui/imgui_draw.cpp ${TP}/imgui/imgui_tables.cpp ${TP}/imgui/imgui_widgets.cpp)
+
+# Lua 5.4 (MIT, third_party/lua): the library only, POSIX + dlopen.
+file(GLOB LUA_SRC ${TP}/lua/*.c)
+set_source_files_properties(${LUA_SRC} PROPERTIES LANGUAGE CXX)  # errors as exceptions
+add_library(lualib STATIC ${LUA_SRC})
+set_target_properties(lualib PROPERTIES C_VISIBILITY_PRESET hidden POSITION_INDEPENDENT_CODE ON)
+target_compile_definitions(lualib PRIVATE LUA_USE_POSIX LUA_USE_DLOPEN)
+target_compile_options(lualib PRIVATE -w)
 
 function(skyline_lib name map)
   add_library(${name} MODULE ${ARGN})
@@ -28,7 +36,7 @@ function(skyline_lib name map)
   target_compile_options(${name} PRIVATE -include ${SRC}/pengvin/include/glibc.h -fno-gnu-unique -O2 -Wall -Wextra
     -Wno-unused-parameter -Wno-missing-field-initializers)
   target_link_options(${name} PRIVATE -static-libgcc -static-libstdc++ -Wl,--version-script=${SRC}/pengvin/${map} -Wl,-z,defs -s)
-  target_link_libraries(${name} PRIVATE pthread dl m)
+  target_link_libraries(${name} PRIVATE lualib pthread dl m)
 endfunction()
 set_source_files_properties(${SRC}/radio/miniaudio_impl.cpp PROPERTIES COMPILE_OPTIONS "-w")
 

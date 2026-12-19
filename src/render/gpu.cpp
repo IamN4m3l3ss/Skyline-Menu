@@ -1201,6 +1201,8 @@ void WantMask(bool on) {
 }
 
 // Presents since the last copy of the mask; huge when there is none.
+bool MaskPaused() { return false; }
+
 uint64_t MaskAge() {
     std::lock_guard<std::mutex> lock(g_maskMutex);
     uint64_t last = 0;
