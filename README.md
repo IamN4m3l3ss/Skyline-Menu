@@ -1,14 +1,40 @@
-# Skyline Menu (Alpha)
+<p align="center"><img src="images/listing/banner.png" alt="Skyline mod menu" width="100%"></p>
 
-In-game mod menu. Works from a `mods` folder, with [VISE](https://github.com/letilav0/VISE), and on [PengVIn](https://radicle.network/nodes/seed.pipapo.org/rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b).
+<p align="center">
+  <b>An in-game mod menu.</b> Works from a <code>mods</code> folder, with <a href="https://github.com/letilav0/VISE">VISE</a>, and on <a href="https://radicle.network/nodes/seed.pipapo.org/rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b">PengVIn</a>.<br>
+  <a href="https://github.com/IamN4m3l3ss/Skyline-Menu/releases/latest"><b>Download</b></a> · <a href="#install">Install</a> · <a href="LUA.md">Lua scripts</a> · <a href="THEMES.md">Themes</a>
+</p>
 
-<img src="images/menu.png" alt="The menu, Player tab" height="430"> <img src="images/chams.png" alt="Chams: purple in sight, pink behind cover, with weak spots" height="430">
+> Alpha: things can break between versions. Back up your saves.
 
-*Right: chams coloured based of visibility, with weak spots.*
+## Chams and aim
 
-<img src="images/silent-aim.webp" alt="Silent aim hitting people behind a closed garage door" width="840">
+<img src="images/listing/chams.jpg" alt="Chams: the real body shape through a wall, purple in sight, pink behind cover, yellow weak spots" width="100%">
 
-*Silent aim + Wallbang.*
+<img src="images/silent-aim.webp" alt="Silent aim hitting people behind a closed garage door" width="100%">
+
+*Silent aim with wallbang: the shot finds the bone you pick, through cover.*
+
+## Vehicles and HUD
+
+<img src="images/listing/in-game.jpg" alt="Stored vehicles with a live preview of the car" width="100%">
+
+<img src="images/listing/speedometers.jpg" alt="Six speedometer styles: Modern, Street, Minimal, Race Dash, Classic, Neon Ring" width="100%">
+
+## Make it yours
+
+<img src="images/listing/scripts-themes.jpg" alt="A Lua script next to the menu in three themes" width="100%">
+
+Lua scripts go into `skyline/scripts` and load by themselves. They can call any native, add their own items and pages
+to the Scripts tab, draw on screen and add speedometer styles: [LUA.md](LUA.md), example in `scripts/example.lua`.
+
+Themes go into `skyline/themes` and are picked in Settings: colours, a banner picture, fonts and layout.
+[THEMES.md](THEMES.md), examples in `themes/`.
+
+## Every tab
+
+<img src="images/listing/menu-1.png" alt="Player, Vehicle and Combat tabs" width="100%">
+<img src="images/listing/menu-2.png" alt="View, World and Radio tabs" width="100%">
 
 ## Features
 
@@ -59,14 +85,6 @@ Replace the files with the new ones, your settings are kept. Never use two of th
 You can change the open keys in Settings. If VISE's menu uses the same ones, Skyline picks others and tells you.
 
 Music for Skyline Radio (MP3, FLAC, WAV) goes into `skyline/music`, or pick a folder in the Radio tab.
-
-## Scripts and themes
-
-Lua scripts go into `skyline/scripts` and load by themselves; they can call any native, add items to the Scripts tab,
-draw on screen and add speedometer styles. See [LUA.md](LUA.md) and `scripts/example.lua`.
-
-Themes go into `skyline/themes` and are picked in Settings. See [THEMES.md](THEMES.md) and the two examples in
-`themes/`.
 
 ## Build
 
