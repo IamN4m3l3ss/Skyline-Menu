@@ -55,36 +55,69 @@ bool g_deviceOk = false;   // worker thread
 std::mutex g_readMu;       // around every engine read, and the engine's init / uninit
 std::atomic<bool> g_toGame{false}, g_normalize{true};
 
-// Even loudness (2026-12-22; the follower before it pumped, and after a pause it was +12 dB loud): one gain per song,
-// from the whole file measured once when it starts (mean square of 400 ms blocks of the mono mix, blocks below
-// -70 dBFS and then those 10 dB under the mean left out, as loudness meters gate), toward the level chosen in the
-// menu (default -12 dBFS), within -12..+12 dB; then a soft limiter.
+// Even loudness: one gain per song, from the whole file measured once when it starts. Loudness as ITU-R BS.1770 /
+// EBU R128 measure it (2026-12-21; plain mean square made bass-heavy songs read loud): K-weighting (high shelf
+// +4 dB at 1.68 kHz, high-pass 38 Hz, at the file's rate), both channels, 400 ms blocks, gated at -70 LUFS and then
+// 10 LU under that mean. The gain brings it to the level chosen in the menu (LUFS), within -15..+9 dB, and never so
+// far that the song's highest sample goes past 0.95 of full scale (boosting quiet songs into the limiter clipped).
+struct Loudness {
+    double lufs = 0, peak = 0;  // 0 lufs = not measured
+};
 std::atomic<float> g_songGain{1.0f}, g_levelDb{-12.0f};
-std::atomic<double> g_songMs{0};  // the current song's measured mean square
 std::mutex g_measureMu;
-std::map<std::string, double> g_measured;  // file -> gated mean square (g_measureMu)
+Loudness g_song;                               // g_measureMu
+std::map<std::string, Loudness> g_measured;    // file -> measured (g_measureMu)
 
-double MeasureFile(const std::string& path) {
+Loudness MeasureFile(const std::string& path) {
     {
         std::lock_guard lk(g_measureMu);
         if (auto it = g_measured.find(path); it != g_measured.end())
             return it->second;
     }
-    ma_decoder_config dc = ma_decoder_config_init(ma_format_f32, 1, 0);
+    ma_decoder_config dc = ma_decoder_config_init(ma_format_f32, 2, 0);
     ma_decoder dec;
     if (ma_decoder_init_file(path.c_str(), &dc, &dec) != MA_SUCCESS)
-        return 0;
-    const size_t block = std::max<size_t>(dec.outputSampleRate * 2 / 5, 1);
-    std::vector<float> buf(16384);
+        return {};
+    const double rate = dec.outputSampleRate ? double(dec.outputSampleRate) : 48000.0;
+    // K-weighting stages for this rate (the BS.1770 filters re-derived, as libebur128 does).
+    struct Bq {
+        double b0, b1, b2, a1, a2, z[2][2] = {};
+        double Run(int c, double x) {
+            double y = b0 * x + z[c][0];
+            z[c][0] = b1 * x - a1 * y + z[c][1];
+            z[c][1] = b2 * x - a2 * y;
+            return y;
+        }
+    };
+    Bq shelf{}, hp{};
+    {
+        const double f0 = 1681.974450955533, G = 3.999843853973347, Q = 0.7071752369554196;
+        const double K = std::tan(M_PI * f0 / rate), Vh = std::pow(10.0, G / 20.0), Vb = std::pow(Vh, 0.4996667741545416);
+        const double a0 = 1.0 + K / Q + K * K;
+        shelf.b0 = (Vh + Vb * K / Q + K * K) / a0, shelf.b1 = 2.0 * (K * K - Vh) / a0, shelf.b2 = (Vh - Vb * K / Q + K * K) / a0;
+        shelf.a1 = 2.0 * (K * K - 1.0) / a0, shelf.a2 = (1.0 - K / Q + K * K) / a0;
+    }
+    {
+        const double f0 = 38.13547087602444, Q = 0.5003270373238773, K = std::tan(M_PI * f0 / rate);
+        const double a0 = 1.0 + K / Q + K * K;
+        hp.b0 = 1.0, hp.b1 = -2.0, hp.b2 = 1.0, hp.a1 = 2.0 * (K * K - 1.0) / a0, hp.a2 = (1.0 - K / Q + K * K) / a0;
+    }
+    const size_t block = std::max<size_t>(size_t(rate * 0.4), 1);
+    std::vector<float> buf(2 * 8192);
     std::vector<double> blocks;
-    double sum = 0;
+    double sum = 0, peak = 0;
     size_t n = 0;
     for (;;) {
         ma_uint64 got = 0;
-        if (ma_decoder_read_pcm_frames(&dec, buf.data(), buf.size(), &got) != MA_SUCCESS || !got)
+        if (ma_decoder_read_pcm_frames(&dec, buf.data(), buf.size() / 2, &got) != MA_SUCCESS || !got)
             break;
         for (ma_uint64 k = 0; k < got; k++) {
-            sum += double(buf[k]) * buf[k];
+            for (int c = 0; c < 2; c++) {
+                double x = buf[2 * k + c];
+                peak = std::max(peak, std::fabs(x));
+                x = hp.Run(c, shelf.Run(c, x));
+                sum += x * x;
+            }
             if (++n == block)
                 blocks.push_back(sum / double(n)), sum = 0, n = 0;
         }
@@ -98,19 +131,27 @@ double MeasureFile(const std::string& path) {
                 t += b, c++;
         return c ? t / double(c) : 0.0;
     };
-    double ms = gated(1e-7);  // -70 dBFS
-    ms = gated(ms * 0.1);     // 10 dB under that
+    auto lufs = [](double ms) { return -0.691 + 10 * std::log10(ms); };
+    const double absFloor = std::pow(10.0, (-70 + 0.691) / 10);
+    double ms = gated(absFloor);
+    if (ms > 0)
+        ms = gated(ms * 0.1);  // -10 LU
+    Loudness l;
+    if (ms > 0)
+        l.lufs = lufs(ms), l.peak = peak;
     std::lock_guard lk(g_measureMu);
     if (g_measured.size() > 2000)
         g_measured.clear();
-    return g_measured[path] = ms;
+    return g_measured[path] = l;
 }
 
-float GainFor(double ms) {
-    if (ms <= 0)
+float GainFor(const Loudness& l) {
+    if (l.lufs == 0)
         return 1.0f;
-    const double target = std::pow(10.0, g_levelDb.load() / 20.0);
-    return float(std::clamp(target / std::sqrt(ms), 0.25, 4.0));
+    double db = std::clamp(double(g_levelDb.load()) - l.lufs, -15.0, 9.0);
+    if (l.peak > 0)
+        db = std::min(db, 20 * std::log10(0.95 / l.peak));
+    return float(std::pow(10.0, db / 20));
 }
 
 // The song's gain; the soft limiter only on our own device (through the game, apu.cpp limits after the EQ).
@@ -292,11 +333,14 @@ void Start(int i) {
         }
         g_soundOk = true;
         {
-            double ms = MeasureFile(file);
-            g_songMs = ms;
-            g_songGain = GainFor(ms);
-            LOG_I("radio: %s measured %.1f dBFS, even loudness %+.1f dB", t.name.c_str(), ms > 0 ? 10 * std::log10(ms) : -99.0,
-                  20 * std::log10(g_songGain.load()));
+            Loudness l = MeasureFile(file);
+            {
+                std::lock_guard lk(g_measureMu);
+                g_song = l;
+            }
+            g_songGain = GainFor(l);
+            LOG_I("radio: %s measured %.1f LUFS, peak %.1f dBFS, even loudness %+.1f dB", t.name.c_str(), l.lufs,
+                  l.peak > 0 ? 20 * std::log10(l.peak) : -99.0, 20 * std::log10(g_songGain.load()));
         }
         g_stopped = g_autoPaused.load() || g_gamePaused;
         if (!g_stopped)
@@ -586,7 +630,12 @@ void SetShuffle(bool on) { g_shuffle = on; }
 void SetNormalize(bool on) { g_normalize = on; }
 void SetLevel(float db) {
     g_levelDb = std::clamp(db, -24.0f, -6.0f);
-    g_songGain = GainFor(g_songMs.load());
+    Loudness l;
+    {
+        std::lock_guard lk(g_measureMu);
+        l = g_song;
+    }
+    g_songGain = GainFor(l);
 }
 uint64_t ShortFrames() { return g_short.load(); }
 void SetToGame(bool on) {

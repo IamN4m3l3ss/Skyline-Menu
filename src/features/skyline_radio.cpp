@@ -457,7 +457,7 @@ void BuildRadioMenu(int page) {
     menu::AddDivider(sound, "Loudness");
     menu::AddToggle(sound, "Even Loudness", "", &g_radioNormalize, [] { radio::SetNormalize(g_radioNormalize.load()); });
     menu::AddInt(sound, "Loudness Level", "", &g_radioLevel, -24, -6, 1, [] { radio::SetLevel(float(g_radioLevel.load())); })
-        .fmt = "%d dB";
+        .fmt = "%d LUFS";
     menu::AddDivider(sound, "Equalizer");
     // Built-in presets: the 10 bands (31 Hz .. 16 kHz). "Game Sound" = no EQ at all (also no AutoEQ preset).
     struct Look {
