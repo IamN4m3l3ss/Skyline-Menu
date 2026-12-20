@@ -80,16 +80,20 @@ static void BuildPlayerTab(int player) {
                     [] { g_reqHeal = true; });
     menu::AddAction(player, "Fill Armour", "Needs a vest" + Missing({&N_ARMOUR_MAX, &N_ARMOUR_SET}),
                     [] { g_reqArmour = true; });
-    menu::AddDivider(player, "Movement");
     const std::string pushNa = Missing({&N_APPLY_FORCE, &N_ENTITY_SPEED_VECTOR, &N_SET_VELOCITY});
-    menu::AddToggle(player, "Noclip", "WASD / left stick, Space / Ctrl, Shift fast" +
+    int move = menu::AddPage("Movement", "Self");  // items keep their old "Self/..." ids
+    menu::AddSubmenu(player, "Movement", "", move).right = [] {
+        int on = g_noclip.load() + g_superJump.load() + (g_runSpeed.load() > 1.0f) + (g_swimSpeed.load() > 1.0f);
+        return on ? std::to_string(on) + " on" : std::string();
+    };
+    menu::AddToggle(move, "Noclip", "WASD / left stick, Space / Ctrl, Shift fast" +
                     Missing({&N_SET_COORDS_HEADING, &N_DISABLE_COLLISION, &N_SET_HAS_GRAVITY, &N_CAM_ROT}), &g_noclip)
         .noSave = true;
-    menu::AddFloat(player, "Noclip Speed", "m/s", &g_noclipSpeed, 2, 100, 2, "%.0f");
-    menu::AddToggle(player, "Super Jump", pushNa + Missing({&N_JUMPING, &N_IN_AIR}), &g_superJump);
-    menu::AddFloat(player, "Jump Height", "m", &g_jumpHeight, 2, 60, 1, "%.0f");
-    menu::AddFloat(player, "Run Speed", pushNa, &g_runSpeed, 1, 5, 0.25f, "%.2fx");
-    menu::AddFloat(player, "Swim Speed", pushNa, &g_swimSpeed, 1, 5, 0.25f, "%.2fx");
+    menu::AddFloat(move, "Noclip Speed", "m/s", &g_noclipSpeed, 2, 100, 2, "%.0f");
+    menu::AddToggle(move, "Super Jump", pushNa + Missing({&N_JUMPING, &N_IN_AIR}), &g_superJump);
+    menu::AddFloat(move, "Jump Height", "m", &g_jumpHeight, 2, 60, 1, "%.0f");
+    menu::AddFloat(move, "Run Speed", pushNa, &g_runSpeed, 1, 5, 0.25f, "%.2fx");
+    menu::AddFloat(move, "Swim Speed", pushNa, &g_swimSpeed, 1, 5, 0.25f, "%.2fx");
     menu::AddDivider(player, "Police");
     menu::AddToggle(player, "Never Wanted", std::string() +
                     Missing({&N_GET_PLAYER_WANTED_LEVEL, &N_SET_PLAYER_WANTED_LEVEL}), &g_neverWanted);
@@ -168,8 +172,6 @@ static void BuildVehicleTab(int vehicle) {
     menu::SetOnEnter(pv, [pvActions](menu::Page& p) { FillPvPage(p, pvActions); });
     menu::SetOnEnter(pvActions, FillPvActions);
     menu::AddDivider(vehicle, "This Vehicle");
-    menu::AddToggle(vehicle, "God Mode", std::string() +
-                    Missing({&N_GET_VEHICLE_PED_IS_USING, &N_SET_VEHICLE_STRONG}), &g_vehGod);
     menu::AddAction(vehicle, "Repair", std::string() + Missing({&N_SET_VEHICLE_FIXED}), [] { Post(RepairVehicle); });
     menu::AddAction(vehicle, "Refuel", std::string() + Missing({&N_FUEL, &N_SET_FUEL}), [] { Post(Refuel); });
     menu::AddAction(vehicle, "Flip Upright", std::string() + Missing({&N_SET_ENTITY_ROTATION, &N_VEHICLE_ON_GROUND}),
@@ -179,33 +181,59 @@ static void BuildVehicleTab(int vehicle) {
         .key = "Vehicle/Unlock / No Keys";
     menu::AddAction(vehicle, "Remove Tracker", std::string() +
                     Missing({&N_GET_MOD_ITEM_IN_SLOT, &N_REMOVE_MOD_ITEM}), [] { Post(RemoveTracker); });
-    menu::AddDivider(vehicle, "Driving");
-    menu::AddToggle(vehicle, "Bulletproof Tyres", std::string() + Missing({&N_SET_VEHICLE_TYRES_CAN_BURST}), &g_tyres);
-    menu::AddToggle(vehicle, "Stay On Bike", std::string() + Missing({&N_CAN_KNOCK_OFF}), &g_stayOnBike.want);
-    menu::AddToggle(vehicle, "Drift Mode", std::string() + Missing({&N_REDUCE_GRIP}), &g_drift);
-    menu::AddToggle(vehicle, "Horn Boost", std::string() + Missing({&N_PRESSING_HORN, &N_SET_VEHICLE_FORWARD_SPEED}),
-                    &g_hornBoost);
-    menu::AddToggle(vehicle, "Vehicle Fly", "WASD / left stick, Space / Ctrl" +
-                    Missing({&N_SET_VELOCITY, &N_SET_HAS_GRAVITY, &N_SET_ENTITY_ROTATION}), &g_vehFly).noSave = true;
-    menu::AddFloat(vehicle, "Fly Speed", "m/s", &g_flySpeed, 10, 200, 5, "%.0f");
-    menu::AddToggle(vehicle, "Infinite Fuel", std::string() + Missing({&N_SET_FUEL}), &g_infFuel);
-    menu::AddToggle(vehicle, "Infinite Nitro", std::string() + Missing({&N_HAS_NITRO, &N_SET_NITRO, &N_SET_NITRO_CAPACITY}), &g_infNitro);
-    menu::AddList(vehicle, "Speed", std::string() +
+
+    // Settings pages keep the items' old "Vehicle/..." ids (saved values, hotkeys).
+    menu::AddDivider(vehicle, "Settings");
+    int prot = menu::AddPage("Protection", "Vehicle"), drive = menu::AddPage("Performance", "Vehicle");
+    int fly = menu::AddPage("Vehicle Fly", "Vehicle"), speedo = menu::AddPage("Speedometer", "Vehicle");
+    menu::AddSubmenu(vehicle, "Protection", "", prot).right = [] {
+        int on = g_vehGod.load() + g_tyres.load() + g_stayOnBike.want.load() + g_infFuel.load() + g_infNitro.load();
+        return on ? std::to_string(on) + " on" : std::string();
+    };
+    menu::AddSubmenu(vehicle, "Performance", "", drive).right = [] {
+        int on = (g_vehSpeed.load() != 0) + g_drift.load() + g_hornBoost.load();
+        return on ? std::to_string(on) + " on" : std::string();
+    };
+    menu::AddSubmenu(vehicle, "Vehicle Fly", "", fly).right = [] { return OnOff(g_vehFly); };
+    menu::AddSubmenu(vehicle, "Speedometer", "", speedo).right = [] { return OnOff(g_speedo); };
+
+    menu::AddToggle(prot, "God Mode", std::string() +
+                    Missing({&N_GET_VEHICLE_PED_IS_USING, &N_SET_VEHICLE_STRONG}), &g_vehGod);
+    menu::AddToggle(prot, "Bulletproof Tyres", std::string() + Missing({&N_SET_VEHICLE_TYRES_CAN_BURST}), &g_tyres);
+    menu::AddToggle(prot, "Stay On Bike", std::string() + Missing({&N_CAN_KNOCK_OFF}), &g_stayOnBike.want);
+    menu::AddToggle(prot, "Infinite Fuel", std::string() + Missing({&N_SET_FUEL}), &g_infFuel);
+    menu::AddToggle(prot, "Infinite Nitro", std::string() + Missing({&N_HAS_NITRO, &N_SET_NITRO, &N_SET_NITRO_CAPACITY}), &g_infNitro);
+
+    menu::AddList(drive, "Speed", std::string() +
                   Missing({&N_MODIFY_VEHICLE_TOP_SPEED, &N_SET_VEHICLE_CHEAT_POWER_INCREASE}),
                   &g_vehSpeed, {"Normal", "1.5x", "2x", "3x", "4x", "5x"}).key = "Vehicle/Speed Multiplier";
-    menu::AddAction(vehicle, "Boost", std::string() + Missing({&N_GET_ENTITY_SPEED, &N_SET_VEHICLE_FORWARD_SPEED}),
-                    [] { Post([] { SetVehicleSpeed(25.0f, false); }); });
-    menu::AddAction(vehicle, "Stop", std::string() + Missing({&N_SET_VEHICLE_FORWARD_SPEED}),
-                    [] { Post([] { SetVehicleSpeed(0, true); }); });
-    menu::AddDivider(vehicle, "HUD");
-    menu::AddToggle(vehicle, "Speedometer", std::string() + Missing({&N_GET_ENTITY_SPEED}), &g_speedo);
-    menu::AddList(vehicle, "Speed Units", "", &g_speedoUnits, {"mph", "km/h"});
-    menu::AddList(vehicle, "Speedometer Style", "", &g_speedoStyle, SpeedoStyleNames(), SpeedoStylePicked);
-    menu::AddInt(vehicle, "Speedometer Size", "", &g_speedoSize, 50, 200, 10);
-    menu::AddList(vehicle, "Speedometer Position", "", &g_speedoPos, kSpeedoPositions);
-    menu::SetOnEnter(vehicle, [](menu::Page& p) {  // styles from scripts come and go
+    menu::AddDivider(drive, "Drift");
+    menu::AddToggle(drive, "Drift Mode", std::string() + Missing({&N_FORWARD_VECTOR, &N_ENTITY_SPEED_VECTOR, &N_SET_VELOCITY}),
+                    &g_drift);
+    menu::AddInt(drive, "Slide", "", &g_driftSlide, 10, 95, 5).fmt = "%d%%";
+    menu::Last(drive).key = "Vehicle/Drift Slide";
+    menu::AddDivider(drive, "Horn Boost");
+    menu::AddToggle(drive, "Horn Boost", std::string() + Missing({&N_PRESSING_HORN, &N_SET_VEHICLE_FORWARD_SPEED}),
+                    &g_hornBoost);
+    menu::AddFloat(drive, "Push", "m/s each second", &g_hornPower, 5, 100, 5, "%.0f");
+    menu::Last(drive).key = "Vehicle/Horn Boost Push";
+    menu::AddFloat(drive, "Top Speed", "m/s", &g_hornTop, 10, 200, 10, "%.0f");
+    menu::Last(drive).key = "Vehicle/Horn Boost Top Speed";
+
+    menu::AddToggle(fly, "Vehicle Fly", "WASD / left stick, Space / Ctrl" +
+                    Missing({&N_SET_VELOCITY, &N_SET_HAS_GRAVITY, &N_SET_ENTITY_ROTATION}), &g_vehFly).noSave = true;
+    menu::AddFloat(fly, "Fly Speed", "m/s", &g_flySpeed, 10, 200, 5, "%.0f");
+
+    menu::AddToggle(speedo, "Speedometer", std::string() + Missing({&N_GET_ENTITY_SPEED}), &g_speedo);
+    menu::AddList(speedo, "Style", "", &g_speedoStyle, SpeedoStyleNames(), SpeedoStylePicked).key =
+        "Vehicle/Speedometer Style";
+    menu::AddList(speedo, "Units", "", &g_speedoUnits, {"mph", "km/h"}).key = "Vehicle/Speed Units";
+    menu::AddInt(speedo, "Size", "", &g_speedoSize, 50, 200, 10).fmt = "%d%%";
+    menu::Last(speedo).key = "Vehicle/Speedometer Size";
+    menu::AddList(speedo, "Position", "", &g_speedoPos, kSpeedoPositions).key = "Vehicle/Speedometer Position";
+    menu::SetOnEnter(speedo, [](menu::Page& p) {  // styles from scripts come and go
         for (menu::Item& it : p.items)
-            if (it.label == "Speedometer Style")
+            if (it.label == "Style")
                 it.options = SpeedoStyleNames();
     });
 }
@@ -236,25 +264,26 @@ static void BuildCombatTab(int combat) {
         menu::AddAction(combat, "Fill Ammo", "Weapon in hand" + Missing({&N_AMMO_TYPE, &N_MAX_AMMO, &N_SET_AMMO_BY_TYPE}),
                         [] { g_reqAmmo = true; });
     }
-    menu::AddDivider(combat, "Firing");
-    menu::AddToggle(combat, "Rapid Fire", std::string() + Missing({&N_SHOOT_BULLET, &N_IS_PED_SHOOTING, &N_RELOADING}),
-                    &g_rapidFire);
-    menu::AddInt(combat, "Fire Rate", "Extra shots a second", &g_fireRate, 5, 60, 5);
-    menu::AddToggle(combat, "Trigger Bot", std::string() + Missing({&N_FREE_AIMING, &N_DISCHARGE, &N_LOS_PROBE}),
-                    &g_triggerBot);
-    menu::AddToggle(combat, "Trigger Bot Threats Only", "Armed or hostile people", &g_tbThreatsOnly);
+    menu::AddToggle(combat, "Infinite Ammo", std::string() + Missing({&N_SET_PED_INFINITE_AMMO_ALL}), &g_infAmmo.want);
+    menu::AddToggle(combat, "No Reload", std::string() + Missing({&N_SET_PED_INFINITE_AMMO_CLIP}),
+                    &g_noReload.want);
     menu::AddDivider(combat, "Aiming");
     menu::AddSubmenu(combat, "Silent Aim", std::string() +
                      Missing({&N_NEARBY_PEDS, &N_WORLD_TO_SCREEN, &N_SHOOT_BULLET, &N_IS_PED_SHOOTING}), aim).right =
         [] { return OnOff(g_silentAim); };
+    int tb = menu::AddPage("Trigger Bot", "Weapons"), rapid = menu::AddPage("Rapid Fire", "Weapons");
+    menu::AddSubmenu(combat, "Trigger Bot", "", tb).right = [] { return OnOff(g_triggerBot); };
+    menu::AddToggle(tb, "Trigger Bot", std::string() + Missing({&N_FREE_AIMING, &N_DISCHARGE, &N_LOS_PROBE}),
+                    &g_triggerBot);
+    menu::AddToggle(tb, "Threats Only", "Armed or hostile people", &g_tbThreatsOnly).key = "Weapons/Trigger Bot Threats Only";
     menu::AddToggle(combat, "No Spread", std::string() + fireNa, &g_noSpread);
     menu::AddToggle(combat, "No Recoil", std::string() +
                     Missing({&N_CAM_SHAKE_AMPLITUDE, &N_IS_PED_SHOOTING}), &g_noRecoil);
-    menu::AddDivider(combat, "Ammo");
-    menu::AddToggle(combat, "Infinite Ammo", std::string() + Missing({&N_SET_PED_INFINITE_AMMO_ALL}), &g_infAmmo.want);
-    menu::AddToggle(combat, "No Reload", std::string() + Missing({&N_SET_PED_INFINITE_AMMO_CLIP}),
-                    &g_noReload.want);
     menu::AddDivider(combat, "Damage");
+    menu::AddSubmenu(combat, "Rapid Fire", "", rapid).right = [] { return OnOff(g_rapidFire); };
+    menu::AddToggle(rapid, "Rapid Fire", std::string() + Missing({&N_SHOOT_BULLET, &N_IS_PED_SHOOTING, &N_RELOADING}),
+                    &g_rapidFire);
+    menu::AddInt(rapid, "Fire Rate", "Extra shots a second", &g_fireRate, 5, 60, 5);
     menu::AddToggle(combat, "One-Hit Kills", std::string() + hitNa + Missing({&N_IS_ENTITY_A_PED}), &g_oneHit);
     menu::AddSubmenu(combat, "Explosive Rounds", "", boom).right = [] { return OnOff(g_explosiveRounds); };
     menu::AddToggle(boom, "Explosive Rounds", std::string() + hitNa + Missing({&N_ADD_EXPLOSION}),

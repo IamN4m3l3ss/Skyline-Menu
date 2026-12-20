@@ -434,8 +434,55 @@ void HornStep(Handle ped, float dt) {
     const float speed = CallFloat(N_GET_ENTITY_SPEED, Args().h(veh));
     if (!std::isfinite(speed))
         return;
-    const float next = std::min(speed + std::clamp(g_hornPower.load(), 5.0f, 100.0f) * dt, 140.0f);
+    const float top = std::clamp(g_hornTop.load(), 10.0f, 200.0f);
+    if (speed >= top)
+        return;
+    const float next = std::min(speed + std::clamp(g_hornPower.load(), 5.0f, 100.0f) * dt, top);
     Call(N_SET_VEHICLE_FORWARD_SPEED, Args().h(veh).f(next).b(false));
+}
+
+// ------------------------------------------------------------------ drift
+// SET_VEHICLE_REDUCE_GRIP only flips bit 5 of a vehicle part's flags (+0xFC, title+0x4A9C890) and changed nothing
+// (owner, 2026-12-21). Drift here: each frame the sideways speed the tyres took away since the last frame is partly
+// given back (g_driftSlide %), so a car that steps out keeps sliding; straight driving (under 1 m/s sideways) and
+// the air are left alone.
+struct Drift {
+    Handle veh;
+    V3 lat;  // last frame's sideways velocity (world)
+    bool have = false;
+} g_dr;
+
+void DriftStep(Handle ped) {
+    if (!g_drift.load(std::memory_order_relaxed)) {
+        g_dr.have = false;
+        return;
+    }
+    const Handle veh = PlayerVehicle(ped);
+    V3 fw;
+    if (!veh || !N_FORWARD_VECTOR.n || !N_ENTITY_SPEED_VECTOR.n || !N_SET_VELOCITY.n || Is(N_IN_AIR, veh) ||
+        !CallV3(N_FORWARD_VECTOR, Args().h(veh), fw)) {
+        g_dr.have = false;
+        return;
+    }
+    const V3 v = SpeedVector(veh);
+    float rx = fw.y, ry = -fw.x;  // right, flat
+    const float rl = std::sqrt(rx * rx + ry * ry);
+    if (rl < 0.5f) {
+        g_dr.have = false;
+        return;
+    }
+    rx /= rl, ry /= rl;
+    const float lat = v.x * rx + v.y * ry, speed = std::sqrt(v.x * v.x + v.y * v.y);
+    float next = lat;
+    if (g_dr.have && g_dr.veh == veh && speed > 4.0f) {
+        const float before = g_dr.lat.x * rx + g_dr.lat.y * ry;  // last frame's slide along today's right
+        const float k = std::clamp(g_driftSlide.load(), 0, 95) / 100.0f;
+        if (std::fabs(before) > 1.0f && std::fabs(lat) < std::fabs(before) && lat * before >= 0) {
+            next = lat + (before - lat) * k;
+            Call(N_SET_VELOCITY, Args().h(veh).v3(v.x + rx * (next - lat), v.y + ry * (next - lat), v.z));
+        }
+    }
+    g_dr = {veh, {rx * next, ry * next, 0}, true};
 }
 
 // ------------------------------------------------------------------ density
@@ -470,6 +517,7 @@ void MovementStep(Handle ped, int frame) {
     SwimStep(ped, now);
     JumpStep(ped, dt);
     HornStep(ped, dt);
+    DriftStep(ped);
     DensityStep();
 }
 
