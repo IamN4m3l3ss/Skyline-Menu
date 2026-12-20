@@ -185,6 +185,10 @@ static uint32_t __fastcall CollectCash(void* payload, uint64_t element, uint32_t
 
 // Set (absolute) or add to the bank. Returns a message for the menu.
 static std::string BankChangeInner(bool absolute, int64_t v) {
+    // Off: writing the stacks changes the number the bank getter reads, but the game ignores it for spending and
+    // deposits. Bank changes come back once they go through the game's own deposit.
+    if (true)
+        return "Bank changes are off for now";
     if (!g_money)
         return "Money is unavailable: " + g_moneyWhy;
     uint64_t info = 0;
