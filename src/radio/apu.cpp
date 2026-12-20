@@ -244,47 +244,29 @@ static bool Carry(uint32_t stream, uint16_t channels, float* s, size_t frames, b
                 it = now - it->second.seen > 10 && it->first != stream ? g_lines.erase(it) : std::next(it);
     }
     Timeline& l = line->second;
-    if (!l.anchored) {
-        // On the game's mixer clock (2026-12-22; by decode time it echoed: the game decodes ahead by varying amounts).
-        // Voice +0xD0 = the mixer tick its song starts at (0xFFFFFFFF until the game schedules it); the mixer plays
-        // 256 frames a tick, so the stream's frame k plays at mixer frame 256 x start + k. Until the start is known the
-        // stream gets silence (the first moments of a fade-in). Joined mid-song (core loaded): from now on.
-        uintptr_t mixer = 0;
-        uint32_t tick = 0;
-        const bool clock = mem::Rd(addr::audio_mixer.at, mixer) && mixer && mem::Rd(mixer + 0x1548, tick);
-        const bool known = clock && start != 0xFFFFFFFFu && int64_t(start) < int64_t(tick) + 48000 / 256 * 30;
-        if (known || !clock || now - l.start > 2.0) {
-            int64_t mixAtCount;  // the mixer frame where this stream's next frame plays
-            if (known && int64_t(start) + 2 * 48000 / 256 > int64_t(tick))
-                mixAtCount = 256 * int64_t(start) + l.count;
-            else
-                mixAtCount = 256 * int64_t(tick);
-            bool running = false;
-            for (auto& [id, t] : g_lines)
-                running = running || (t.anchored && now - t.seen < 0.25);
-            if (!running || !g_offsetSet)
-                g_offset = mixAtCount - g_head, g_offsetSet = true;  // continue where the music is
-            l.anchor = mixAtCount - g_offset - l.count;
-            l.anchored = true;
-            if (g_lineLogs < 200) {
-                g_lineLogs++;
-                LOG_I("apu: stream %u on the mixer clock (song start tick %u, now %u, %lld frames silent), music frame "
-                      "%lld, head %lld%s", stream, start, tick, (long long)l.count, (long long)(l.anchor + l.count),
-                      (long long)g_head, running ? "" : ", none running");
-            }
-        } else {
-            for (size_t k = 0; k < frames * channels; k++)
-                s[k] = 0;
-            l.count += int64_t(frames);
-            l.seen = now;
-            return true;
-        }
+    // One stream at a time (2026-12-22): giving all of them the same music echoed whatever we lined them up by (decode
+    // position, clock time, the mixer's song start ticks). The newest running stream carries the music, on from where
+    // the music is; the others get silence.
+    uint32_t newest = stream;
+    double newestStart = l.start;
+    for (auto& [id, t] : g_lines)
+        if (now - t.seen < 0.25 && t.start > newestStart)
+            newest = id, newestStart = t.start;
+    if (newest != stream) {
+        for (size_t k = 0; k < frames * channels; k++)
+            s[k] = 0;
+        l.count += int64_t(frames);
+        l.seen = now;
+        l.anchored = false;
+        return true;
     }
-    if (const int64_t ahead = l.anchor + l.count - g_head; ahead > kRing / 2) {
-        LOG_W("apu: stream %u is %.1f s ahead of the music, timeline moved", stream, double(ahead) / 48000);
-        g_offset += ahead;
-        for (auto& [id, t] : g_lines)
-            t.anchor -= ahead;
+    if (!l.anchored) {
+        l.anchor = g_head - l.count;  // continue the music
+        l.anchored = true;
+        if (g_lineLogs < 200) {
+            g_lineLogs++;
+            LOG_I("apu: stream %u carries the music now (from %.2f s)", stream, double(g_head) / 48000);
+        }
     }
     const int64_t from = l.anchor + l.count, to = from + int64_t(frames);
     if (to > g_head) {  // new music from the engine

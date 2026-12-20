@@ -404,7 +404,9 @@ bool Outdated() {
     bool tail = false;
     for (size_t i = kDescHead; i < size && !tail; i++)
         tail = b->desc[i] != 0;
-    return tail != g_fullRecord.load();
+    uint32_t n1 = 0;
+    std::memcpy(&n1, b->desc + 0x3C, 4);
+    return tail != g_fullRecord.load() || (tail && n1 != 1);  // an older full copy (all songs, DJ, ads)
 }
 
 uintptr_t Object() {
@@ -789,6 +791,16 @@ bool Publish(std::string& why) {
     if (g_fullRecord.load() && !mem::Read(meta, b->desc, size)) {
         why = "VCRR's record unreadable";
         return false;  // the pages stay (nothing points at them)
+    }
+    if (g_fullRecord.load()) {
+        // One song, no DJ links (n2), no ads / jingles (n3) (2026-12-22, owner's "one long track"): the station then
+        // plays one stream at a time, nothing stacked on it to carry our music twice. Layout as RecordSize reads it.
+        const uint32_t one = 1, zero = 0;
+        std::memcpy(b->desc + 0x3C, &one, 4);
+        std::memset(b->desc + 0x4C, 0, kDescMax - 0x4C);
+        std::memcpy(b->desc + 0x4C, &zero, 4);  // n2
+        std::memcpy(b->desc + 0x50, &zero, 4);  // n3
+        size = 0x54;
     }
     const uint32_t key = kOurKey, order = maxOrder + 1000, ourFlags = flags & ~0x3Cu;
     std::memcpy(b->desc + 1, &ourFlags, 4);
