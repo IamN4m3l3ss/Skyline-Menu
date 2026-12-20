@@ -15,6 +15,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cmath>
 #include <atomic>
 #include <chrono>
 #include <thread>
@@ -32,6 +33,20 @@ std::atomic<uint8_t> g_blocked[256];
 std::atomic<uint32_t> g_pads[8];  // XInput buttons, bit 16: a trigger
 std::atomic<uint16_t> g_blockPad{0};
 std::atomic<bool> g_blockTriggers{false}, g_eatClicks{false};
+// Flying (noclip, vehicle fly): the movement keys and the left stick / triggers are ours, not the game's.
+std::atomic<bool> g_holdMove{false};
+std::atomic<float> g_axis[8][4];  // per pad: left x, left y, left trigger, right trigger
+std::atomic<uint8_t> g_mouse{0};  // bit 0 left, as PengVIn packs them
+
+bool MoveKey(int vk) {
+    switch (vk) {
+    case 'W': case 'A': case 'S': case 'D': case 'Q': case 'E': case VK_SPACE: case VK_SHIFT: case VK_CONTROL:
+    case VK_MENU: case VK_LSHIFT: case VK_RSHIFT: case VK_LCONTROL: case VK_RCONTROL: case VK_LMENU: case VK_RMENU:
+        return true;
+    default:
+        return false;
+    }
+}
 
 constexpr struct {
     uint32_t theirs, xinput;
@@ -152,10 +167,15 @@ bool OnKey(uint8_t vk, bool down, uint16_t, uint8_t) {
     set(vk);
     if (vk >= VK_LSHIFT && vk <= VK_RMENU)
         set(VK_SHIFT + (vk - VK_LSHIFT) / 2);
+    if (down && g_holdMove.load(std::memory_order_relaxed) && MoveKey(vk))
+        return true;
     return down && g_blocked[vk].load(std::memory_order_relaxed);
 }
 
-bool OnMouse(uint8_t buttons, int32_t, int32_t, int32_t wheel) { return g_eatClicks && (buttons || wheel); }
+bool OnMouse(uint8_t buttons, int32_t, int32_t, int32_t wheel) {
+    g_mouse.store(buttons, std::memory_order_relaxed);
+    return g_eatClicks && (buttons || wheel);
+}
 
 uint32_t OnPad(uint32_t slot, bool connected, pengvin::Pad* pad) {
     if (slot >= std::size(g_pads))
@@ -169,9 +189,44 @@ uint32_t OnPad(uint32_t slot, bool connected, pengvin::Pad* pad) {
         eat |= block & b.xinput ? b.theirs : 0;
     }
     g_pads[slot] = mine | (pad->lt > 0.03f || pad->rt > 0.03f ? 0x10000u : 0);
+    g_axis[slot][0].store(pad->lx, std::memory_order_relaxed);
+    g_axis[slot][1].store(pad->ly, std::memory_order_relaxed);
+    g_axis[slot][2].store(pad->lt, std::memory_order_relaxed);
+    g_axis[slot][3].store(pad->rt, std::memory_order_relaxed);
     if (g_blockTriggers)
         pad->lt = pad->rt = 0;
+    if (g_holdMove.load(std::memory_order_relaxed))
+        pad->lx = pad->ly = pad->lt = pad->rt = 0;
     return eat;
+}
+
+void HoldMovement(bool on) { g_holdMove.store(on, std::memory_order_relaxed); }
+
+Move MoveInput() {
+    Move m;
+    if (input::IsOpen() && menu::Editing())
+        return m;
+    auto key = [](int vk) { return g_down[vk].load(std::memory_order_relaxed); };
+    if (Focused()) {
+        m.fwd = float(key('W')) - float(key('S'));
+        m.side = float(key('D')) - float(key('A'));
+        m.up = float(key(VK_SPACE) || key('E')) - float(key(VK_CONTROL) || key(VK_LCONTROL) || key('Q'));
+        m.fast = key(VK_SHIFT) || key(VK_LSHIFT);
+        m.slow = key(VK_MENU) || key(VK_LMENU);
+        m.fire = g_mouse.load(std::memory_order_relaxed) & 1;
+    }
+    auto dead = [](float v) { return std::fabs(v) < 0.18f ? 0.0f : v; };
+    for (auto& a : g_axis) {
+        m.side += dead(a[0].load(std::memory_order_relaxed));
+        m.fwd += dead(a[1].load(std::memory_order_relaxed));
+        const float lt = a[2].load(std::memory_order_relaxed), rt = a[3].load(std::memory_order_relaxed);
+        m.up += rt - lt;
+        m.fire |= rt > 0.5f;
+    }
+    m.fwd = std::clamp(m.fwd, -1.0f, 1.0f);
+    m.side = std::clamp(m.side, -1.0f, 1.0f);
+    m.up = std::clamp(m.up, -1.0f, 1.0f);
+    return m;
 }
 
 std::atomic<uint64_t> g_frames{0}, g_drawn{0};

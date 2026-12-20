@@ -40,13 +40,18 @@ inline PedToggle g_infAmmo{"infinite_ammo", {}, false, -100000, {},
                     [](Handle p, bool on) { Call(N_SET_PED_INFINITE_AMMO_ALL, Args().h(p).b(on)); }};
 inline PedToggle g_noReload{"no_reload", {}, false, -100000, {},
                      [](Handle p, bool on) { Call(N_SET_PED_INFINITE_AMMO_CLIP, Args().h(p).b(on)); }};
+// SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE: 0 default, 1 never (stored in 3 bits at the ped component's +0xB08, read offline).
+inline PedToggle g_stayOnBike{"stay_on_bike", {}, false, -100000, {},
+                       [](Handle p, bool on) { Call(N_CAN_KNOCK_OFF, Args().h(p).i(on ? 1 : 0)); }};
 inline PedToggle* kToggles[] = {&g_god,     &g_policeIgnore, &g_everyoneIgnore, &g_noRagdoll,
-                         &g_invisible, &g_stamina,    &g_infAmmo,        &g_noReload};
+                         &g_invisible, &g_stamina,    &g_infAmmo,        &g_noReload, &g_stayOnBike};
 inline std::atomic<bool> g_neverWanted{false};
-inline std::atomic<bool> g_reqHeal{false}, g_reqTeleport{false};
+inline std::atomic<bool> g_reqHeal{false}, g_reqTeleport{false}, g_reqArmour{false}, g_reqSavePlace{false}, g_reqBack{false};
+inline std::atomic<int> g_reqPlace{-1};
 inline std::atomic<int> g_wantedLevel{0};
 inline std::atomic<bool> g_infFocus{false};
 
 void FocusStep(Handle ped, int frame);
+void FillArmour(Handle ped);
 
 }  // namespace features

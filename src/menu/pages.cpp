@@ -8,6 +8,8 @@
 #include "features/fitness.h"
 #include "features/garage.h"
 #include "features/money.h"
+#include "features/movement.h"
+#include "features/teleport.h"
 #include "features/player.h"
 #include "features/skyline_radio.h"
 #include "features/spawner.h"
@@ -59,6 +61,8 @@ void ApplyMenuLook() {
     menu::SetColour(g_menuColour.load());
 }
 
+static std::atomic<int> g_placeRemove{0};
+
 static std::string OnOff(const std::atomic<bool>& f) { return f.load(std::memory_order_relaxed) ? "On" : "Off"; }
 
 static void BuildPlayerTab(int player) {
@@ -74,6 +78,18 @@ static void BuildPlayerTab(int player) {
     menu::AddToggle(player, "Invisible", std::string() + Missing({&N_SET_ENTITY_VISIBLE}), &g_invisible.want);
     menu::AddAction(player, "Heal", std::string() + Missing({&N_GET_ENTITY_MAX_HEALTH, &N_SET_ENTITY_HEALTH}),
                     [] { g_reqHeal = true; });
+    menu::AddAction(player, "Fill Armour", "Needs a vest" + Missing({&N_ARMOUR_MAX, &N_ARMOUR_SET}),
+                    [] { g_reqArmour = true; });
+    menu::AddDivider(player, "Movement");
+    const std::string pushNa = Missing({&N_APPLY_FORCE, &N_ENTITY_SPEED_VECTOR, &N_SET_VELOCITY});
+    menu::AddToggle(player, "Noclip", "WASD / left stick, Space / Ctrl, Shift fast" +
+                    Missing({&N_SET_COORDS_HEADING, &N_DISABLE_COLLISION, &N_SET_HAS_GRAVITY, &N_CAM_ROT}), &g_noclip)
+        .noSave = true;
+    menu::AddFloat(player, "Noclip Speed", "m/s", &g_noclipSpeed, 2, 100, 2, "%.0f");
+    menu::AddToggle(player, "Super Jump", pushNa + Missing({&N_JUMPING, &N_IN_AIR}), &g_superJump);
+    menu::AddFloat(player, "Jump Height", "m", &g_jumpHeight, 2, 60, 1, "%.0f");
+    menu::AddFloat(player, "Run Speed", pushNa, &g_runSpeed, 1, 5, 0.25f, "%.2fx");
+    menu::AddFloat(player, "Swim Speed", pushNa, &g_swimSpeed, 1, 5, 0.25f, "%.2fx");
     menu::AddDivider(player, "Police");
     menu::AddToggle(player, "Never Wanted", std::string() +
                     Missing({&N_GET_PLAYER_WANTED_LEVEL, &N_SET_PLAYER_WANTED_LEVEL}), &g_neverWanted);
@@ -164,6 +180,14 @@ static void BuildVehicleTab(int vehicle) {
     menu::AddAction(vehicle, "Remove Tracker", std::string() +
                     Missing({&N_GET_MOD_ITEM_IN_SLOT, &N_REMOVE_MOD_ITEM}), [] { Post(RemoveTracker); });
     menu::AddDivider(vehicle, "Driving");
+    menu::AddToggle(vehicle, "Bulletproof Tyres", std::string() + Missing({&N_SET_VEHICLE_TYRES_CAN_BURST}), &g_tyres);
+    menu::AddToggle(vehicle, "Stay On Bike", std::string() + Missing({&N_CAN_KNOCK_OFF}), &g_stayOnBike.want);
+    menu::AddToggle(vehicle, "Drift Mode", std::string() + Missing({&N_REDUCE_GRIP}), &g_drift);
+    menu::AddToggle(vehicle, "Horn Boost", std::string() + Missing({&N_PRESSING_HORN, &N_SET_VEHICLE_FORWARD_SPEED}),
+                    &g_hornBoost);
+    menu::AddToggle(vehicle, "Vehicle Fly", "WASD / left stick, Space / Ctrl" +
+                    Missing({&N_SET_VELOCITY, &N_SET_HAS_GRAVITY, &N_SET_ENTITY_ROTATION}), &g_vehFly).noSave = true;
+    menu::AddFloat(vehicle, "Fly Speed", "m/s", &g_flySpeed, 10, 200, 5, "%.0f");
     menu::AddToggle(vehicle, "Infinite Fuel", std::string() + Missing({&N_SET_FUEL}), &g_infFuel);
     menu::AddToggle(vehicle, "Infinite Nitro", std::string() + Missing({&N_HAS_NITRO, &N_SET_NITRO, &N_SET_NITRO_CAPACITY}), &g_infNitro);
     menu::AddList(vehicle, "Speed", std::string() +
@@ -191,6 +215,40 @@ static void BuildCombatTab(int combat) {
     int aim = menu::AddPage("Silent Aim"), bones = menu::AddPage("Body Parts", "Bones");
     int boom = menu::AddPage("Explosive Rounds", "Weapons");
     std::string hitNa = Missing({&N_IS_PED_SHOOTING, &N_LOS_PROBE, &N_SHAPE_RESULT});
+    menu::AddDivider(combat, "Weapons");
+    {
+        int spawn = menu::AddPage("Spawn Weapon");
+        const std::string giveNa = (g_create ? std::string() : " Unavailable: " + g_createWhy + ".") +
+                                   Missing({&N_GIVE_WEAPON, &N_CARRYING_WEAPON, &N_SET_CURRENT_WEAPON});
+        menu::AddSubmenu(combat, "Spawn Weapon", giveNa, spawn);
+        for (const WeaponClass& c : g_weaponClasses) {
+            std::vector<size_t> in;
+            for (size_t i = 0; i < g_weapons.size(); ++i)
+                if (g_weapons[i].cls == c.id)
+                    in.push_back(i);
+            if (in.empty())
+                continue;
+            int page = menu::AddPage(c.label, "Spawn Weapon/" + c.label);
+            menu::AddSubmenu(spawn, c.label, "", page).right = [n = in.size()] { return std::to_string(n); };
+            for (size_t i : in)
+                menu::AddAction(page, g_weapons[i].name, "", [i] { g_reqWeapon = int(i); }).onHover = [i](bool on) {
+                    int e = int(i);
+                    if (on)
+                        g_weaponHover = e;
+                    else
+                        g_weaponHover.compare_exchange_strong(e, -1);
+                };
+        }
+        menu::AddAction(combat, "Fill Ammo", "Weapon in hand" + Missing({&N_AMMO_TYPE, &N_MAX_AMMO, &N_SET_AMMO_BY_TYPE}),
+                        [] { g_reqAmmo = true; });
+    }
+    menu::AddDivider(combat, "Firing");
+    menu::AddToggle(combat, "Rapid Fire", std::string() + Missing({&N_SHOOT_BULLET, &N_IS_PED_SHOOTING, &N_RELOADING}),
+                    &g_rapidFire);
+    menu::AddInt(combat, "Fire Rate", "Extra shots a second", &g_fireRate, 5, 60, 5);
+    menu::AddToggle(combat, "Trigger Bot", std::string() + Missing({&N_FREE_AIMING, &N_DISCHARGE, &N_LOS_PROBE}),
+                    &g_triggerBot);
+    menu::AddToggle(combat, "Trigger Bot Threats Only", "Armed or hostile people", &g_tbThreatsOnly);
     menu::AddDivider(combat, "Aiming");
     menu::AddSubmenu(combat, "Silent Aim", std::string() +
                      Missing({&N_NEARBY_PEDS, &N_WORLD_TO_SCREEN, &N_SHOOT_BULLET, &N_IS_PED_SHOOTING}), aim).right =
@@ -336,6 +394,59 @@ static void BuildWorldTab(int world) {
     menu::AddAction(world, "Teleport to Waypoint", std::string() +
                     Missing({&N_IS_WAYPOINT_ACTIVE, &N_GET_WAYPOINT_COORDS, &N_SET_COORDS_HEADING, &N_GET_GROUND_Z}),
                     [] { g_reqTeleport = true; }).key = "Self/Teleport to Waypoint";
+    int places = menu::AddPage("Saved Places");
+    menu::AddSubmenu(world, "Saved Places", "", places).right = [] {
+        std::lock_guard lock(g_placesMutex);
+        return std::to_string(g_places.size());
+    };
+    menu::AddAction(world, "Back to Last Spot", "Before the last teleport", [] { g_reqBack = true; });
+    menu::SetOnEnter(places, [](menu::Page& p) {
+        p.items.clear();
+        auto add = [&p](menu::Item it) {
+            it.order = int(p.items.size());
+            p.items.push_back(std::move(it));
+        };
+        menu::Item save;
+        save.label = "Save This Place";
+        save.action = [] { g_reqSavePlace = true; };
+        save.key = "Saved Places/Save This Place";
+        add(std::move(save));
+        std::vector<std::string> names;
+        {
+            std::lock_guard lock(g_placesMutex);
+            for (const Place& pl : g_places)
+                names.push_back(pl.name);
+        }
+        if (names.empty())
+            return;
+        menu::Item div;
+        div.kind = menu::Kind::Divider;
+        div.label = "Go To";
+        add(std::move(div));
+        for (size_t i = 0; i < names.size(); ++i) {
+            menu::Item it;
+            it.label = names[i];
+            it.action = [i] { g_reqPlace = int(i); };
+            it.noSave = true;
+            add(std::move(it));
+        }
+        menu::Item rm;
+        rm.kind = menu::Kind::List;
+        rm.label = "Remove";
+        rm.desc = "Press Enter to remove";
+        rm.options = names;
+        rm.ivalue = &g_placeRemove;
+        rm.enterApplies = rm.noSave = true;
+        g_placeRemove = std::clamp(g_placeRemove.load(), 0, int(names.size()) - 1);
+        rm.action = [] {
+            RemovePlace(size_t(g_placeRemove.load()));
+            menu::Refresh();
+        };
+        add(std::move(rm));
+    });
+    menu::AddDivider(world, "Population");
+    menu::AddFloat(world, "Pedestrians", "", &g_pedDensity, 0, 100, 10, "%.0f%%");
+    menu::AddFloat(world, "Traffic", "", &g_trafficDensity, 0, 100, 10, "%.0f%%");
     menu::AddDivider(world, "Time and Weather");
     {
         menu::Item& it = menu::AddInt(world, "Time of Day", std::string() +

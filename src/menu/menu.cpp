@@ -897,7 +897,7 @@ Item& AddInput(int page, std::string label, std::string desc, long long max, std
     return Add(page, std::move(it));
 }
 
-static bool g_refresh = false;  // render thread
+static std::atomic<bool> g_refresh{false};  // set from any thread, handled on the render thread
 void Refresh() { g_refresh = true; }
 void ShowOnly(Page& p, const std::function<bool(const Item&)>& show) {
     for (Item& it : p.items)
@@ -1414,8 +1414,7 @@ void SyncHover() {
 void Update(const Input& in, double now, float dt) {
     LoadTheme();
     UpdateInner(in, dt);
-    if (g_refresh) {
-        g_refresh = false;
+    if (g_refresh.exchange(false)) {
         if (Page* p = Current(); p && p->onEnter) {
             p->onEnter(*p);
             p->selected = std::clamp(p->selected, 0, std::max(Rows(*p) - 1, 0));

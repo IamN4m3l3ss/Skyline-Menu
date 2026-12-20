@@ -58,6 +58,14 @@ void NitroApply(Handle v, int level) {
     }
 }
 
+void TyresApply(Handle v, int level) {
+    if (level || !g_vehGod.load(std::memory_order_relaxed))  // god mode keeps them whole on its own
+        Call(N_SET_VEHICLE_TYRES_CAN_BURST, Args().h(v).b(level == 0));
+}
+
+// SET_VEHICLE_REDUCE_GRIP sets bit 5 of the vehicle component's +0xFC (title+0x4A9C890, null-checked).
+void DriftApply(Handle v, int level) { Call(N_REDUCE_GRIP, Args().h(v).b(level != 0)); }
+
 void SyncVeh(VehEffect& e, int want, Handle veh, int frame) {
     if (e.on && (!(e.on == veh) || want == 0)) {
         if (Exists(e.on))

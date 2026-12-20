@@ -7,6 +7,7 @@
 #include "features/fitness.h"
 #include "features/garage.h"
 #include "features/money.h"
+#include "features/movement.h"
 #include "features/player.h"
 #include "features/preview.h"
 #include "features/skyline_radio.h"
@@ -43,6 +44,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -76,7 +78,9 @@ static void OnFrame(int frame) {
     // Vehicle effects: check the vehicle every 15 frames (and at once when an effect changes).
     int wantGod = g_vehGod.load(std::memory_order_relaxed) ? 1 : 0;
     int wantSpeed = g_vehSpeed.load(std::memory_order_relaxed);
-    const int wants[] = {wantGod, wantSpeed, g_infFuel.load(std::memory_order_relaxed), g_infNitro.load(std::memory_order_relaxed)};
+    const int wants[] = {wantGod, wantSpeed, g_infFuel.load(std::memory_order_relaxed), g_infNitro.load(std::memory_order_relaxed),
+                         g_tyres.load(std::memory_order_relaxed), g_drift.load(std::memory_order_relaxed)};
+    static_assert(std::size(wants) == std::size(g_vehFx));
     bool changed = false, active = false;
     for (size_t i = 0; i < std::size(g_vehFx); ++i)
         changed |= wants[i] != g_vehFx[i]->level, active |= wants[i] || g_vehFx[i]->on;
@@ -104,6 +108,7 @@ static void OnFrame(int frame) {
         SpawnStep();
     }
     PreviewStep(ped, frame);
+    WeaponPreviewStep(ped);
     TrackerStep(frame);
     FlipStep(frame);
     SpeedoStep(ped);
@@ -134,12 +139,42 @@ static void OnFrame(int frame) {
     RelStep(core::Now());
     ProfileStep(core::Now());
     ShotStep(ped);
+    WeaponGiveStep(ped);
+    FireStep(ped);
     ModelCacheStep(core::Now());
 
     if (g_reqHeal.exchange(false)) {
         int max = CallInt(N_GET_ENTITY_MAX_HEALTH, Args().h(ped).b(false));
         if (max > 0 && Call(N_SET_ENTITY_HEALTH, Args().h(ped).i(max).h({}).b(false).b(false)))
             menu::Notify("Health restored");
+    }
+    MovementStep(ped, frame);
+    if (g_reqArmour.exchange(false))
+        FillArmour(ped);
+    if (g_reqSavePlace.exchange(false))
+        SavePlaceHere(ped);
+    if (int i = g_reqPlace.exchange(-1); i >= 0 && g_tp.stage == 0) {
+        Place p;
+        {
+            std::lock_guard lock(g_placesMutex);
+            if (size_t(i) < g_places.size())
+                p = g_places[size_t(i)];
+        }
+        if (!p.name.empty())
+            TeleportTo(ped, p.x, p.y, p.z, true, p.name);
+    }
+    if (g_reqBack.exchange(false) && g_tp.stage == 0) {
+        Place b;
+        bool have;
+        {
+            std::lock_guard lock(g_placesMutex);
+            b = g_back;
+            have = g_haveBack;
+        }
+        if (have)
+            TeleportTo(ped, b.x, b.y, b.z, true, "where you were");
+        else
+            menu::Notify("No teleport yet");
     }
     if (g_reqTeleport.exchange(false) && g_tp.stage == 0)
         TeleportStart(ped);
@@ -183,6 +218,11 @@ void Init() {
     LocateSpeedo();
     LocateMaskPass();
     InstallFireHook();
+    LoadPlaces();
+    if (std::string wwhy; !LoadWeapons(wwhy))
+        LOG_W("features: weapon list: %s", wwhy.c_str());
+    else
+        LOG_I("features: weapon list: %zu weapons", g_weapons.size());
     BuildMenu();
     menu::LoadValues(core::Home() / "settings" / "menu.ini");
     station::SetNameOn(g_stationName.load());
@@ -220,13 +260,14 @@ void Shutdown() {
     core::Unhook(g_fireSlot);  // the jump stays (the loader's); our handler goes before the core is unmapped
     // Undo what is applied (a reloaded core starts with everything off), then stop ticking.
     std::string err;
-    bool any = g_clockPaused || g_vehGodFx.on || g_vehSpeedFx.on || g_nitroFx.on || g_tp.stage == 1 || g_pv.stage != 0 ||
-               !g_highlighted.empty() || g_maskPass;
+    bool any = MovementActive() || g_clockPaused || g_vehGodFx.on || g_vehSpeedFx.on || g_nitroFx.on || g_tp.stage == 1 || g_pv.stage != 0 ||
+               WeaponPreviewActive() || !g_highlighted.empty() || g_maskPass;
     for (PedToggle* t : kToggles)
         any |= t->applied;
     if (any) {
         bool ok = script::Run(
             [] {
+                MovementShutdown();
                 Handle ped = PlayerPed();
                 for (PedToggle* t : kToggles)
                     if (t->applied && ped) {
@@ -244,6 +285,7 @@ void Shutdown() {
                 g_tp.stage = 0;
                 if (g_pv.stage != 0)
                     PreviewEnd("core unloading");
+                WeaponPreviewEnd(nullptr);
                 GlowClear();
             },
             1000, err);

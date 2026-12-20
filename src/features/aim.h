@@ -18,6 +18,8 @@ inline std::atomic<float> g_saFov{0.2f};
 inline int32_t g_fireSlot = -1;
 inline std::string g_fireWhy = "not installed";
 inline std::atomic<bool> g_noSpread{false}, g_noRecoil{false};
+// One more bullet of `weapon` from `owner`, past the fire hook's redirect (rapid fire).
+void ExtraBullet(const V3& from, const V3& to, uint32_t weapon, Handle owner);
 
 void InstallFireHook();
 void RecoilStep(Handle me);

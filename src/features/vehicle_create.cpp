@@ -194,6 +194,150 @@ int StartCreate(uint64_t model, float x, float y, float z, float heading, const 
     return slot;
 }
 
+int StartGive(Handle ped, uint32_t item, uint64_t fit, std::string& why) {
+    if (!g_create) {
+        why = g_createWhy;
+        return -1;
+    }
+    if (!N_GIVE_WEAPON.n) {
+        why = "_GIVE_WEAPON_TO_PED_WITH_OPTIONS not in the native database";
+        return -1;
+    }
+    int slot = -1;
+    for (int i = 0; i < 8; ++i)
+        if (!g_tasks[i].used) {
+            slot = i;
+            break;
+        }
+    if (slot < 0) {
+        why = "too many tasks still running";
+        return -1;
+    }
+    uintptr_t prog = ScriptProgram(why);
+    if (!prog)
+        return -1;
+    uint32_t token = TaskToken(prog, kVehicleTaskType);
+    if (!token) {
+        why = "this script has no task type for it";
+        return -1;
+    }
+    Args a;
+    a.h(ped).put(0).put(0).put(item).put(1ull | (0xFFFFFFFFull << 32)).put(uint64_t(0xE4DF46D5u) << 32 /*joaat default*/)
+        .put(fit).put(0).put(token);
+    uint64_t r[4] = {};
+    if (!Call(N_GIVE_WEAPON, a, r)) {
+        why = "the give native was refused";
+        return -1;
+    }
+    uint64_t probeTask[8];
+    if (!r[0] || !mem::Read(uintptr_t(r[0]), probeTask, sizeof probeTask)) {
+        why = "the give native returned no task";
+        return -1;
+    }
+    CreateTask& t = g_tasks[slot];
+    t = CreateTask{};
+    t.used = t.give = true;
+    t.what = "give " + mem::Hex(item);
+    g_pin(t.holder, reinterpret_cast<void*>(r[0]));
+    if (!uint32_t(t.holder[0])) {
+        t.used = false;
+        return -2;  // nothing held: Kerosene treats it as done
+    }
+    return slot;
+}
+
+int StartWeaponObject(uint32_t weapon, float x, float y, float z, const std::string& what, std::string& why) {
+    if (!g_create) {
+        why = g_createWhy;
+        return -1;
+    }
+    if (!N_CREATE_WEAPON_OBJECT.n) {
+        why = "_CREATE_WEAPON_OBJECT_ASYNC not in the native database";
+        return -1;
+    }
+    int slot = -1;
+    for (int i = 0; i < 8; ++i)
+        if (!g_tasks[i].used) {
+            slot = i;
+            break;
+        }
+    if (slot < 0) {
+        why = "too many tasks still running";
+        return -1;
+    }
+    uintptr_t prog = ScriptProgram(why);
+    if (!prog)
+        return -1;
+    uint32_t token = TaskToken(prog, kVehicleTaskType);
+    if (!token) {
+        why = "this script has no task type for it";
+        return -1;
+    }
+    uint64_t req[18] = {};
+    req[2] = weapon;  // +0x10 hash, +0x14 preset 0
+    req[8] = uint64_t(std::bit_cast<uint32_t>(x)) | uint64_t(std::bit_cast<uint32_t>(y)) << 32;  // +0x40
+    req[9] = std::bit_cast<uint32_t>(z);
+    req[12] = 2;  // +0x60 rotation order, as the natives use
+    Args a;
+    for (uint64_t v : req)
+        a.put(v);
+    a.put(0).put(token);
+    uint64_t r[4] = {};
+    if (!Call(N_CREATE_WEAPON_OBJECT, a, r)) {
+        why = "the create native was refused";
+        return -1;
+    }
+    uint64_t probeTask[8];
+    if (!r[0] || !mem::Read(uintptr_t(r[0]), probeTask, sizeof probeTask)) {
+        why = "the create native returned no task";
+        return -1;
+    }
+    CreateTask& t = g_tasks[slot];
+    t = CreateTask{};
+    t.used = t.object = true;
+    t.what = what;
+    g_pin(t.holder, reinterpret_cast<void*>(r[0]));
+    if (!uint32_t(t.holder[0])) {
+        t.used = false;
+        why = "the task could not be held";
+        return -1;
+    }
+    LOG_I("features: create %s: task token %u, held as 0x%08X", what.c_str(), token, uint32_t(t.holder[0]));
+    return slot;
+}
+
+void DeleteObject(Handle obj) {
+    alignas(16) uint64_t h[2] = {obj.lo, obj.hi};
+    Call(N_DELETE_OBJECT, Args().p(h));  // takes effect at the end of the frame: check DOES_ENTITY_EXIST later
+}
+
+static bool TaskObject(uint32_t handle, uint64_t q[8]);
+
+int PollGive(int slot, std::string& why, int timeoutFrames) {
+    CreateTask& t = g_tasks[slot];
+    t.frames++;
+    uint64_t q[8];
+    if (TaskObject(uint32_t(t.holder[0]), q)) {
+        uint32_t st = uint32_t((q[2] >> 16) & 0xFF);
+        if (st >= 5) {
+            g_unpin(t.holder, nullptr);
+            t.used = false;
+            if (st != 5) {
+                why = "status " + std::to_string(st);
+                return -1;
+            }
+            return 1;
+        }
+    }
+    if (t.frames > timeoutFrames) {
+        LOG_W("features: %s still running after %d frames: left held", t.what.c_str(), t.frames);
+        why = "not done in time";
+        t.orphan = true;
+        return -1;
+    }
+    return 0;
+}
+
 static bool TaskObject(uint32_t handle, uint64_t q[8]) {
     const uintptr_t block = core::Pv().memory.titleTls();
     uint64_t heap = 0, slots = 0, obj = 0;
@@ -246,7 +390,17 @@ void OrphanStep() {
             continue;
         Handle v;
         std::string why;
+        if (t.give) {
+            if (PollGive(i, why, 1 << 30) != 0)
+                LOG_I("features: late %s finished", t.what.c_str());
+            continue;
+        }
         int r = PollCreate(i, v, why, 1 << 30);
+        if (r == 1 && t.object) {
+            DeleteObject(v);
+            LOG_I("features: late %s arrived: deleted", t.what.c_str());
+            continue;
+        }
         if (r == 1) {
             bool gone = DeleteVehicle(v);
             LOG_I("features: late %s deleted%s", t.what.c_str(), gone ? "" : " (?)");

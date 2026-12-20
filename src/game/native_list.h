@@ -275,6 +275,45 @@ inline Nat N_SET_ENTITY_ALPHA{"ENTITY::SET_ENTITY_ALPHA"};      // (h, alpha 0..
 inline Nat N_RESET_ENTITY_ALPHA{"ENTITY::RESET_ENTITY_ALPHA"};
 inline Nat N_SET_ENTITY_HEADING{"ENTITY::SET_ENTITY_HEADING"};  // radians; |h| > 8*pi is ignored
 
+inline Nat N_APPLY_FORCE{"ENTITY::APPLY_FORCE_TO_ENTITY"};  // (entity, type, v3 force, v3 offset, bone, local dir, ..., 13 slots); null-checked
+inline Nat N_IN_AIR{"ENTITY::IS_ENTITY_IN_AIR"};
+inline Nat N_PED_FALLING{"PED::IS_PED_FALLING"};
+inline Nat N_ON_FOOT{"PED::IS_PED_ON_FOOT"};
+inline Nat N_PED_RAGDOLL{"PED::IS_PED_RAGDOLL"};
+inline Nat N_CLIMBING{"PED::IS_PED_CLIMBING"};
+inline Nat N_VAULTING{"PED::IS_PED_VAULTING"};
+inline Nat N_SPRINTING{"TASK::IS_PED_SPRINTING"};
+inline Nat N_RUNNING{"TASK::IS_PED_RUNNING"};
+inline Nat N_WALKING{"TASK::IS_PED_WALKING"};
+inline Nat N_FORWARD_VECTOR{"ENTITY::GET_ENTITY_FORWARD_VECTOR"};
+inline Nat N_CLEAR_TASKS_NOW{"TASK::CLEAR_PED_TASKS_IMMEDIATELY"};
+inline Nat N_JUMPING{"PED::IS_PED_JUMPING"};
+inline Nat N_SWIMMING{"PED::IS_PED_SWIMMING"};
+inline Nat N_UNDERWATER{"PED::IS_PED_SWIMMING_UNDER_WATER"};
+inline Nat N_MOVE_RATE{"PED::SET_PED_MOVE_RATE_OVERRIDE"};  // rate clamped by the game to 0..1.15
+inline Nat N_CAN_KNOCK_OFF{"PED::SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE"};  // 0 default, 1 never (3 bits at comp +0xB08, <= 4)
+inline Nat N_REDUCE_GRIP{"VEHICLE::SET_VEHICLE_REDUCE_GRIP"};  // bit 5 of [comp+0xFC]
+inline Nat N_PRESSING_HORN{"PED::_IS_PED_PRESSING_HORN"};
+inline Nat N_ARMOUR_MAX{"PED::_GET_PED_MAX_ARMOUR_ON_BODY_PART"};  // -1 when the ped has no armour there (no vest)
+inline Nat N_ARMOUR_GET{"PED::_GET_PED_ARMOUR_ON_BODY_PART"};
+inline Nat N_ARMOUR_SET{"PED::_FORCE_SET_PED_ARMOUR_ON_BODY_PART"};  // (ped, value, part, flag)
+inline Nat N_PED_DENSITY{"PED::SET_PED_DENSITY_MULTIPLIER_THIS_FRAME"};
+inline Nat N_SCENARIO_DENSITY{"PED::SET_SCENARIO_PED_DENSITY_MULTIPLIER_THIS_FRAME"};
+inline Nat N_VEH_DENSITY{"VEHICLE::SET_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME"};
+inline Nat N_RANDOM_VEH_DENSITY{"VEHICLE::SET_RANDOM_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME"};
+inline Nat N_PARKED_DENSITY{"VEHICLE::SET_PARKED_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME"};
+inline Nat N_CAN_BE_DAMAGED{"ENTITY::SET_ENTITY_CAN_BE_DAMAGED"};
+inline Nat N_GIVE_WEAPON{"WEAPON::_GIVE_WEAPON_TO_PED_WITH_OPTIONS"};  // async: returns a task (vehicle_create.cpp StartGive)
+inline Nat N_SET_CURRENT_WEAPON{"WEAPON::SET_CURRENT_PED_WEAPON"};  // (ped, weapon, equip now, 0, false, false, 0)
+inline Nat N_CARRYING_WEAPON{"WEAPON::IS_PED_CARRYING_WEAPON"};  // on the body (the wheel's places)
+inline Nat N_HAS_WEAPON{"WEAPON::HAS_PED_GOT_WEAPON"};
+inline Nat N_WEAPON_VALID{"WEAPON::IS_WEAPON_VALID"};
+inline Nat N_FREE_AIMING{"PLAYER::IS_PLAYER_FREE_AIMING"};
+inline Nat N_RELOADING{"PED::IS_PED_RELOADING"};
+inline Nat N_DISCHARGE{"WEAPON::_DISCHARGE_PED_WEAPON"};  // starts the ped's own use-weapon task with the equipped weapon (title+0x4AB6B40, null-checked)
+inline Nat N_CREATE_WEAPON_OBJECT{"WEAPON::_CREATE_WEAPON_OBJECT_ASYNC"};  // 0x90-byte request + cancel + task token (StartWeaponObject)
+inline Nat N_DELETE_OBJECT{"OBJECT::DELETE_OBJECT"};  // (Object*): title+0x19BAF90 resolves it, clears the handle when gone
+
 inline Nat* kAll[] = {&N_PLAYER_PED_ID,
                &N_GET_FRAME_COUNT,
                &N_SET_ENTITY_INVINCIBLE,
@@ -426,6 +465,44 @@ inline Nat* kAll[] = {&N_PLAYER_PED_ID,
                &N_IS_MODEL_A_BIKE,
                &N_SET_ENTITY_ALPHA,
                &N_RESET_ENTITY_ALPHA,
-               &N_SET_ENTITY_HEADING};
+               &N_SET_ENTITY_HEADING,
+               &N_APPLY_FORCE,
+               &N_IN_AIR,
+               &N_PED_FALLING,
+               &N_ON_FOOT,
+               &N_PED_RAGDOLL,
+               &N_CLIMBING,
+               &N_VAULTING,
+               &N_SPRINTING,
+               &N_RUNNING,
+               &N_WALKING,
+               &N_FORWARD_VECTOR,
+               &N_CLEAR_TASKS_NOW,
+               &N_JUMPING,
+               &N_SWIMMING,
+               &N_UNDERWATER,
+               &N_MOVE_RATE,
+               &N_CAN_KNOCK_OFF,
+               &N_REDUCE_GRIP,
+               &N_PRESSING_HORN,
+               &N_ARMOUR_MAX,
+               &N_ARMOUR_GET,
+               &N_ARMOUR_SET,
+               &N_PED_DENSITY,
+               &N_SCENARIO_DENSITY,
+               &N_VEH_DENSITY,
+               &N_RANDOM_VEH_DENSITY,
+               &N_PARKED_DENSITY,
+               &N_CAN_BE_DAMAGED,
+               &N_GIVE_WEAPON,
+               &N_SET_CURRENT_WEAPON,
+               &N_CARRYING_WEAPON,
+               &N_HAS_WEAPON,
+               &N_WEAPON_VALID,
+               &N_FREE_AIMING,
+               &N_RELOADING,
+               &N_DISCHARGE,
+               &N_CREATE_WEAPON_OBJECT,
+               &N_DELETE_OBJECT};
 
 }  // namespace features

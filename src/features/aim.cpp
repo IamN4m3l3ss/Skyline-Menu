@@ -49,6 +49,13 @@ struct FireCaller { std::atomic<uint64_t> ret{0}; std::atomic<int> count{0}; };
 static FireCaller g_fireCallers[16];
 static std::atomic<uint32_t> g_ownShotThread{0};  // set while the script thread fires our own extra bullet
 
+void ExtraBullet(const V3& from, const V3& to, uint32_t weapon, Handle owner) {
+    g_ownShotThread.store(core::ThreadId());
+    Call(N_SHOOT_BULLET, Args().v3(from.x, from.y, from.z).v3(to.x, to.y, to.z).i(g_saDamage.load()).b(true)
+                             .i(int32_t(weapon)).h(owner).b(true).f(-1.0f).b(true));
+    g_ownShotThread.store(0);
+}
+
 static void OnFire(void*, host::Regs* r) {
     if (g_ownShotThread.load(std::memory_order_relaxed) == core::ThreadId())
         return;  // our own SHOOT_SINGLE_BULLET: its coordinates are already right

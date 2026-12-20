@@ -29,13 +29,18 @@ void VehSpeedApply(Handle v, int level);
 void FuelApply(Handle v, int level);
 void NitroApply(Handle v, int level);  // gives a tank to vehicles without one, taken back at level 0
 
-inline std::atomic<bool> g_vehGod{false}, g_infFuel{false}, g_infNitro{false};
+void TyresApply(Handle v, int level);  // SET_VEHICLE_TYRES_CAN_BURST off
+void DriftApply(Handle v, int level);  // SET_VEHICLE_REDUCE_GRIP
+
+inline std::atomic<bool> g_vehGod{false}, g_infFuel{false}, g_infNitro{false}, g_tyres{false}, g_drift{false};
 inline std::atomic<int> g_vehSpeed{0};
 inline VehEffect g_vehGodFx{"vehicle_god", {}, 0, -100000, 60, VehGodApply};
 inline VehEffect g_vehSpeedFx{"vehicle_speed", {}, 0, -100000, 0, VehSpeedApply};
 inline VehEffect g_fuelFx{"vehicle_fuel", {}, 0, -100000, 300, FuelApply};
 inline VehEffect g_nitroFx{"vehicle_nitro", {}, 0, -100000, 15, NitroApply};
-inline VehEffect* const g_vehFx[] = {&g_vehGodFx, &g_vehSpeedFx, &g_fuelFx, &g_nitroFx};
+inline VehEffect g_tyresFx{"vehicle_tyres", {}, 0, -100000, 60, TyresApply};
+inline VehEffect g_driftFx{"vehicle_drift", {}, 0, -100000, 60, DriftApply};
+inline VehEffect* const g_vehFx[] = {&g_vehGodFx, &g_vehSpeedFx, &g_fuelFx, &g_nitroFx, &g_tyresFx, &g_driftFx};
 
 void SyncVeh(VehEffect& e, int want, Handle veh, int frame);
 
