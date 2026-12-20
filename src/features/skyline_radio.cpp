@@ -41,17 +41,26 @@ static bool RadioManagerOk() {
 }
 
 // The song that plays, else the station's name. "~" starts a colour code in the game's texts; long names are cut.
-static std::string StationLabel() {
-    std::string s = radio::Playing() ? radio::Title() : "";
+static std::string Cut(std::string s, size_t most) {  // at most `most` bytes, not inside a UTF-8 character
     std::replace(s.begin(), s.end(), '~', '-');
-    if (s.size() > 48) {
-        size_t n = 46;
+    if (s.size() > most) {
+        size_t n = most - 3;
         while (n && (uint8_t(s[n]) & 0xC0) == 0x80)
             n--;
         s = s.substr(0, n) + "...";
     }
-    return s.empty() ? "Skyline Radio" : s;
+    return s;
 }
+// The station's name in the wheel (owner 2026-12-20: the song goes in the song line): "Skyline Station", or the playlist.
+static std::string StationLabel() {
+    if (g_stationLabel.load() == 1)
+        if (std::string p = radio::Playlist(); !p.empty())
+            return Cut(p, 48);
+    return "Skyline Station";
+}
+static std::string g_lineTitle, g_lineArtist;
+static bool g_lineSet = false;  // script thread: what the song / artist lines were last given
+static std::string g_linesWhy;
 
 // One rule (owner 2026-12-14, the modes + car-radio muting fought the wheel): with Skyline Station in the wheel the
 // music plays exactly while the car radio is tuned to it; without it Skyline Radio is a plain player from the menu.
@@ -117,6 +126,11 @@ void RadioStep(Handle ped) {
                 LOG_W("features: radio: station name UNAVAILABLE: %s", twhy.c_str());
                 g_textWhy = twhy;
             }
+            std::string lwhy;
+            if (!station::HookLines(lwhy) && lwhy != g_linesWhy) {
+                LOG_W("features: radio: song line UNAVAILABLE: %s", lwhy.c_str());
+                g_linesWhy = lwhy;
+            }
         }
         bool pub = station::Published();
         if (!pub)
@@ -147,8 +161,25 @@ void RadioStep(Handle ped) {
             g_lastLookups = lookups;
         }
     }
+    {  // the song and artist lines: the current song's tags, for the player's vehicle only
+        Handle lv = PlayerVehicle(ped);
+        station::SetPlayerVehicle(lv.lo, lv.hi);
+        radio::Tags t = radio::Playing() ? radio::Song() : radio::Tags{};
+        if (t.title.empty())
+            t.title = "Skyline Radio";
+        t.title = Cut(t.title, 120), t.artist = Cut(t.artist, 120);
+        if (station::Published() && (t.title != g_lineTitle || t.artist != g_lineArtist || !g_lineSet)) {
+            station::SetLines(t.title, t.artist);
+            g_lineTitle = t.title, g_lineArtist = t.artist, g_lineSet = true;
+        } else if (!station::Published()) {
+            g_lineSet = false;
+        }
+        static uint64_t asked = 0;
+        if (uint64_t n = station::LinesAsked(); n && !asked)
+            LOG_I("features: radio: the wheel took our song line (\"%s\" / \"%s\")", g_lineTitle.c_str(), g_lineArtist.c_str()), asked = n;
+    }
     if (!g_label.empty() && station::Published())
-        if (std::string l = StationLabel(); l != g_label) {  // the next song
+        if (std::string l = StationLabel(); l != g_label) {  // another name chosen
             station::SetLabel(g_label = l);
             std::string nwhy;
             station::SwapName(g_stationName.load(), nwhy);
@@ -314,6 +345,7 @@ void BuildRadioMenu(int page) {
                     "Replaces WKTT. Turn on while in a car with the radio on",
                     &g_stationWant, [] { g_nextStation = 0; })
         .noSave = true;  // publishing during a load crashed the game (2026-12-14): never on at start
+    menu::AddList(page, "Station Name", "", &g_stationLabel, {"Skyline Station", "Playlist"});
 }
 
 bool GamePausedProbe() {

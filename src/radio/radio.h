@@ -1,4 +1,5 @@
 #pragma once
+#include "radio/cover.h"
 // Skyline Radio: plays the owner's own music files (MP3, FLAC, WAV) from <home>music\ through miniaudio, outside the
 // game's audio engine. All miniaudio calls run on one worker thread; Shutdown joins it (no code of ours keeps running
 // after a core unload). The game side (muting the car radio) is in features.cpp.
@@ -28,6 +29,7 @@ std::vector<std::string> Tracks();  // display names
 // The current track's cover (cover.h) if it is not number `have`; false = nothing new. Empty pixels = it has none.
 bool Cover(uint32_t& have, std::vector<uint8_t>& pixels);
 std::string Title();                // the current track's display name, "" = none
+Tags Song();                        // the current track's title and artist (tags, else its file name)
 std::string Folder();            // the music folder (ends in a slash)
 std::string DefaultFolder();     // the music folder in the Skyline home
 void SetFolder(std::string dir); // remembered in <home>/settings/radio.ini; rescans (and restarts if playing)

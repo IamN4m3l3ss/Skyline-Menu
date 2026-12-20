@@ -11,6 +11,7 @@
 #include <atomic>
 #include <cstring>
 #include <deque>
+#include <mutex>
 #include <vector>
 
 namespace station {
@@ -117,7 +118,94 @@ int32_t g_textSlot = -1;
 bool g_textHooked = false;
 
 // The game's own lookup always runs (see SwapName); this only notes which pack the wheel asks.
+// ---- the song and artist lines (2026-12-20). The wheel script asks _FIND_ENTITY_RADIO_SONG_TEXT / _ARTIST_TEXT for the
+// player's vehicle and looks the keys up through title+0x375D280 (entry->vtable[1] gives the text; no pack handle is
+// handed back there). Our station has no track, so both answered 0 (text trace: key 0 from the wheel). While the
+// player's radio is on our station, hooks on their work answer two keys of ours, and the text lookup answers those with
+// entries of the game's simple class (vtable title+0x6501A20: +8 text) whose text is the song's title / artist.
+constexpr uint32_t kSongKey = 0x5C1A5E01, kArtistKey = 0x5C1A5E02;
+constexpr size_t kSongEntry = 0x2A00, kArtistEntry = 0x2A10, kLineNext = 0x2A20, kSongBufs = 0x2B00, kArtistBufs = 0x2D00;
+static_assert(kSongBufs >= kTextBufs + kTextBufCount * kTextBufSize && kArtistBufs + 2 * kTextBufSize <= kCode);
+std::atomic<uintptr_t> g_lineBlock{0};  // our block while the lines are answered (0: never)
+std::atomic<uint64_t> g_vehLo{0}, g_vehHi{0};  // the player's vehicle (script thread writes)
+std::atomic<uint64_t> g_linesAsked{0};
+int32_t g_songSlot = -1, g_artistSlot = -1;
+
+uintptr_t LineEntry(uintptr_t b, uint32_t key) { return b + (key == kSongKey ? kSongEntry : kArtistEntry); }
+
+// On the script thread, inside the native (its lock held). user = our key for this line.
+void OnLineText(void* user, host::Regs* r) {
+    const uintptr_t b = g_lineBlock.load(std::memory_order_acquire);
+    if (!b || !r->rcx)
+        return;
+    uint64_t h[2] = {};
+    if (!mem::Read(r->rcx, h, sizeof h) || h[0] != g_vehLo.load(std::memory_order_relaxed) ||
+        h[1] != g_vehHi.load(std::memory_order_relaxed))
+        return;
+    uintptr_t m = 0, text = 0;
+    if (!Rd(addr::radio_manager.at, m) || !m)  // the station-hash routine reads it unchecked
+        return;
+    uint32_t hash = 0;
+    addr::player_station_hash.as<void(GAMECALL*)(uint32_t*)>()(&hash);
+    const uint32_t key = uint32_t(reinterpret_cast<uintptr_t>(user));
+    if (hash != reinterpret_cast<const Block*>(b)->key || !Rd(LineEntry(b, key) + 8, text) || !text)
+        return;
+    g_linesAsked.fetch_add(1, std::memory_order_relaxed);
+    r->rax = key;
+    r->skip = 1;
+}
+
+#if SKYLINE_DEV
+// Text trace (dev tool text_trace): every key looked up, by caller, while it runs. Fixed table, no allocation in the hook.
+struct TraceRow {
+    uint32_t key;
+    uint64_t ret, handle, count;
+    uint64_t up[3];  // the next game-code return addresses on the stack (scan, may include stale slots)
+};
+std::atomic<bool> g_trace{false};
+std::mutex g_traceMu;
+TraceRow g_rows[1024];
+size_t g_rowCount = 0;
+uint64_t g_traceDropped = 0;
+void TraceLookup(const host::Regs* r) {
+    uint64_t ret = 0, handle = 0, up[3] = {};
+    mem::Read(r->rsp, &ret, 8);
+    if (r->rcx)
+        mem::Read(r->rcx, &handle, 8);
+    uint64_t stack[64] = {};
+    if (mem::Read(r->rsp + 8, stack, sizeof stack)) {
+        const uint64_t lo = core::TitleBase() + 0x1000, hi = core::TitleBase() + 0x5B00000;  // .text (95.2 MB)
+        size_t n = 0;
+        for (uint64_t v : stack)
+            if (v >= lo && v < hi && n < 3)
+                up[n++] = v;
+    }
+    std::lock_guard lk(g_traceMu);
+    for (size_t i = 0; i < g_rowCount; ++i)
+        if (g_rows[i].key == uint32_t(r->rdx) && g_rows[i].ret == ret && g_rows[i].up[0] == up[0]) {
+            g_rows[i].count++;
+            return;
+        }
+    if (g_rowCount == std::size(g_rows))
+        return void(g_traceDropped++);
+    g_rows[g_rowCount++] = {uint32_t(r->rdx), ret, handle, 1, {up[0], up[1], up[2]}};
+}
+#endif
+
 void OnTextLookup(void*, host::Regs* r) {
+#if SKYLINE_DEV
+    if (g_trace.load(std::memory_order_relaxed))
+        TraceLookup(r);
+#endif
+    if (const uint32_t asked = uint32_t(r->rdx); (asked == kSongKey || asked == kArtistKey) && !r->r9) {
+        const uintptr_t b = g_lineBlock.load(std::memory_order_acquire);
+        uintptr_t vt = 0, text = 0;
+        if (b && Rd(LineEntry(b, asked), vt) && vt == addr::simple_text_vtable.at && Rd(LineEntry(b, asked) + 8, text) && text) {
+            r->rax = LineEntry(b, asked);
+            r->skip = 1;
+        }
+        return;
+    }
     uint32_t k = g_watchKey.load(std::memory_order_relaxed);
     if (!k || uint32_t(r->rdx) != k)
         return;
@@ -444,7 +532,100 @@ bool SetCover(const std::vector<uint8_t>& px) {
 
 uint64_t IconAsked() { return g_iconAsked.load(std::memory_order_relaxed); }
 
+#if SKYLINE_DEV
+std::string TextTrace(bool start) {
+    if (start) {
+        std::lock_guard lk(g_traceMu);
+        g_rowCount = 0, g_traceDropped = 0;
+        g_trace.store(true);
+        return "tracing";
+    }
+    g_trace.store(false);
+    std::vector<TraceRow> rows;
+    uint64_t dropped;
+    {
+        std::lock_guard lk(g_traceMu);
+        rows.assign(g_rows, g_rows + g_rowCount), dropped = g_traceDropped;
+    }
+    std::string out = std::to_string(rows.size()) + " key/caller pairs (" + std::to_string(dropped) + " dropped)\n";
+    const bool canResolve = addr::text_lookup_locked.at && addr::simple_text_vtable.at;
+    for (const TraceRow& t : rows) {  // script thread (tools call this through script::Run)
+        char line[512], text[96] = {};
+        uintptr_t e = 0, vt = 0, p = 0;
+        if (canResolve && t.handle) {
+            uint64_t h = t.handle;
+            e = addr::text_lookup_locked.as<LookupFn>()(&h, t.key, nullptr);
+            if (e && mem::Read(e, &vt, 8) && vt == addr::simple_text_vtable.at && mem::Read(e + 8, &p, 8) && p)
+                mem::Read(p, text, sizeof text - 1);
+        }
+        for (char& c : text)
+            if (c && (c < 0x20 || c == '"'))
+                c = '?';
+        const uint64_t b = core::TitleBase();
+        auto rel = [b](uint64_t v) { return (unsigned long long)(v ? v - b : 0); };
+        snprintf(line, sizeof line, "%08X x%llu from title+0x%llX < 0x%llX < 0x%llX < 0x%llX entry %s \"%s\"\n", t.key,
+                 (unsigned long long)t.count, rel(t.ret), rel(t.up[0]), rel(t.up[1]), rel(t.up[2]),
+                 !e ? "none" : vt == addr::simple_text_vtable.at ? "simple" : "other", text);
+        out += line;
+    }
+    return out;
+}
+#endif
+
+bool HookLines(std::string& why) {
+    if (g_songSlot >= 0 && g_artistSlot >= 0)
+        return true;
+    if (!Check(why) || !addr::Need({&addr::radio_song_text, &addr::radio_artist_text, &addr::player_station_hash,
+                                    &addr::radio_manager, &addr::simple_text_vtable},
+                                   why))
+        return false;
+    if (g_songSlot < 0)
+        g_songSlot = core::Hook(addr::radio_song_text, "radio song text", OnLineText,
+                                reinterpret_cast<void*>(uintptr_t(kSongKey)), why);
+    if (g_songSlot >= 0 && g_artistSlot < 0)
+        g_artistSlot = core::Hook(addr::radio_artist_text, "radio artist text", OnLineText,
+                                  reinterpret_cast<void*>(uintptr_t(kArtistKey)), why);
+    if (g_songSlot < 0 || g_artistSlot < 0)
+        return false;
+    LOG_I("station: song and artist lines hooked (slots %d, %d)", g_songSlot, g_artistSlot);
+    return true;
+}
+
+void SetPlayerVehicle(uint64_t lo, uint64_t hi) {
+    g_vehLo.store(lo, std::memory_order_relaxed);
+    g_vehHi.store(hi, std::memory_order_relaxed);
+}
+
+void SetLines(const std::string& title, const std::string& artist) {
+    Block* b = OurBlock(Manager());
+    if (!b || b->version != kBlockVersion || g_songSlot < 0 || g_artistSlot < 0 || !addr::simple_text_vtable.at) {
+        g_lineBlock.store(0, std::memory_order_release);
+        return;
+    }
+    const auto base = reinterpret_cast<uintptr_t>(b);
+    uint32_t& next = *reinterpret_cast<uint32_t*>(base + kLineNext);
+    next++;  // the other of two buffers: a pointer handed out a moment ago stays valid
+    auto put = [&](size_t entry, size_t bufs, const std::string& utf8) {
+        char* buf = reinterpret_cast<char*>(base + bufs + (next % 2) * kTextBufSize);
+        size_t n = 0;
+        for (unsigned char c : utf8)
+            if (c >= 0x20 && c != 0x7F && c != '~' && n < kTextBufSize - 1)  // ~ starts the game's markup
+                buf[n++] = char(c);
+        buf[n] = 0;
+        *reinterpret_cast<uintptr_t*>(base + entry) = addr::simple_text_vtable.at;
+        reinterpret_cast<std::atomic<uintptr_t>*>(base + entry + 8)->store(reinterpret_cast<uintptr_t>(buf), std::memory_order_release);
+    };
+    put(kSongEntry, kSongBufs, title);
+    put(kArtistEntry, kArtistBufs, artist);
+    g_lineBlock.store(base, std::memory_order_release);
+}
+
+uint64_t LinesAsked() { return g_linesAsked.load(std::memory_order_relaxed); }
+
 void Shutdown() {
+    g_lineBlock.store(0, std::memory_order_release);
+    core::Unhook(g_songSlot);
+    core::Unhook(g_artistSlot);
     g_iconShown.store(0, std::memory_order_release);
     core::Unhook(g_iconSlot);  // waits until the handler isn't running
     // The name swap stays across a core unload, as the station does: our text lives in the never-freed block, and
@@ -569,6 +750,7 @@ bool Restore(std::string& why) {
     if (Manager() == m && Rd(m + kTable + b->slot * 8, cur) && cur == b->ours) {
         *reinterpret_cast<uintptr_t*>(m + kTable + b->slot * 8) = b->original;
         g_serveEntry.store(0, std::memory_order_release);  // the stock station's name and picture again
+        g_lineBlock.store(0, std::memory_order_release);
         g_iconShown.store(0, std::memory_order_release);
         ok = true;
     }

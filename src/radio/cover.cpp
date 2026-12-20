@@ -1,6 +1,7 @@
 #include "radio/cover.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -115,7 +116,151 @@ Bytes Beside(const std::filesystem::path& song) {
     return {};
 }
 
+// ---- tags: title and artist
+void Utf8(std::string& out, uint32_t c) {
+    if (c < 0x80)
+        out += char(c);
+    else if (c < 0x800)
+        out += char(0xC0 | c >> 6), out += char(0x80 | (c & 63));
+    else if (c < 0x10000)
+        out += char(0xE0 | c >> 12), out += char(0x80 | (c >> 6 & 63)), out += char(0x80 | (c & 63));
+    else
+        out += char(0xF0 | c >> 18), out += char(0x80 | (c >> 12 & 63)), out += char(0x80 | (c >> 6 & 63)), out += char(0x80 | (c & 63));
+}
+// An ID3v2 text frame (encoding byte, then text) as UTF-8; values split by NUL (2.4) joined with ", ".
+std::string Id3Text(const uint8_t* q, size_t n) {
+    std::string out;
+    if (!n)
+        return out;
+    const int enc = q[0];
+    ++q, --n;
+    auto sep = [&] {
+        if (!out.empty() && out.back() != ' ')
+            out += ", ";
+    };
+    if (enc == 1 || enc == 2) {  // UTF-16 with BOM / big endian
+        bool be = enc == 2;
+        for (size_t i = 0; i + 1 < n; i += 2) {
+            uint32_t c = be ? uint32_t(q[i]) << 8 | q[i + 1] : uint32_t(q[i + 1]) << 8 | q[i];
+            if (c == 0xFEFF || c == 0xFFFE) {
+                if (c == 0xFFFE)
+                    be = !be;
+                continue;
+            }
+            if (c >= 0xD800 && c < 0xDC00 && i + 3 < n) {
+                const uint32_t lo = be ? uint32_t(q[i + 2]) << 8 | q[i + 3] : uint32_t(q[i + 3]) << 8 | q[i + 2];
+                c = 0x10000 + ((c - 0xD800) << 10) + (lo - 0xDC00), i += 2;
+            }
+            if (!c)
+                sep();
+            else
+                Utf8(out, c);
+        }
+    } else {
+        for (size_t i = 0; i < n; ++i)
+            if (!q[i])
+                sep();
+            else if (enc == 3)
+                out += char(q[i]);
+            else
+                Utf8(out, q[i]);  // ISO-8859-1
+    }
+    while (!out.empty() && (out.back() == ' ' || out.back() == ','))
+        out.pop_back();
+    return out;
+}
+void TagsMp3(std::ifstream& f, const uint8_t* head, Tags& t) {
+    auto safe = [](const uint8_t* p) { return size_t(p[0] & 127) << 21 | size_t(p[1] & 127) << 14 | size_t(p[2] & 127) << 7 | (p[3] & 127); };
+    const int version = head[3];
+    Bytes b;
+    if (version < 2 || version > 4 || (head[5] & 0xC0) || !Take(f, b, safe(head + 6)))
+        return;
+    const size_t idLen = version == 2 ? 3 : 4, headLen = version == 2 ? 6 : 10;
+    for (size_t at = 0; at + headLen < b.size() && b[at];) {
+        const uint8_t* p = &b[at];
+        const size_t n = version == 2 ? Be(p + 3, 3) : version == 3 ? Be(p + 4, 4) : safe(p + 4);
+        at += headLen;
+        if (!n || n > b.size() - at)
+            break;
+        if (!std::memcmp(p, version == 2 ? "TT2" : "TIT2", idLen))
+            t.title = Id3Text(&b[at], n);
+        else if (!std::memcmp(p, version == 2 ? "TP1" : "TPE1", idLen))
+            t.artist = Id3Text(&b[at], n);
+        at += n;
+    }
+}
+uint32_t Le(const uint8_t* p) { return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24; }
+void TagsFlac(std::ifstream& f, Tags& t) {
+    Bytes h, b;
+    for (int i = 0; i < 64 && Take(f, h, 4); ++i) {
+        const size_t size = Be(h.data() + 1, 3);
+        if ((h[0] & 0x7F) != 4) {  // 4 = Vorbis comments: vendor, count, "KEY=value" (little endian lengths)
+            f.seekg(std::streamoff(size), std::ios::cur);
+        } else {
+            if (!Take(f, b, size) || size < 8)
+                return;
+            size_t at = 4 + size_t(Le(b.data()));
+            if (at + 4 > size)
+                return;
+            uint32_t count = Le(&b[at]);
+            at += 4;
+            for (; count-- && at + 4 <= size;) {
+                const size_t n = Le(&b[at]);
+                at += 4;
+                if (n > size - at)
+                    return;
+                std::string kv(reinterpret_cast<const char*>(&b[at]), n);
+                at += n;
+                const size_t eq = kv.find('=');
+                if (eq == std::string::npos)
+                    continue;
+                std::string key = kv.substr(0, eq);
+                for (char& c : key)
+                    c = char(std::toupper(uint8_t(c)));
+                const std::string value = kv.substr(eq + 1);
+                if (key == "TITLE" && t.title.empty())
+                    t.title = value;
+                else if (key == "ARTIST")
+                    t.artist += (t.artist.empty() ? "" : ", ") + value;
+            }
+            return;
+        }
+        if (h[0] & 0x80)
+            return;
+    }
+}
+
 }  // namespace
+
+Tags LoadTags(const std::filesystem::path& song) {
+    Tags t;
+    {
+        std::ifstream f(song, std::ios::binary);
+        uint8_t h[10] = {};
+        if (f.read(reinterpret_cast<char*>(h), 10)) {
+            if (!std::memcmp(h, "fLaC", 4))
+                f.seekg(4), TagsFlac(f, t);
+            else if (!std::memcmp(h, "ID3", 3))
+                TagsMp3(f, h, t);
+        }
+    }
+    if (t.title.empty()) {  // the file name: "[NN. ]Artist - Title", or the whole name
+        std::string name = song.stem().string();
+        size_t i = 0;
+        while (i < name.size() && std::isdigit(uint8_t(name[i])))
+            ++i;
+        if (i && i < name.size() && (name[i] == '.' || name[i] == ' ' || name[i] == '-')) {
+            while (i < name.size() && (name[i] == '.' || name[i] == ' ' || name[i] == '-'))
+                ++i;
+            name = name.substr(i);
+        }
+        if (const size_t d = name.find(" - "); d != std::string::npos && t.artist.empty())
+            t.artist = name.substr(0, d), t.title = name.substr(d + 3);
+        else
+            t.title = name;
+    }
+    return t;
+}
 
 std::vector<uint8_t> LoadCover(const std::filesystem::path& song) {
     Bytes file;

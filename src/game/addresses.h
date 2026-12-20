@@ -57,6 +57,9 @@ inline Address money_stash{"money_stash"};
 inline Address money_total{"money_total"};
 inline Address ped_entity{"ped_entity"};  // entity from a ped handle (pointer to 16 bytes)
 inline Address ped_skeleton_lookup{"ped_skeleton_lookup"};  // not called: shows how a ped component is looked up
+inline Address player_station_hash{"player_station_hash"};  // (u32* out): the station the player's radio is on
+inline Address radio_song_text{"radio_song_text"};  // (vehicle handle*) -> song text key of its radio's track
+inline Address radio_artist_text{"radio_artist_text"};  // (vehicle handle*) -> artist text key
 inline Address station_alloc{"station_alloc"};
 inline Address station_construct{"station_construct"};
 inline Address station_init{"station_init"};

@@ -10,6 +10,7 @@
 #include "game/script.h"
 #include "gpu/vk.h"
 #include "menu/overlay.h"
+#include "radio/station.h"
 #include "version.h"
 
 #include <Zydis/Zydis.h>
@@ -522,6 +523,15 @@ const std::vector<Tool>& All() {
          "tab_left, tab_right, type:<digits>.",
          Obj({{"keys", {{"type", "array"}, {"items", {{"type", "string"}}}}}}, {"keys"}), false,
          [](const json& a) { return overlay::Inject(a.at("keys").get<std::vector<std::string>>()); }},
+        {"text_trace", "Text lookups by key and caller (needs the station name hook): start, then stop to list them with their text.",
+         Obj({{"start", Bool("true: start, false: stop and list", true)}}, {"start"}), false,
+         [](const json& a) {
+             if (a.value("start", false))
+                 return json{{"text", station::TextTrace(true)}};
+             NeedNativeCalls();
+             auto r = OnScript<std::string>([](std::string& out) { out = station::TextTrace(false); }, 10000);
+             return json{{"text", *r}};
+         }},
         {"chams", "Chams copies: mode 3/4 (where the mask is copied), keep 0-95 (steadying %), cam 0-2 (weak spots' camera); "
                   "-1 keeps. Returns counts since the last call.",
          Obj({{"mode", Int("-1 keep, 0-4", -1)}, {"avg", Int("1-4 masks averaged, 0 keep", 0)},

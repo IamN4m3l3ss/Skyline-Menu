@@ -29,6 +29,14 @@ void TextStats(uint64_t& lookups, uint64_t& served);  // lookups of our key so f
 bool ShowIcon(std::string& why);
 bool SetCover(const std::vector<uint8_t>& rgba);  // 256x256 instead of our own picture (empty = ours again); false = not shown now
 uint64_t IconAsked();  // how often the wheel was given it
+// The wheel's song and artist lines for our station (hooks on _FIND_ENTITY_RADIO_SONG/ARTIST_TEXT's work).
+bool HookLines(std::string& why);                                // once per core; false = UNAVAILABLE
+void SetLines(const std::string& title, const std::string& artist);  // script thread, while published
+void SetPlayerVehicle(uint64_t lo, uint64_t hi);                 // script thread: the lines are only for this vehicle
+uint64_t LinesAsked();                                           // how often the wheel got our keys
+#if SKYLINE_DEV
+std::string TextTrace(bool start);  // start: record every text lookup; else stop and list key, caller, count, text (script thread)
+#endif
 void Shutdown();                           // clears the hook's handler
 
 }  // namespace station

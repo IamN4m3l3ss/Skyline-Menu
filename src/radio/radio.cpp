@@ -48,6 +48,7 @@ ma_sound g_sound;
 bool g_soundOk = false;
 std::vector<int> g_history;  // played tracks, for Previous in shuffle mode
 std::vector<uint8_t> g_cover;  // of the current track (g_mu)
+Tags g_tags;  // the current song's title and artist (g_mu)
 uint32_t g_coverNo = 1;       // counts up with every track (g_mu)
 std::mt19937 g_rng{std::random_device{}()};
 
@@ -183,8 +184,10 @@ void Start(int i) {
         LOG_I("radio: playing %s", t.name.c_str());
         menu::Notify("Now playing: " + t.name);
         auto cover = LoadCover(std::filesystem::path(t.path));
+        Tags tags = LoadTags(std::filesystem::path(t.path));
         std::lock_guard lk(g_mu);
         g_cover = std::move(cover), g_coverNo++;
+        g_tags = std::move(tags);
         return;
     }
     g_playing = false;
@@ -476,6 +479,11 @@ bool Cover(uint32_t& have, std::vector<uint8_t>& pixels) {
         return false;
     have = g_coverNo, pixels = g_cover;
     return true;
+}
+
+Tags Song() {
+    std::lock_guard lk(g_mu);
+    return g_current.load() >= 0 ? g_tags : Tags{};
 }
 
 std::string Title() {

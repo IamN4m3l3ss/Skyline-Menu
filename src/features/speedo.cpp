@@ -103,8 +103,13 @@ void SpeedoStep(Handle ped) {
                 r.gear = g;
             // Motorcycles count from 0 (logged 2026-12-20, 6-gear bike: 0 up to ~25 m/s at 11,000 rpm, then 1, 2, 3, 4):
             // shown one higher. Cars count from 1, 0 = reverse.
-            if (bike && r.gear >= 0 && r.gear < r.gears)
-                r.gear += 1;
+            if (bike && r.gear >= 0 && r.gear < r.gears) {
+                V3 v{};  // raw 0 rolling backwards = reverse (owner: showed 1)
+                const bool back = r.gear == 0 && N_ENTITY_SPEED_VECTOR.n &&
+                                  CallV3(N_ENTITY_SPEED_VECTOR, Args().h(veh).b(true), v) && v.y < -0.3f;
+                if (!back)
+                    r.gear += 1;
+            }
 #if SKYLINE_DEV
             // Motorcycles show N in first gear (owner 2026-12-20): the raw fields whenever one changes.
             if (int32_t f[4]{}; Rd(gb + 0xD4, f[0]) && Rd(gb + 0xDC, f[1]) && Rd(gb + 0xE0, f[2]) && Rd(gb + 0xE4, f[3])) {
@@ -119,7 +124,7 @@ void SpeedoStep(Handle ped) {
                 }
             }
 #endif
-            // Gear 0 (cars only now) = reverse when going backwards (owner: right), else neutral.
+            // Gear 0 = reverse when going backwards (owner: right for cars and bikes), else neutral.
             if (r.gear == 0) {
                 V3 v{};
                 if (!N_ENTITY_SPEED_VECTOR.n || !CallV3(N_ENTITY_SPEED_VECTOR, Args().h(veh).b(true), v) || v.y > -0.3f)
