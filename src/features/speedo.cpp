@@ -162,6 +162,8 @@ void Centred(ImDrawList* dl, ImFont* f, float size, ImVec2 c, ImU32 col, const c
 }  // namespace
 
 
+ImU32 StreetNeon() { return IM_COL32(90, 235, 220, 255); }  // colour settings come next
+
 // Text slanted like italics: drawn upright, then its vertices sheared around the text's middle line.
 void Slanted(ImDrawList* dl, ImFont* f, float size, ImVec2 p, ImU32 col, const char* s, float shear = 0.22f) {
     const int v0 = dl->VtxBuffer.Size;
@@ -175,103 +177,115 @@ void SlantedCentred(ImDrawList* dl, ImFont* f, float size, ImVec2 c, ImU32 col, 
     Slanted(dl, f, size, {c.x - sz.x * 0.5f, c.y - sz.y * 0.5f}, col, s, shear);
 }
 
-// "Street" (2026-12-21, owner: arcade street-racing tach layout, with the first Street's see-through glass and neon;
-// original design, no marks of any game): dark glass dial, neon rim, dense ticks with slanted numbers, a glowing
-// needle, red zone; beside it the gear (with "MT") over a neon line and the speed in big slanted glowing digits.
+// "Street" (2026-12-21, owner's reference: the white-tick arcade tach with an LCD box under it; original drawing, no
+// marks of any game): a see-through dial of white ticks and slanted numbers with a soft neon glow, a slim red needle,
+// red blocks growing towards the end of the scale; under it a translucent LCD panel (unlit 888 behind the digits, km/h)
+// and a small MT gear box, both outlined in neon.
 void DrawStreet(ImDrawList* dl, float w, float h, const Reading& r, float speedMs, float rpm, float fade, bool kmh, float size) {
     constexpr float kPi = 3.14159265f;
-    const float k = h / 1080.0f * size, R = 130 * k;
-    const ImVec2 c(w - R - 60 * k, h - R - 60 * k);
+    const float k = h / 1080.0f * size, R = 128 * k;
+    const ImVec2 c(w - R - 70 * k, h - R - 150 * k);
     ImFont* title = static_cast<ImFont*>(menu::TitleFont());
     ImFont* body = static_cast<ImFont*>(menu::BodyFont());
     if (!title)
         title = ImGui::GetFont();
     if (!body)
         body = ImGui::GetFont();
-    const ImU32 neon = IM_COL32(70, 200, 255, 255), neon2 = IM_COL32(170, 238, 255, 255), hot = IM_COL32(255, 56, 72, 255);
-    const ImU32 white = IM_COL32(240, 250, 255, 255), warm = IM_COL32(255, 120, 40, 255);
+    const ImU32 neon = StreetNeon(), white = IM_COL32(246, 248, 252, 255), red = IM_COL32(255, 30, 30, 255);
     auto A = [&](ImU32 col, float a) { return Alpha(col, a * fade); };
-    // glowing slanted text: a soft halo in `glow`, then the text
-    auto Glow = [&](ImFont* f, float sz, ImVec2 p, ImU32 col, ImU32 glow, const char* t, float shear = 0.22f) {
+    auto Glow = [&](ImFont* f, float sz, ImVec2 p, ImU32 col, ImU32 glow, const char* t, float shear, float ga = 0.10f) {
         for (int i = 0; i < 8; ++i) {
-            const float ga = float(i) * kPi / 4;
-            Slanted(dl, f, sz, {p.x + std::cos(ga) * 2.5f * k, p.y + std::sin(ga) * 2.5f * k}, A(glow, 0.10f), t, shear);
+            const float q = float(i) * kPi / 4;
+            Slanted(dl, f, sz, {p.x + std::cos(q) * 2.5f * k, p.y + std::sin(q) * 2.5f * k}, A(glow, ga), t, shear);
         }
         Slanted(dl, f, sz, p, A(col, 1.0f), t, shear);
     };
 
     const float top = std::ceil(std::max(8000.0f, r.maxRpm * 1.05f) / 1000.0f) * 1000.0f;
-    const float redAt = std::clamp((top - 1000.0f) / top, 0.8f, 0.92f);
+    const float redAt = std::clamp((top - 1500.0f) / top, 0.75f, 0.9f);
     const float frac = std::clamp(rpm / top, 0.0f, 1.02f);
     const float a0 = 0.75f * kPi, sweep = 1.5f * kPi;
 
-    // glass face: see-through dark, neon rim with a halo
-    dl->AddCircleFilled(c, R + 8 * k, A(IM_COL32(4, 10, 22, 255), 0.55f), 96);
-    dl->AddCircleFilled(c, R * 0.55f, A(IM_COL32(20, 40, 70, 255), 0.18f), 64);
-    dl->AddCircle(c, R + 8 * k, A(neon, 0.20f), 96, 9 * k);
-    dl->AddCircle(c, R + 8 * k, A(neon, 0.85f), 96, 2 * k);
-    dl->AddCircle(c, R * 0.30f, A(neon, 0.18f), 48, 1.2f * k);
-    // red zone band
-    dl->PathArcTo(c, R - 2 * k, a0 + sweep * redAt, a0 + sweep, 24);
-    dl->PathStroke(A(hot, 0.35f), 0, 9 * k);
+    // see-through face: only a faint dark disc so the ticks read on bright ground
+    dl->AddCircleFilled(c, R + 6 * k, A(IM_COL32(0, 4, 12, 255), 0.30f), 96);
 
-    // ticks: 10 a thousand, longer at 500 and 1000; lit (brighter) up to the needle
-    const int per = 10, n = int(top / 1000) * per;
+    // ticks: 5 a thousand; numbers inside
+    const int per = 5, n = int(top / 1000) * per;
     for (int i = 0; i <= n; ++i) {
         const float s = float(i) / float(n), a = a0 + sweep * s;
         const ImVec2 d(std::cos(a), std::sin(a));
-        const bool major = i % per == 0, half = i % (per / 2) == 0, lit = s <= frac;
-        const float len = (major ? 17 : half ? 11 : 6) * k, out = R - 4 * k;
-        const ImU32 col = s >= redAt ? hot : neon2;
-        const ImVec2 p0(c.x + d.x * (out - len), c.y + d.y * (out - len)), p1(c.x + d.x * out, c.y + d.y * out);
-        if (major || lit)
-            dl->AddLine(p0, p1, A(s >= redAt ? hot : neon, lit ? 0.35f : 0.18f), (major ? 8.0f : 5.0f) * k);
-        dl->AddLine(p0, p1, A(col, lit ? 1.0f : 0.75f), (major ? 3.0f : half ? 2.0f : 1.2f) * k);
+        const bool major = i % per == 0;
+        const float out = R, in = R - (major ? 22 : 12) * k;
+        const ImVec2 p0(c.x + d.x * in, c.y + d.y * in), p1(c.x + d.x * out, c.y + d.y * out);
+        dl->AddLine(p0, p1, A(neon, 0.22f), (major ? 9.0f : 5.0f) * k);
+        dl->AddLine(p0, p1, A(white, 1.0f), (major ? 4.0f : 2.0f) * k);
         if (major) {
             char num[8];
             std::snprintf(num, sizeof num, "%d", i / per);
-            const ImVec2 at(c.x + d.x * (R - 42 * k), c.y + d.y * (R - 42 * k));
-            const ImVec2 sz = title->CalcTextSizeA(26 * k, FLT_MAX, 0, num);
-            Glow(title, 26 * k, {at.x - sz.x * 0.5f, at.y - sz.y * 0.5f}, s >= redAt ? hot : white, s >= redAt ? hot : neon, num);
+            const ImVec2 at(c.x + d.x * (R - 46 * k), c.y + d.y * (R - 46 * k));
+            const ImVec2 sz = title->CalcTextSizeA(30 * k, FLT_MAX, 0, num);
+            Glow(title, 30 * k, {at.x - sz.x * 0.5f, at.y - sz.y * 0.5f}, white, neon, num, 0.22f);
         }
     }
-    SlantedCentred(dl, body, 15 * k, {c.x, c.y - R * 0.36f}, A(neon2, 0.85f), "rpm", 0.1f);
-    SlantedCentred(dl, body, 11 * k, {c.x, c.y - R * 0.36f + 14 * k}, A(neon2, 0.6f), "x1000", 0.1f);
+    // red blocks outside the scale, growing towards the end
+    const int blocks = 7;
+    for (int b = 0; b < blocks; ++b) {
+        const float s0 = redAt + (1 - redAt) * float(b) / blocks, s1 = redAt + (1 - redAt) * (float(b) + 0.7f) / blocks;
+        const float len = (6 + 3.0f * float(b)) * k;
+        dl->PathArcTo(c, R + 4 * k + len * 0.5f, a0 + sweep * s0, a0 + sweep * s1, 4);
+        dl->PathStroke(A(red, s0 <= frac ? 1.0f : 0.85f), 0, len);
+    }
+    {
+        const char* lab = "x1000r/min";
+        const ImVec2 sz = body->CalcTextSizeA(20 * k, FLT_MAX, 0, lab);
+        Glow(body, 20 * k, {c.x - sz.x * 0.5f, c.y - R * 0.16f - sz.y * 0.5f}, white, neon, lab, 0.18f, 0.08f);
+    }
 
-    // needle with glow
+    // needle: slim red, a soft glow, from just behind the middle
     const float a = a0 + sweep * frac;
     const ImVec2 d(std::cos(a), std::sin(a));
-    const ImVec2 tip(c.x + d.x * (R - 10 * k), c.y + d.y * (R - 10 * k)), tail(c.x - d.x * 20 * k, c.y - d.y * 20 * k);
-    const ImU32 nc = frac >= redAt ? hot : warm;
-    dl->AddLine(tail, tip, A(nc, 0.18f), 13 * k);
-    dl->AddLine(tail, tip, A(nc, 0.40f), 7 * k);
-    dl->AddLine(tail, tip, A(IM_COL32(255, 236, 220, 255), 1.0f), 2.5f * k);
-    dl->AddCircleFilled(c, 12 * k, A(IM_COL32(8, 16, 30, 255), 0.95f), 32);
-    dl->AddCircle(c, 12 * k, A(neon, 0.9f), 32, 2 * k);
+    const ImVec2 tip(c.x + d.x * (R - 6 * k), c.y + d.y * (R - 6 * k)), tail(c.x - d.x * 12 * k, c.y - d.y * 12 * k);
+    dl->AddLine(tail, tip, A(red, 0.25f), 9 * k);
+    dl->AddLine(tail, tip, A(red, 1.0f), 3.5f * k);
 
-    // left of the dial: gear with MT over a neon line, speed under it
-    const float right = c.x - R - 30 * k;
-    const float lineY = c.y + 8 * k;
-    dl->AddLine({right - 200 * k, lineY}, {right + 12 * k, lineY}, A(neon, 0.18f), 6 * k);
-    dl->AddLine({right - 200 * k, lineY}, {right + 12 * k, lineY}, A(neon, 0.85f), 1.5f * k);
-    if (r.gear >= 0 || r.gear == kNeutral) {
-        const std::string g = GearText(r.gear);
-        const float gsz = 80 * k;
-        const ImVec2 gs = title->CalcTextSizeA(gsz, FLT_MAX, 0, g.c_str());
-        const ImVec2 gp(right - 66 * k - gs.x, lineY - gs.y - 2 * k);
-        Glow(title, gsz, gp, r.gear == 0 ? hot : IM_COL32(255, 150, 60, 255), r.gear == 0 ? hot : warm, g.c_str());
-        Glow(body, 26 * k, {right - 56 * k, lineY - gs.y + 16 * k}, neon2, neon, "MT", 0.12f);
+    // LCD panel under the dial, gear box beside it
+    const float ph = 66 * k, pw = 250 * k, gw = 66 * k, gap = 8 * k;
+    const float total = pw + gap + gw;
+    const ImVec2 p0(c.x - total * 0.5f, c.y + R + 34 * k), p1(p0.x + pw, p0.y + ph);
+    const ImVec2 g0(p1.x + gap, p0.y), g1(g0.x + gw, p1.y);
+    for (auto [q0, q1] : {std::pair{p0, p1}, std::pair{g0, g1}}) {
+        dl->AddRectFilled(q0, q1, A(IM_COL32(0, 10, 16, 255), 0.45f), 10 * k);
+        dl->AddRect(q0, q1, A(neon, 0.20f), 10 * k, 0, 7 * k);
+        dl->AddRect(q0, q1, A(neon, 0.95f), 10 * k, 0, 2.2f * k);
     }
     const int speed = std::clamp(int(std::lround(speedMs * (kmh ? 3.6f : 2.2369363f))), 0, 999);
     char num[8];
-    std::snprintf(num, sizeof num, "%d", speed);
-    const float ssz = 92 * k;
-    const ImVec2 ss = title->CalcTextSizeA(ssz, FLT_MAX, 0, num);
-    const ImVec2 sp(right - ss.x, lineY + 4 * k);
-    Glow(title, ssz, sp, white, neon, num);
-    const char* unit = kmh ? "km/h" : "mph";
-    const ImVec2 us = body->CalcTextSizeA(22 * k, FLT_MAX, 0, unit);
-    Glow(body, 22 * k, {right - us.x - 4 * k, sp.y + ss.y - 2 * k}, neon2, neon, unit, 0.12f);
+    std::snprintf(num, sizeof num, "%3d", speed);
+    const float ds = 58 * k;
+    const ImVec2 full = title->CalcTextSizeA(ds, FLT_MAX, 0, "888");
+    const ImVec2 at(p0.x + 18 * k, p0.y + (ph - full.y) * 0.5f);
+    Slanted(dl, title, ds, at, A(neon, 0.16f), "888", 0.15f);
+    const float cell = full.x / 3;
+    for (int i = 0; i < 3; ++i) {
+        if (num[i] == ' ')
+            continue;
+        const char ch[2] = {num[i], 0};
+        const float cw = title->CalcTextSizeA(ds, FLT_MAX, 0, ch).x;
+        Glow(title, ds, {at.x + cell * float(i) + (cell - cw) * 0.5f, at.y}, IM_COL32(220, 255, 250, 255), neon, ch, 0.15f, 0.14f);
+    }
+    {
+        const char* unit = kmh ? "km/h" : "mph";
+        const ImVec2 us = body->CalcTextSizeA(30 * k, FLT_MAX, 0, unit);
+        Glow(body, 30 * k, {p1.x - us.x - 16 * k, p0.y + (ph - us.y) * 0.5f + 4 * k}, Mix(neon, white, 0.35f), neon, unit, 0.12f);
+    }
+    {
+        const ImVec2 ms = body->CalcTextSizeA(16 * k, FLT_MAX, 0, "MT");
+        Glow(body, 16 * k, {(g0.x + g1.x - ms.x) * 0.5f, g0.y + 4 * k}, Mix(neon, white, 0.35f), neon, "MT", 0.1f);
+        const std::string g = (r.gear >= 0 || r.gear == kNeutral) ? GearText(r.gear) : "-";
+        const ImVec2 gs = title->CalcTextSizeA(40 * k, FLT_MAX, 0, g.c_str());
+        Glow(title, 40 * k, {(g0.x + g1.x - gs.x) * 0.5f, g1.y - gs.y - 2 * k}, r.gear == 0 ? red : IM_COL32(220, 255, 250, 255),
+             r.gear == 0 ? red : neon, g.c_str(), 0.15f, 0.14f);
+    }
 }
 
 
