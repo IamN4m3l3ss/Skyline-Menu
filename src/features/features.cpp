@@ -240,7 +240,7 @@ void Init() {
     radio::SetShuffle(g_radioShuffle.load());
     radio::SetNormalize(g_radioNormalize.load());
     radio::SetLevel(float(g_radioLevel.load()));
-    apu::SetEq(float(g_eqBass.load()), float(g_eqMid.load()), float(g_eqTreble.load()), g_eqAll.load());
+    LoadEqPreset();
     camera::SetFirstPerson(g_firstPerson.load());
     camera::SetFirstPersonInVehicles(g_firstPersonVeh.load());
     {  // one-time: the single "First Person FOV" (2026-12-14) becomes First Person On Foot

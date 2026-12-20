@@ -8,6 +8,7 @@
 #include "game/title.h"
 #include "menu/menu.h"
 #include "radio/apu.h"
+#include "radio/eq.h"
 #include "radio/radio.h"
 #include "radio/station.h"
 
@@ -63,6 +64,53 @@ static std::string StationLabel() {
             return Cut(p, 48);
     return "Skyline Station";
 }
+// EQ: the 10 graphic bands (peaks, Q 1.41) and the AutoEQ preset, if one is picked (settings/eq.ini "Preset=").
+static eq::Preset g_presetLoaded;
+static std::filesystem::path EqIni() { return core::Home() / "settings" / "eq.ini"; }
+
+void ApplyEq() {
+    static const double kFc[10] = {31.25, 62.5, 125, 250, 500, 1000, 2000, 4000, 8000, 16000};
+    std::vector<eq::Band> bands = g_presetLoaded.bands;
+    for (int b = 0; b < 10; b++)
+        if (int g = g_eqBand[b].load())
+            bands.push_back({'P', kFc[b], double(g), 1.41});
+    apu::SetEq(bands, float(g_presetLoaded.preamp), g_eqAll.load());
+}
+
+bool SetEqPreset(const std::string& name, std::string& why) {
+    eq::Preset p;
+    if (!name.empty() && !eq::Load(name, p, why))
+        return false;
+    g_presetLoaded = std::move(p);
+    g_eqPreset = name;
+    if (FILE* f = fopen(EqIni().c_str(), "wb")) {
+        fprintf(f, "Preset=%s\n", name.c_str());
+        fclose(f);
+    }
+    ApplyEq();
+    LOG_I("features: radio: EQ preset %s (%zu filters, preamp %.1f dB)", name.empty() ? "none" : name.c_str(),
+          g_presetLoaded.bands.size(), g_presetLoaded.preamp);
+    return true;
+}
+
+void LoadEqPreset() {
+    char line[512] = {};
+    if (FILE* f = fopen(EqIni().c_str(), "rb")) {
+        if (fgets(line, sizeof line, f)) {
+            std::string l(line);
+            while (!l.empty() && (l.back() == '\n' || l.back() == '\r'))
+                l.pop_back();
+            if (l.rfind("Preset=", 0) == 0 && l.size() > 7) {
+                std::string why;
+                if (!SetEqPreset(l.substr(7), why))
+                    LOG_W("features: radio: EQ preset: %s", why.c_str());
+            }
+        }
+        fclose(f);
+    }
+    ApplyEq();
+}
+
 static std::string g_lineTitle, g_lineArtist;
 static bool g_lineSet = false;  // script thread: what the song / artist lines were last given
 static std::string g_linesWhy;
@@ -389,15 +437,61 @@ void BuildRadioMenu(int page) {
                     [] { radio::SetShuffle(g_radioShuffle.load()); });
     int sound = menu::AddPage("Radio Sound");
     menu::AddSubmenu(page, "Sound", "", sound);
+    menu::AddDivider(sound, "Meter");
+    menu::AddAction(sound, "Level", "", {}).right = [] {
+        float rms, peak;
+        uint32_t clips;
+        if (!apu::Meter(rms, peak, clips))
+            return std::string("-");
+        char b[64];
+        snprintf(b, sizeof b, "%.1f dB  peak %+.1f dB", rms, peak);
+        return std::string(b);
+    };
+    menu::AddAction(sound, "Clipping", "", {}).right = [] {
+        float rms, peak;
+        uint32_t clips;
+        if (!apu::Meter(rms, peak, clips))
+            return std::string("-");
+        return clips ? std::to_string(clips) + " in 3 s" : std::string("none");
+    };
+    menu::AddDivider(sound, "Loudness");
     menu::AddToggle(sound, "Even Loudness", "", &g_radioNormalize, [] { radio::SetNormalize(g_radioNormalize.load()); });
     menu::AddInt(sound, "Loudness Level", "", &g_radioLevel, -24, -6, 1, [] { radio::SetLevel(float(g_radioLevel.load())); })
         .fmt = "%d dB";
     menu::AddDivider(sound, "Equalizer");
-    auto eq = [] { apu::SetEq(float(g_eqBass.load()), float(g_eqMid.load()), float(g_eqTreble.load()), g_eqAll.load()); };
-    menu::AddInt(sound, "Bass", "", &g_eqBass, -12, 12, 1, eq).fmt = "%+d dB";
-    menu::AddInt(sound, "Mid", "", &g_eqMid, -12, 12, 1, eq).fmt = "%+d dB";
-    menu::AddInt(sound, "Treble", "", &g_eqTreble, -12, 12, 1, eq).fmt = "%+d dB";
-    menu::AddToggle(sound, "All Stations", "", &g_eqAll, eq);
+    int presets = menu::AddPage("EQ Preset");
+    menu::AddSubmenu(sound, "AutoEQ Preset", "ParametricEQ.txt in skyline/eq", presets).right = [] {
+        return g_eqPreset.empty() ? std::string("None") : g_eqPreset;
+    };
+    menu::SetOnEnter(presets, [](menu::Page& pg) {
+        pg.items.clear();
+        auto add = [&](const std::string& name) {
+            menu::Item it;
+            it.label = (name == g_eqPreset ? "> " : "") + (name.empty() ? std::string("None") : name);
+            it.action = [name] {
+                std::string why;
+                if (!SetEqPreset(name, why))
+                    menu::Notify("EQ: " + why);
+                menu::Refresh();
+            };
+            pg.items.push_back(std::move(it));
+        };
+        add("");
+        auto files = eq::List();
+        menu::Item div;
+        div.kind = menu::Kind::Divider;
+        div.label = files.empty() ? "No files in " + eq::Folder() : "Presets";
+        pg.items.push_back(std::move(div));
+        for (auto& f : files)
+            add(f);
+    });
+    static const char* kBandNames[10] = {"31 Hz", "62 Hz", "125 Hz", "250 Hz", "500 Hz",
+                                         "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"};
+    for (int b = 0; b < 10; b++) {
+        menu::AddInt(sound, kBandNames[b], "", &g_eqBand[b], -12, 12, 1, ApplyEq).fmt = "%+d dB";
+        menu::Last(sound).key = std::string("EQ ") + kBandNames[b];
+    }
+    menu::AddToggle(sound, "All Stations", "", &g_eqAll, ApplyEq);
     menu::AddDivider(page, "In the Car");
     menu::AddToggle(page, "Skyline Station",
                     "Turn on in a car with the radio on",

@@ -3,6 +3,7 @@
 #include "core/core.h"
 #include "game/addresses.h"
 #include "game/mem.h"
+#include "radio/eq.h"
 #include "radio/radio.h"
 
 #include <algorithm>
@@ -51,18 +52,18 @@ struct Carrier {
 };
 static std::mutex g_carrierMu;
 static std::vector<Carrier> g_carriers;
-static int64_t g_primary = -1;   // g_carrierMu
-static double g_primarySeen = 0;  // g_carrierMu
 static std::atomic<double> g_statsUntil{0};
 static std::atomic<uint64_t> g_written{0}, g_repeats{0};
 
-// EQ (2026-12-22): low shelf 120 Hz, peak 1 kHz, high shelf 8 kHz (RBJ cookbook), on our music and, if chosen, on every
-// station's streams. Filter memory per stream in a thread_local map: PengVIn decodes each stream on one fixed worker.
+// EQ (2026-12-22): any number of biquads (RBJ cookbook) and a preamp: the 10-band graphic EQ and an AutoEQ preset
+// (radio/eq.h), on our music and, if chosen, on every station's streams. Then a soft limiter. Filter memory per stream
+// in a thread_local map: PengVIn decodes each stream on one fixed worker.
 struct Bq {
     float b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
 };
 struct Eq {
-    Bq band[3];
+    std::vector<Bq> filters;
+    float preamp = 1;
     bool on = false, all = false;
 };
 static std::mutex g_eqMu;
@@ -70,123 +71,211 @@ static Eq g_eq;
 static std::atomic<uint32_t> g_eqVer{1};
 static std::vector<uint32_t> g_radio;  // every station's streams, sorted (g_carrierMu)
 
-static Bq Shelf(bool high, double f0, double db) {
-    const double A = std::pow(10.0, db / 40.0), w = 2 * M_PI * f0 / 48000.0, c = std::cos(w);
-    const double al = std::sin(w) / 2 * std::sqrt(2.0), k = 2 * std::sqrt(A) * al;  // slope 1
-    double b0, b1, b2, a0, a1, a2;
-    if (!high) {
+static Bq Make(const eq::Band& b) {
+    const double A = std::pow(10.0, b.gain / 40.0), w = 2 * M_PI * std::min(b.fc, 23000.0) / 48000.0;
+    const double c = std::cos(w), al = std::sin(w) / (2 * b.q), k = 2 * std::sqrt(A) * al;
+    double b0 = 1, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
+    switch (b.kind) {
+    case 'P':
+        b0 = 1 + al * A, b1 = -2 * c, b2 = 1 - al * A, a0 = 1 + al / A, a1 = -2 * c, a2 = 1 - al / A;
+        break;
+    case 'L':
         b0 = A * ((A + 1) - (A - 1) * c + k), b1 = 2 * A * ((A - 1) - (A + 1) * c), b2 = A * ((A + 1) - (A - 1) * c - k);
         a0 = (A + 1) + (A - 1) * c + k, a1 = -2 * ((A - 1) + (A + 1) * c), a2 = (A + 1) + (A - 1) * c - k;
-    } else {
+        break;
+    case 'H':
         b0 = A * ((A + 1) + (A - 1) * c + k), b1 = -2 * A * ((A - 1) + (A + 1) * c), b2 = A * ((A + 1) + (A - 1) * c - k);
         a0 = (A + 1) - (A - 1) * c + k, a1 = 2 * ((A - 1) - (A + 1) * c), a2 = (A + 1) - (A - 1) * c - k;
+        break;
+    case 'l':
+        b0 = (1 - c) / 2, b1 = 1 - c, b2 = (1 - c) / 2, a0 = 1 + al, a1 = -2 * c, a2 = 1 - al;
+        break;
+    case 'h':
+        b0 = (1 + c) / 2, b1 = -(1 + c), b2 = (1 + c) / 2, a0 = 1 + al, a1 = -2 * c, a2 = 1 - al;
+        break;
+    case 'N':
+        b0 = 1, b1 = -2 * c, b2 = 1, a0 = 1 + al, a1 = -2 * c, a2 = 1 - al;
+        break;
     }
     return {float(b0 / a0), float(b1 / a0), float(b2 / a0), float(a1 / a0), float(a2 / a0)};
 }
-static Bq Peak(double f0, double q, double db) {
-    const double A = std::pow(10.0, db / 40.0), w = 2 * M_PI * f0 / 48000.0, c = std::cos(w), al = std::sin(w) / (2 * q);
-    const double a0 = 1 + al / A;
-    return {float((1 + al * A) / a0), float(-2 * c / a0), float((1 - al * A) / a0), float(-2 * c / a0), float((1 - al / A) / a0)};
-}
 
-void SetEq(float bass, float mid, float treble, bool allStations) {
+void SetEq(const std::vector<eq::Band>& bands, float preampDb, bool allStations) {
     Eq e;
-    e.band[0] = Shelf(false, 120, bass), e.band[1] = Peak(1000, 0.9, mid), e.band[2] = Shelf(true, 8000, treble);
-    e.on = bass != 0 || mid != 0 || treble != 0;
+    for (const eq::Band& b : bands)
+        if (b.gain != 0 || b.kind == 'l' || b.kind == 'h' || b.kind == 'N')
+            e.filters.push_back(Make(b));
+    e.preamp = std::pow(10.0f, preampDb / 20.0f);
+    e.on = !e.filters.empty() || preampDb != 0;
     e.all = allStations;
     std::lock_guard lk(g_eqMu);
-    g_eq = e;
+    g_eq = std::move(e);
     g_eqVer.fetch_add(1, std::memory_order_release);
 }
 
-static void ApplyEq(uint32_t stream, uint16_t channels, float* s, size_t frames, bool ours) {
+// The meter: what our station hands the game, after everything (as heard: the song's headroom taken off).
+static std::mutex g_meterMu;
+static double g_mSum = 0, g_mStart = 0;
+static size_t g_mN = 0;
+static float g_mPeak = 0;
+static uint32_t g_mClips = 0;
+static float g_rmsDb = -120, g_peakDb = -120, g_lastAt = 0;
+static uint32_t g_clipWin[10] = {};
+static unsigned g_clipAt = 0;
+
+static void Measure(const float* s, uint16_t channels, size_t frames, float scale, uint32_t clips) {
+    double sum = 0;
+    float peak = 0;
+    const uint16_t used = std::min<uint16_t>(channels, 2);
+    for (size_t i = 0; i < frames; i++)
+        for (uint16_t c = 0; c < used; c++) {
+            float x = s[i * channels + c] * scale;
+            sum += double(x) * x;
+            peak = std::max(peak, std::fabs(x));
+        }
+    const double now = core::Now();
+    std::lock_guard lk(g_meterMu);
+    g_mSum += sum, g_mN += frames * used, g_mPeak = std::max(g_mPeak, peak), g_mClips += clips;
+    if (now - g_mStart >= 0.3) {  // a 0.3 s window
+        g_rmsDb = g_mN ? float(10 * std::log10(g_mSum / double(g_mN) + 1e-12)) : -120.0f;
+        g_peakDb = float(20 * std::log10(g_mPeak + 1e-9));
+        g_clipWin[g_clipAt++ % 10] = g_mClips;
+        g_lastAt = float(now);
+        g_mSum = 0, g_mN = 0, g_mPeak = 0, g_mClips = 0, g_mStart = now;
+    }
+}
+
+bool Meter(float& rmsDb, float& peakDb, uint32_t& clips) {
+    std::lock_guard lk(g_meterMu);
+    rmsDb = g_rmsDb, peakDb = g_peakDb;
+    clips = 0;
+    for (uint32_t c : g_clipWin)
+        clips += c;
+    return core::Now() - g_lastAt < 1.0;
+}
+
+// EQ (if on for this stream), then the limiter: soft knee from 0.9 x `ceiling`, never past `ceiling`. Returns how many
+// samples were over the ceiling before it (would have clipped).
+static uint32_t Finish(uint32_t stream, uint16_t channels, float* s, size_t frames, bool ours, float ceiling) {
     thread_local Eq eq;
     thread_local uint32_t ver = 0;
     if (uint32_t v = g_eqVer.load(std::memory_order_acquire); v != ver) {
         std::lock_guard lk(g_eqMu);
         eq = g_eq, ver = v;
     }
-    if (!eq.on || (!ours && !eq.all))
-        return;
+    const bool doEq = eq.on && (ours || eq.all);
+    if (!doEq && !ours)
+        return 0;
     struct State {
-        float z[3][2][2] = {};
+        float z[32][2][2] = {};
     };
     thread_local std::unordered_map<uint32_t, State> states;
     if (states.size() > 512)
         states.clear();
-    State& st = states[stream];
+    State* st = doEq ? &states[stream] : nullptr;
     const uint16_t used = std::min<uint16_t>(channels, 2);
+    const size_t nf = std::min<size_t>(eq.filters.size(), 32);
+    const float knee = 0.9f * ceiling, room = 0.1f * ceiling;
+    uint32_t over = 0;
     for (size_t i = 0; i < frames; i++)
         for (uint16_t c = 0; c < used; c++) {
             float x = s[i * channels + c];
-            for (int b = 0; b < 3; b++) {
-                const Bq& q = eq.band[b];
-                float* z = st.z[b][c];
-                float y = q.b0 * x + z[0];
-                z[0] = q.b1 * x - q.a1 * y + z[1];
-                z[1] = q.b2 * x - q.a2 * y;
-                x = y;
+            if (doEq) {
+                x *= eq.preamp;
+                for (size_t b = 0; b < nf; b++) {
+                    const Bq& q = eq.filters[b];
+                    float* z = st->z[b][c];
+                    float y = q.b0 * x + z[0];
+                    z[0] = q.b1 * x - q.a1 * y + z[1];
+                    z[1] = q.b2 * x - q.a2 * y;
+                    x = y;
+                }
             }
+            float a = std::fabs(x);
+            if (a > ceiling)
+                over++;
+            if (a > knee)
+                x = std::copysign(knee + room * std::tanh((a - knee) / room), x);
             s[i * channels + c] = x;
         }
+    return over;
 }
 
-// Returns true if the stream is one of ours (then it now holds our music or silence).
-static bool Carry(uint32_t stream, uint16_t channels, float* s, size_t frames, bool& radio) {
-    float gain = 0;
-    bool primary = false;
+// Our music on one timeline (2026-12-22). At song changes the station plays several streams at once (old song fading out,
+// the DJ, the new song fading in; up to 4 seen): giving only one of them our music cut it out with the old song's fade.
+// Now every stream of ours gets the same music: each is anchored, when it starts, to where the most advanced running
+// stream of ours is, and reads its frames from a ring of the music pulled so far. The game's fades then add up to our
+// music again. A stream starting when none runs continues where the music stopped.
+constexpr int64_t kRing = int64_t(1) << 19;  // frames (~10.9 s)
+static std::mutex g_ringMu;
+static std::vector<float> g_ring(size_t(kRing) * 2);
+static int64_t g_head = 0;  // music frames pulled so far (g_ringMu)
+struct Timeline {
+    int64_t anchor = 0, count = 0;  // music frame of the stream's frame 0; frames given
+    double seen = 0;
+};
+static std::unordered_map<uint32_t, Timeline> g_lines;  // g_ringMu
+
+// Returns true if the stream is one of ours (then it now holds our music, or silence); `gain` = its headroom.
+static bool Carry(uint32_t stream, uint16_t channels, float* s, size_t frames, bool& radio, float& gain) {
     {
         std::lock_guard lk(g_carrierMu);
         radio = std::binary_search(g_radio.begin(), g_radio.end(), stream);
         auto it = std::find_if(g_carriers.begin(), g_carriers.end(), [&](const Carrier& c) { return c.stream == stream; });
         if (it == g_carriers.end())
             return false;
-        const double now = core::Now();
-        if (g_primary == int64_t(stream) || now - g_primarySeen > 0.15) {
-            if (g_primary != int64_t(stream))
-                g_primary = stream;
-            g_primarySeen = now;
-            primary = true;
-        }
         gain = it->gain;
     }
-    if (!primary) {
-        std::fill(s, s + frames * channels, 0.0f);
-        return true;
-    }
-    // A packet the game decodes again (same decoded audio) gets the same music again, not the next piece: else ours
-    // jumps ahead (heard as skipping). Fingerprint = FNV-1a of the original samples; silent packets aren't kept.
-    uint64_t h = 0xcbf29ce484222325ull;
-    bool silent = true;
-    for (size_t i = 0; i < frames * channels; i++) {
-        uint32_t bits;
-        std::memcpy(&bits, &s[i], 4);
-        silent = silent && (bits & 0x7FFFFFFF) == 0;
-        h = (h ^ bits) * 0x100000001b3ull;
-    }
-    h ^= uint64_t(frames) << 48 ^ uint64_t(stream) << 32;
-    thread_local struct Seen {
-        uint64_t hash = 0;
-        std::vector<float> pcm;
-    } seen[256];
-    thread_local unsigned next = 0;
-    if (!silent)
-        for (const Seen& e : seen)
-            if (e.hash == h && e.pcm.size() == frames * channels) {
-                std::memcpy(s, e.pcm.data(), frames * channels * 4);
-                g_repeats.fetch_add(frames, std::memory_order_relaxed);
-                return true;
+    const double now = core::Now();
+    thread_local std::vector<float> pulled;
+    std::lock_guard lk(g_ringMu);
+    auto line = g_lines.find(stream);
+    if (line == g_lines.end()) {
+        int64_t at = g_head;  // none running: on from where the music is
+        bool running = false;
+        for (auto& [id, l] : g_lines)
+            if (now - l.seen < 0.25) {
+                at = running ? std::max(at, l.anchor + l.count) : l.anchor + l.count;
+                running = true;
             }
-    if (!radio::ReadForGame(s, channels, frames, gain)) {
-        std::fill(s, s + frames * channels, 0.0f);
-        return true;
+        line = g_lines.emplace(stream, Timeline{at, 0, now}).first;
+        if (g_lines.size() > 64)
+            for (auto it = g_lines.begin(); it != g_lines.end();)
+                it = now - it->second.seen > 10 ? g_lines.erase(it) : std::next(it);
     }
-    g_written.fetch_add(frames, std::memory_order_relaxed);
-    if (!silent) {
-        Seen& e = seen[next++ % 256];
-        e.hash = h;
-        e.pcm.assign(s, s + frames * channels);
+    Timeline& l = line->second;
+    const int64_t from = l.anchor + l.count, to = from + int64_t(frames);
+    if (to > g_head) {  // new music from the engine
+        const size_t n = size_t(to - g_head);
+        pulled.resize(n * 2);
+        if (!radio::ReadForGame(pulled.data(), 2, n, 1.0f))
+            std::fill(pulled.begin(), pulled.end(), 0.0f);
+        else
+            g_written.fetch_add(n, std::memory_order_relaxed);
+        for (size_t k = 0; k < n; k++) {
+            const size_t r = size_t((g_head + int64_t(k)) & (kRing - 1)) * 2;
+            g_ring[r] = pulled[2 * k], g_ring[r + 1] = pulled[2 * k + 1];
+        }
+        g_head = to;
     }
+    for (size_t k = 0; k < frames; k++) {
+        const int64_t f = from + int64_t(k);
+        float L = 0, R = 0;
+        if (f >= 0 && f > g_head - kRing) {
+            const size_t r = size_t(f & (kRing - 1)) * 2;
+            L = g_ring[r] * gain, R = g_ring[r + 1] * gain;
+        }
+        float* o = s + k * channels;
+        if (channels == 1) {
+            o[0] = 0.5f * (L + R);
+        } else {
+            o[0] = L, o[1] = R;
+            for (uint16_t c = 2; c < channels; c++)
+                o[c] = 0;
+        }
+    }
+    l.count += int64_t(frames);
+    l.seen = now;
     return true;
 }
 
@@ -194,9 +283,13 @@ static void Tap(uintptr_t, uint32_t stream, uint16_t channels, float* s, size_t 
     g_inside.fetch_add(1, std::memory_order_acquire);
     if (g_on.load(std::memory_order_relaxed) && s && channels && frames) {
         bool radio = false;
-        bool ours = Carry(stream, channels, s, frames, radio);
-        if (ours || radio)
-            ApplyEq(stream, channels, s, frames, ours);
+        float gain = 1;
+        bool ours = Carry(stream, channels, s, frames, radio, gain);
+        if (ours || radio) {
+            uint32_t over = Finish(stream, channels, s, frames, ours, ours ? gain : 1.0f);
+            if (ours && gain > 0)
+                Measure(s, channels, frames, 1.0f / gain, over);
+        }
     }
     if (g_on.load(std::memory_order_relaxed) && s && channels && frames &&
         core::Now() < g_statsUntil.load(std::memory_order_relaxed)) {

@@ -113,11 +113,12 @@ float GainFor(double ms) {
     return float(std::clamp(target / std::sqrt(ms), 0.25, 4.0));
 }
 
-void Normalize(float* s, size_t frames) {
+// The song's gain; the soft limiter only on our own device (through the game, apu.cpp limits after the EQ).
+void Normalize(float* s, size_t frames, bool limit) {
     const double g = g_songGain.load(std::memory_order_relaxed);
     for (size_t i = 0; i < 2 * frames; i++) {
         double y = s[i] * g, a = std::fabs(y);
-        if (a > 0.9)  // soft knee: never past 1.0
+        if (limit && a > 0.9)  // soft knee: never past 1.0
             y = std::copysign(0.9 + 0.1 * std::tanh((a - 0.9) / 0.1), y);
         s[i] = float(y);
     }
@@ -135,7 +136,7 @@ void Pull(float* out, size_t frames) {
         g_short.fetch_add(frames - got, std::memory_order_relaxed);  // the file's decoder hadn't caught up
     std::fill(out + 2 * got, out + 2 * frames, 0.0f);
     if (g_normalize.load(std::memory_order_relaxed) && got)
-        Normalize(out, size_t(got));
+        Normalize(out, size_t(got), !g_toGame.load(std::memory_order_relaxed));
 }
 
 void DeviceData(ma_device*, void* out, const void*, ma_uint32 frames) {
