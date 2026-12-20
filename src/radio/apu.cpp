@@ -205,14 +205,14 @@ static uint32_t Finish(uint32_t stream, uint16_t channels, float* s, size_t fram
 // the DJ, the new song fading in; up to 4 seen): giving only one of them our music cut it out with the old song's fade.
 // Now every stream of ours gets the same music: each is anchored, when it starts, to where the most advanced running
 // stream of ours is, and reads its frames from a ring of the music pulled so far. The game's fades then add up to our
-// music again. A stream starting when none runs continues where the music stopped.
+// music again. A stream starting when none runs continues where the music stopped. Anchors use the clock (see Carry).
 constexpr int64_t kRing = int64_t(1) << 19;  // frames (~10.9 s)
 static std::mutex g_ringMu;
 static std::vector<float> g_ring(size_t(kRing) * 2);
 static int64_t g_head = 0;  // music frames pulled so far (g_ringMu)
 struct Timeline {
     int64_t anchor = 0, count = 0;  // music frame of the stream's frame 0; frames given
-    double seen = 0;
+    double seen = 0, start = 0;     // last packet, first packet (clock)
 };
 static std::unordered_map<uint32_t, Timeline> g_lines;  // g_ringMu
 
@@ -231,14 +231,17 @@ static bool Carry(uint32_t stream, uint16_t channels, float* s, size_t frames, b
     std::lock_guard lk(g_ringMu);
     auto line = g_lines.find(stream);
     if (line == g_lines.end()) {
+        // Lined up by the clock: the game decodes ahead of playback (by different amounts), so a stream's decoded count
+        // says nothing about what plays now (anchoring by it gave echo piles, 2026-12-22). A stream that starts now
+        // plays its first frame when the running one plays the frame it reached `now - its start` after its own start.
         int64_t at = g_head;  // none running: on from where the music is
-        bool running = false;
+        const Timeline* ref = nullptr;
         for (auto& [id, l] : g_lines)
-            if (now - l.seen < 0.25) {
-                at = running ? std::max(at, l.anchor + l.count) : l.anchor + l.count;
-                running = true;
-            }
-        line = g_lines.emplace(stream, Timeline{at, 0, now}).first;
+            if (now - l.seen < 0.25 && (!ref || l.start < ref->start))
+                ref = &l;  // the longest running one: its start is the best known
+        if (ref)
+            at = ref->anchor + std::llround((now - ref->start) * 48000.0);
+        line = g_lines.emplace(stream, Timeline{at, 0, now, now}).first;
         if (g_lines.size() > 64)
             for (auto it = g_lines.begin(); it != g_lines.end();)
                 it = now - it->second.seen > 10 ? g_lines.erase(it) : std::next(it);
