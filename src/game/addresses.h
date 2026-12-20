@@ -89,6 +89,7 @@ inline Address vehicle_mods_lookup{"vehicle_mods_lookup"};  // not called: shows
 inline Address weapon_fire{"weapon_fire"};  // (weapon, fire parameters, 0, 0)
 
 // data
+inline Address audio_mixer{"audio_mixer"};  // pointer; +0x1548 u32 = mixer tick (256 frames)
 inline Address camera_final_frame{"camera_final_frame"};  // matrix, position +0x30, field of view +0x50
 inline Address camera_gameplay{"camera_gameplay"};  // pointer
 inline Address camera_vtable{"camera_vtable"};  // the on-foot camera component

@@ -48,6 +48,7 @@ static uint64_t g_handle = 0;
 // the primary, gets our music; others of the station (a song starting while the last one ends) get silence.
 struct Carrier {
     uint32_t stream;
+    uint32_t start;  // the mixer tick its song started at (voice +0xD0; 256 frames a tick)
     float gain;  // the song's headroom, which the game takes off later (voice +0xEC, dB; desktop-radio's finding)
 };
 static std::mutex g_carrierMu;
@@ -210,14 +211,19 @@ constexpr int64_t kRing = int64_t(1) << 19;  // frames (~10.9 s)
 static std::mutex g_ringMu;
 static std::vector<float> g_ring(size_t(kRing) * 2);
 static int64_t g_head = 0;  // music frames pulled so far (g_ringMu)
+static int64_t g_offset = 0;  // mixer frame - music frame (g_ringMu)
+static bool g_offsetSet = false;
+static int g_lineLogs = 0;
 struct Timeline {
     int64_t anchor = 0, count = 0;  // music frame of the stream's frame 0; frames given
     double seen = 0, start = 0;     // last packet, first packet (clock)
+    bool anchored = false;
 };
 static std::unordered_map<uint32_t, Timeline> g_lines;  // g_ringMu
 
 // Returns true if the stream is one of ours (then it now holds our music, or silence); `gain` = its headroom.
 static bool Carry(uint32_t stream, uint16_t channels, float* s, size_t frames, bool& radio, float& gain) {
+    uint32_t start = 0;
     {
         std::lock_guard lk(g_carrierMu);
         radio = std::binary_search(g_radio.begin(), g_radio.end(), stream);
@@ -225,28 +231,61 @@ static bool Carry(uint32_t stream, uint16_t channels, float* s, size_t frames, b
         if (it == g_carriers.end())
             return false;
         gain = it->gain;
+        start = it->start;
     }
     const double now = core::Now();
     thread_local std::vector<float> pulled;
     std::lock_guard lk(g_ringMu);
     auto line = g_lines.find(stream);
     if (line == g_lines.end()) {
-        // Lined up by the clock: the game decodes ahead of playback (by different amounts), so a stream's decoded count
-        // says nothing about what plays now (anchoring by it gave echo piles, 2026-12-22). A stream that starts now
-        // plays its first frame when the running one plays the frame it reached `now - its start` after its own start.
-        int64_t at = g_head;  // none running: on from where the music is
-        const Timeline* ref = nullptr;
-        for (auto& [id, l] : g_lines)
-            if (now - l.seen < 0.25 && (!ref || l.start < ref->start))
-                ref = &l;  // the longest running one: its start is the best known
-        if (ref)
-            at = ref->anchor + std::llround((now - ref->start) * 48000.0);
-        line = g_lines.emplace(stream, Timeline{at, 0, now, now}).first;
+        line = g_lines.emplace(stream, Timeline{0, 0, now, now}).first;
         if (g_lines.size() > 64)
             for (auto it = g_lines.begin(); it != g_lines.end();)
-                it = now - it->second.seen > 10 ? g_lines.erase(it) : std::next(it);
+                it = now - it->second.seen > 10 && it->first != stream ? g_lines.erase(it) : std::next(it);
     }
     Timeline& l = line->second;
+    if (!l.anchored) {
+        // On the game's mixer clock (2026-12-22; by decode time it echoed: the game decodes ahead by varying amounts).
+        // Voice +0xD0 = the mixer tick its song starts at (0xFFFFFFFF until the game schedules it); the mixer plays
+        // 256 frames a tick, so the stream's frame k plays at mixer frame 256 x start + k. Until the start is known the
+        // stream gets silence (the first moments of a fade-in). Joined mid-song (core loaded): from now on.
+        uintptr_t mixer = 0;
+        uint32_t tick = 0;
+        const bool clock = mem::Rd(addr::audio_mixer.at, mixer) && mixer && mem::Rd(mixer + 0x1548, tick);
+        const bool known = clock && start != 0xFFFFFFFFu && int64_t(start) < int64_t(tick) + 48000 / 256 * 30;
+        if (known || !clock || now - l.start > 2.0) {
+            int64_t mixAtCount;  // the mixer frame where this stream's next frame plays
+            if (known && int64_t(start) + 2 * 48000 / 256 > int64_t(tick))
+                mixAtCount = 256 * int64_t(start) + l.count;
+            else
+                mixAtCount = 256 * int64_t(tick);
+            bool running = false;
+            for (auto& [id, t] : g_lines)
+                running = running || (t.anchored && now - t.seen < 0.25);
+            if (!running || !g_offsetSet)
+                g_offset = mixAtCount - g_head, g_offsetSet = true;  // continue where the music is
+            l.anchor = mixAtCount - g_offset - l.count;
+            l.anchored = true;
+            if (g_lineLogs < 200) {
+                g_lineLogs++;
+                LOG_I("apu: stream %u on the mixer clock (song start tick %u, now %u, %lld frames silent), music frame "
+                      "%lld, head %lld%s", stream, start, tick, (long long)l.count, (long long)(l.anchor + l.count),
+                      (long long)g_head, running ? "" : ", none running");
+            }
+        } else {
+            for (size_t k = 0; k < frames * channels; k++)
+                s[k] = 0;
+            l.count += int64_t(frames);
+            l.seen = now;
+            return true;
+        }
+    }
+    if (const int64_t ahead = l.anchor + l.count - g_head; ahead > kRing / 2) {
+        LOG_W("apu: stream %u is %.1f s ahead of the music, timeline moved", stream, double(ahead) / 48000);
+        g_offset += ahead;
+        for (auto& [id, t] : g_lines)
+            t.anchor -= ahead;
+    }
     const int64_t from = l.anchor + l.count, to = from + int64_t(frames);
     if (to > g_head) {  // new music from the engine
         const size_t n = size_t(to - g_head);
@@ -410,7 +449,9 @@ size_t Scan(uint16_t ours, const std::vector<uint16_t>& stations) {
                     continue;
                 if (!std::isfinite(headroom) || headroom < -24 || headroom > 24)
                     headroom = 0;
-                found.push_back({stream, std::pow(10.0f, headroom / 20.0f)});
+                uint32_t start;
+                std::memcpy(&start, v + 0xD0, 4);
+                found.push_back({stream, start, std::pow(10.0f, headroom / 20.0f)});
             }
     }
     std::sort(radio.begin(), radio.end());
@@ -418,7 +459,7 @@ size_t Scan(uint16_t ours, const std::vector<uint16_t>& stations) {
     g_radio = std::move(radio);
     bool same = found.size() == g_carriers.size() &&
                 std::equal(found.begin(), found.end(), g_carriers.begin(),
-                           [](const Carrier& a, const Carrier& b) { return a.stream == b.stream && a.gain == b.gain; });
+                           [](const Carrier& a, const Carrier& b) { return a.stream == b.stream && a.gain == b.gain && a.start == b.start; });
     if (!same) {
         std::string list;
         for (auto& c : found)
