@@ -703,18 +703,17 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float size, ImU32 col) {
     }
 }
 
-// Notifications (2026-12-21 redo): a dark card at the top right with a round badge (S, or ! for problems), a title (the
-// text before ": " when it is short, else "Skyline"), the message, and a thin bar running down its life. Slides in.
+// Notifications (2026-12-21, owner: smaller, calmer): a slim dark strip at the top right, a coloured edge (red for
+// problems), the title (text before ": " when short) in the accent colour, the message, a hairline running down its life.
 void DrawToasts(ImDrawList* dl, float W, float s, double now) {
     std::lock_guard<std::mutex> lock(g_toastMutex);
     std::erase_if(g_toasts, [&](Toast& t) { return !t.stay && !t.leave && t.born >= 0 && now - t.born > kToastLife; });
     ImFont* bold = g_bold ? g_bold : g_body;
-    float y = 32 * s;
-    const float w = 400 * s, pad = 14 * s, badge = 15 * s, tsize = 14 * s, bsize = 17 * s;
-    const float textX = pad + badge * 2 + 12 * s, wrap = w - textX - pad;
+    float y = 28 * s;
+    const float w = 320 * s, padX = 12 * s, padY = 8 * s, size = 15 * s, wrap = w - padX * 2 - 3 * s;
     int shown = 0;
     for (auto& t : g_toasts) {
-        if (shown++ == 5)
+        if (shown++ == 4)
             break;
         if (t.born < 0)
             t.born = now;
@@ -723,46 +722,34 @@ void DrawToasts(ImDrawList* dl, float W, float s, double now) {
         double age = now - t.born;
         if (t.stay)
             age = std::min(age, 1.0);
-        float a = std::clamp(float(std::min({1.0, age / 0.22, (kToastLife - age) / 0.4})), 0.0f, 1.0f);
-        const float e = 1 - (1 - a) * (1 - a) * (1 - a);  // ease out
-        const float x = W - 32 * s - w + (1 - e) * 60 * s;
+        float a = std::clamp(float(std::min({1.0, age / 0.18, (kToastLife - age) / 0.4})), 0.0f, 1.0f);
+        const float e = 1 - (1 - a) * (1 - a) * (1 - a);
+        const float x = W - 28 * s - w + (1 - e) * 30 * s;
 
-        std::string title = "Skyline", body = t.text;
+        std::string title, body = t.text;
         if (size_t c = t.text.find(": "); c != std::string::npos && c > 0 && c <= 28 && t.text.find('\n') > c)
             title = t.text.substr(0, c), body = t.text.substr(c + 2);
-        if (!body.empty() && body[0] >= 'a' && body[0] <= 'z')
+        if (!body.empty() && body[0] >= 'a' && body[0] <= 'z' && !title.empty())
             body[0] = char(body[0] - 'a' + 'A');
         auto has = [&](const char* w) { return t.text.find(w) != std::string::npos; };
         const bool bad = has("Unavailable") || has("unavailable") || has("failed") || has("cannot") || has("not given") ||
                          has("refused") || has("not found");
         const ImU32 accent = bad ? IM_COL32(255, 84, 84, 255) : T.accentA, accent2 = bad ? IM_COL32(200, 40, 60, 255) : T.accentB;
 
-        const ImVec2 bs = Measure(g_body, bsize, body.c_str(), wrap);
-        const float h = std::max(pad * 2 + tsize + 4 * s + bs.y, pad * 2 + badge * 2) + 4 * s;
-        dl->AddRectFilled({x + 2 * s, y + 5 * s}, {x + w + 2 * s, y + h + 5 * s}, Fade(IM_COL32(0, 0, 0, 255), a * 0.35f), 12 * s);
-        dl->AddRectFilled({x, y}, {x + w, y + h}, Fade(T.bar, a), 12 * s);
-        dl->AddRect({x, y}, {x + w, y + h}, Fade(accent, a * 0.35f), 12 * s, 0, 1.2f * s);
-
-        const ImVec2 bc(x + pad + badge, y + pad + badge);
-        dl->AddCircleFilled(bc, badge + 3 * s, Fade(accent, a * 0.18f), 32);
-        dl->AddCircleFilled(bc, badge, Fade(accent2, a), 32);
-        dl->AddCircleFilled({bc.x - 2 * s, bc.y - 2 * s}, badge - 3 * s, Fade(accent, a), 32);
-        const char* glyph = bad ? "!" : "S";
-        const ImVec2 gs = Measure(bold, 18 * s, glyph);
-        Text(dl, bold, 18 * s, {bc.x - gs.x * 0.5f, bc.y - gs.y * 0.5f}, Fade(IM_COL32(255, 255, 255, 255), a), glyph);
-
-        Text(dl, bold, tsize, {x + textX, y + pad - 1 * s}, Fade(accent, a), title.c_str());
-        Text(dl, g_body, bsize, {x + textX, y + pad + tsize + 4 * s}, Fade(T.text, a), body.c_str(), wrap);
-
-        if (!t.stay) {  // life left
+        const float tw = title.empty() ? 0 : Measure(bold, size, title.c_str()).x + 8 * s;
+        const ImVec2 bs = Measure(g_body, size, body.c_str(), wrap - tw);
+        const float h = bs.y + padY * 2;
+        dl->AddRectFilled({x, y}, {x + w, y + h}, Fade(T.bar, a * 0.92f), 6 * s);
+        GradientRect(dl, {x, y}, {x + 3 * s, y + h}, Fade(accent, a), Fade(accent2, a), 6 * s, ImDrawFlags_RoundCornersLeft,
+                     {x, y}, {x, y + h});
+        if (!title.empty())
+            Text(dl, bold, size, {x + padX + 3 * s, y + padY}, Fade(accent, a), title.c_str());
+        Text(dl, g_body, size, {x + padX + 3 * s + tw, y + padY}, Fade(T.text, a), body.c_str(), wrap - tw);
+        if (!t.stay) {
             const float left = std::clamp(float(1 - age / kToastLife), 0.0f, 1.0f);
-            const float bx0 = x + 12 * s, bx1 = x + w - 12 * s, by = y + h - 4 * s;
-            dl->AddRectFilled({bx0, by}, {bx1, by + 2 * s}, Fade(IM_COL32(255, 255, 255, 255), a * 0.06f), 1 * s);
-            if (left > 0.01f)
-                GradientRect(dl, {bx0, by}, {bx0 + (bx1 - bx0) * left, by + 2 * s}, Fade(accent, a), Fade(accent2, a), 1 * s,
-                             ImDrawFlags_RoundCornersAll, {bx0, by}, {bx1, by});
+            dl->AddLine({x + 3 * s, y + h - 1 * s}, {x + 3 * s + (w - 9 * s) * left, y + h - 1 * s}, Fade(accent, a * 0.6f), 1 * s);
         }
-        y += h + 10 * s;
+        y += h + 6 * s;
     }
 }
 
