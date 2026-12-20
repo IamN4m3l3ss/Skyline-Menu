@@ -459,6 +459,57 @@ void BuildRadioMenu(int page) {
     menu::AddInt(sound, "Loudness Level", "", &g_radioLevel, -24, -6, 1, [] { radio::SetLevel(float(g_radioLevel.load())); })
         .fmt = "%d dB";
     menu::AddDivider(sound, "Equalizer");
+    // Built-in presets: the 10 bands (31 Hz .. 16 kHz). "Game Sound" = no EQ at all (also no AutoEQ preset).
+    struct Look {
+        const char* name;
+        int8_t b[10];
+    };
+    static const Look kLooks[] = {
+        {"Game Sound", {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+        {"Bass Boost", {6, 5, 4, 2, 0, 0, 0, 0, 0, 0}},
+        {"Less Bass", {-6, -5, -4, -2, 0, 0, 0, 0, 0, 0}},
+        {"Treble Boost", {0, 0, 0, 0, 0, 0, 1, 3, 5, 6}},
+        {"Loudness", {6, 4, 1, 0, -1, -1, 0, 2, 4, 5}},
+        {"Vocal", {-2, -2, -1, 1, 3, 4, 4, 3, 1, 0}},
+        {"Rock", {5, 4, 3, 1, -1, -1, 1, 3, 4, 5}},
+        {"Pop", {-1, 0, 2, 4, 4, 2, 0, -1, -1, -1}},
+        {"Electronic", {5, 4, 1, 0, -2, 1, 0, 1, 4, 5}},
+        {"Hip-Hop", {5, 4, 2, 3, -1, -1, 1, -1, 2, 3}},
+        {"Classical", {4, 3, 2, 1, -1, -1, 0, 2, 3, 4}},
+        {"Small Speakers", {-4, -2, 0, 2, 2, 1, 0, 2, 3, 2}},
+    };
+    auto lookName = [] {
+        for (const Look& l : kLooks) {
+            bool same = true;
+            for (int b = 0; b < 10 && same; b++)
+                same = g_eqBand[b].load() == l.b[b];
+            if (same)
+                return std::string(l.b[0] || l.b[5] || l.b[9] || g_eqPreset.empty() ? l.name : "Flat");
+        }
+        return std::string("Custom");
+    };
+    int looks = menu::AddPage("Sound Presets");
+    menu::AddSubmenu(sound, "Preset", "", looks).right = lookName;
+    menu::SetOnEnter(looks, [lookName](menu::Page& pg) {
+        pg.items.clear();
+        const std::string cur = lookName();
+        for (const Look& l : kLooks) {
+            menu::Item it;
+            it.label = (cur == l.name ? "> " : "") + std::string(l.name);
+            it.action = [&l] {
+                for (int b = 0; b < 10; b++)
+                    g_eqBand[b] = l.b[b];
+                if (std::string(l.name) == "Game Sound" && !g_eqPreset.empty()) {
+                    std::string why;
+                    SetEqPreset("", why);  // applies too
+                } else {
+                    ApplyEq();
+                }
+                menu::Refresh();
+            };
+            pg.items.push_back(std::move(it));
+        }
+    });
     int presets = menu::AddPage("EQ Preset");
     menu::AddSubmenu(sound, "AutoEQ Preset", "ParametricEQ.txt in skyline/eq", presets).right = [] {
         return g_eqPreset.empty() ? std::string("None") : g_eqPreset;
