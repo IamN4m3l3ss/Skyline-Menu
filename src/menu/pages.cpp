@@ -377,7 +377,9 @@ static void BuildStoryTab(int story) {
     std::string moneyNa = g_money ? "" : " Unavailable: " + g_moneyWhy + ".";
     menu::AddDivider(story, "Money");
     menu::AddAction(story, "Fill Wallet", "Max $20,000" + moneyNa, [] { Post([] { FillWallet(PlayerPed()); }); });
-    // Bank Balance comes back once it moves money the way the game's own deposit does (money.cpp recorder)
+    int bankPage = menu::AddPage("Bank");
+    menu::AddSubmenu(story, "Bank", "", bankPage);
+    BuildBankMenu(bankPage);
     menu::SetOnEnter(story, [](menu::Page&) {  // render thread: a plain memory read, no native
         uintptr_t o = StoryObject();
         int v = -1;

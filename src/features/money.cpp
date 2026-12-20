@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <utility>
 #include <vector>
@@ -56,10 +57,14 @@ static struct {
     uintptr_t copy16, noop, noTx, playerInfo;
 } g_m{};
 
-// Recorder (2026-12-19): logs what the game passes when it moves money (an ATM deposit), so the bank can use the same
-// transaction.
-static int32_t g_recSlots[2] = {-1, -1};
-static std::atomic<int> g_recLeft{60};
+// Recorder (dev builds; 2026-12-19, widened 2026-12-20): while armed (dev tool money_rec), logs every call of the game's
+// inventory transfer / transaction, its payment call and the money HUD update, with the chain of callers, so the bank can
+// copy what a real ATM deposit does.
+static int32_t g_recSlots[9] = {-1, -1, -1, -1, -1, -1, -1, -1, -1};
+static std::atomic<int> g_recLeft{0};
+static const char* const kRecNames[9] = {"inventory transfer", "inventory transaction", "payment", "money hud", "inventory move",
+                                          "move transaction", "transaction made", "commit",
+                                          "commit move"};
 static std::string Hex16(uint64_t p) {
     uint8_t b[16] = {};
     if (!p || !mem::Read(p, b, 16))
@@ -69,32 +74,112 @@ static std::string Hex16(uint64_t p) {
         std::snprintf(o + 2 * i, 3, "%02x", b[i]);
     return o;
 }
-static void OnRec(void* user, host::Regs* r) {
-    if (g_recLeft.fetch_sub(1) <= 0)
-        return;
-    uint64_t ret = 0, a5 = 0, a6 = 0, a7 = 0, a8 = 0;
-    mem::Rd(r->rsp, ret);
-    a5 = r->Stack(4), a6 = r->Stack(5), a7 = r->Stack(6), a8 = r->Stack(7);
-    LOG_I("money rec %s: ret %s rcx %llx rdx %llx r8 %llx r9 %llx a5 %llx a6 %llx a7 %llx a8 %llx | [r8] %s [r9] %s [a5] %s [a7] %s",
-          user ? "transaction" : "transfer", mem::Describe(ret).c_str(), (unsigned long long)r->rcx, (unsigned long long)r->rdx,
-          (unsigned long long)r->r8, (unsigned long long)r->r9, (unsigned long long)a5, (unsigned long long)a6, (unsigned long long)a7,
-          (unsigned long long)a8, Hex16(r->r8).c_str(), Hex16(r->r9).c_str(), Hex16(a5).c_str(), Hex16(a7).c_str());
+static std::string HexN(uint64_t p, size_t n) {  // n <= 0x80, in groups of 8 bytes
+    uint8_t b[0x80] = {};
+    if (!p || n > sizeof b || !mem::Read(p, b, n))
+        return "-";
+    std::string o;
+    char t[4];
+    for (size_t i = 0; i < n; ++i) {
+        if (i && i % 8 == 0)
+            o += ' ';
+        std::snprintf(t, sizeof t, "%02x", b[i]);
+        o += t;
+    }
+    return o;
 }
-// Dev builds: logs the game's own inventory transfers / transactions (an ATM deposit, a purchase), to copy them.
+static std::string Chain(uint64_t rsp, int most = 6) {  // the first game-code addresses on the stack (a scan: may include stale slots)
+    uint64_t st[256] = {};
+    std::string out;
+    if (!mem::Read(rsp, st, sizeof st))
+        return out;
+    const uint64_t lo = core::TitleBase() + 0x1000, hi = core::TitleBase() + 0x5B00000;
+    int n = 0;
+    for (uint64_t v : st)
+        if (v >= lo && v < hi && n++ < most) {
+            char b[24];
+            std::snprintf(b, sizeof b, "%s0x%llX", out.empty() ? "" : " < ", (unsigned long long)(v - core::TitleBase()));
+            out += b;
+        }
+    return out;
+}
+static void OnRec(void* user, host::Regs* r) {
+    if (g_recLeft.load(std::memory_order_relaxed) <= 0 || g_recLeft.fetch_sub(1) <= 0)
+        return;
+    const int which = int(reinterpret_cast<uintptr_t>(user));
+    const uint64_t a5 = r->Stack(4), a6 = r->Stack(5), a7 = r->Stack(6), a8 = r->Stack(7);
+    if (which == 7 || which == 8) {  // 7: ecx context index, rdx &object; 8: rcx context*, rdx &object, r8 out
+        uint64_t obj = 0, cls = 0, type = 0;
+        mem::Rd(r->rdx, obj);
+        if (obj && mem::Rd(obj, cls) && cls)
+            mem::Rd(cls + 0x10, type);
+        LOG_I("money rec %s: rcx %llx object %llx type %llx | %s | %s", kRecNames[which], (unsigned long long)r->rcx, (unsigned long long)obj,
+              (unsigned long long)type, HexN(obj, 0x48).c_str(), which == 8 ? HexN(r->rcx, 0x40).c_str() : "");
+        return;
+    }
+    if (which == 6) {  // rcx = the new transaction; [rsp] = which kind's constructor
+        LOG_I("money rec %s: object %llx r8 %s r9 %s | %s", kRecNames[which], (unsigned long long)r->rcx, HexN(r->r8, 0x20).c_str(),
+              HexN(r->r9, 0x20).c_str(), Chain(r->rsp, 14).c_str());
+        return;
+    }
+    if (which == 4) {  // ecx inventory id, rdx = &object
+        uint64_t obj = 0, cls = 0, type = 0;
+        mem::Rd(r->rdx, obj);
+        if (obj && mem::Rd(obj, cls) && cls)
+            mem::Rd(cls + 0x10, type);
+        LOG_I("money rec %s: inventory %u object %llx type %llx | %s | %s", kRecNames[which], uint32_t(r->rcx), (unsigned long long)obj,
+              (unsigned long long)type, HexN(obj, 0x48).c_str(), Chain(r->rsp).c_str());
+        return;
+    }
+    if (which == 5) {  // rcx inventory*, rdx out, r8 request, r9b flag
+        uint32_t invId = 0;
+        mem::Rd(r->rcx + 0x0C, invId);
+        LOG_I("money rec %s: inventory %llx (+0C %u) out %llx flag %u | request %s | %s", kRecNames[which], (unsigned long long)r->rcx,
+              invId, (unsigned long long)r->rdx, unsigned(r->r9 & 0xFF), HexN(r->r8, 0x48).c_str(), Chain(r->rsp).c_str());
+        return;
+    }
+    if (which == 3) {
+        LOG_I("money rec %s: total %lld cash %lld stash %lld bank %lld | %s", kRecNames[which], (long long)r->rcx, (long long)r->rdx,
+              (long long)r->r8, (long long)r->r9, Chain(r->rsp).c_str());
+        return;
+    }
+    LOG_I("money rec %s: rcx %llx rdx %llx r8 %llx r9 %llx a5 %llx a6 %llx a7 %llx a8 %llx | [rcx] %s [rdx] %s [r8] %s [r9] %s [a5] %s "
+          "[a6] %s [a7] %s | %s",
+          kRecNames[which], (unsigned long long)r->rcx, (unsigned long long)r->rdx, (unsigned long long)r->r8,
+          (unsigned long long)r->r9, (unsigned long long)a5, (unsigned long long)a6, (unsigned long long)a7, (unsigned long long)a8,
+          Hex16(r->rcx).c_str(), Hex16(r->rdx).c_str(), Hex16(r->r8).c_str(), Hex16(r->r9).c_str(), Hex16(a5).c_str(),
+          Hex16(a6).c_str(), Hex16(a7).c_str(), Chain(r->rsp).c_str());
+}
 [[maybe_unused]] static void MoneyRecorderStart() {
-    const addr::Address* as[2] = {&addr::inventory_transfer, &addr::inventory_transaction};
-    for (int i = 0; i < 2; ++i) {
+    const addr::Address* as[9] = {&addr::inventory_transfer, &addr::inventory_transaction, &addr::money_pay,
+                                  &addr::hud_money_changed, &addr::inventory_move,     &addr::inventory_move_tx,
+                                  &addr::transaction_base,  &addr::inventory_commit,   &addr::inventory_commit_move};
+    for (int i = 0; i < 9; ++i) {
         std::string err;
-        g_recSlots[i] = core::Hook(*as[i], i ? "inventory transaction" : "inventory transfer", OnRec, reinterpret_cast<void*>(uintptr_t(i)), err);
+        g_recSlots[i] = core::Hook(*as[i], kRecNames[i], OnRec, reinterpret_cast<void*>(uintptr_t(i)), err);
         if (g_recSlots[i] < 0)
             LOG_W("money rec: not hooked: %s", err.c_str());
     }
-    LOG_I("money rec: hooks %d %d", g_recSlots[0], g_recSlots[1]);
+    LOG_I("money rec: hooks %d %d %d %d %d %d", g_recSlots[0], g_recSlots[1], g_recSlots[2], g_recSlots[3], g_recSlots[4], g_recSlots[5]);
+    LOG_I("money rec: transaction hook %d, commit %d %d", g_recSlots[6], g_recSlots[7], g_recSlots[8]);
 }
 void MoneyRecorderStop() {
+    g_recLeft = 0;
     for (int32_t& s : g_recSlots)
         core::Unhook(s);
 }
+#if SKYLINE_DEV
+std::string MoneyRecArm(int calls) {  // script thread
+    char b[200];
+    if (!g_money)
+        return "money unavailable: " + g_moneyWhy;
+    std::snprintf(b, sizeof b, "cash %lld bank %lld stash %lld total %lld", (long long)g_m.cash(), (long long)g_m.bank(),
+                  (long long)g_m.stash(), (long long)g_m.total());
+    g_recLeft = calls;
+    LOG_I("money rec: %s (%d calls), %s", calls ? "armed" : "off", calls, b);
+    return std::string(calls ? "armed, " : "off, ") + b;
+}
+#endif
 
 void LocateMoney() {
     using namespace addr;
@@ -203,6 +288,7 @@ struct CashScan {
     ItemLookupFn lookup;
     uint32_t count;
     uint64_t items[8];
+    uint64_t elements[8];  // the container record each item was found in
 };
 
 // The game's in-place callback object: payload at the start, then invoke / copy / destroy at +0x50/+0x58/+0x60.
@@ -223,119 +309,189 @@ static uint32_t GAMECALL CollectCash(void* payload, uint64_t element, uint32_t v
         return 1;
     uint64_t item = scan->lookup(list, count, kCashItem, variant);
     if (item && scan->count < 8)
-        scan->items[scan->count++] = item;
+        scan->elements[scan->count] = element, scan->items[scan->count++] = item;
     return 1;  // keep going
 }
 
-// Set (absolute) or add to the bank. Returns a message for the menu.
-static std::string BankChangeInner(bool absolute, int64_t v) {
-    // Off (2026-12-19): writing the stacks changes the number the getter reads, but the game ignores it for spending and
-    // deposits (owner). Bank changes must go through the game's own transfer: being worked out (money rec).
-    if (true)
-        return "Bank changes are off until they go through the game's own deposit";
+#if SKYLINE_DEV
+// The player's inventory (the object the wallet code pays into): header and its slots 0-12 (+0x70 + slot * 8; the game's
+// _INVENTORY_FIND_GUID_AT_SLOT reads the slot's GUID at +0x20 / +0x28). Read only.
+std::string MoneyInvDump() {  // script thread
     if (!g_money)
-        return "Money is unavailable: " + g_moneyWhy;
-    uint64_t info = 0;
-    uint32_t handle = 0;
-    if (!Rd(g_m.playerInfo, info) || !info || !Rd(info + 0x9C, handle) || !handle)
-        return "No player character right now";
-    uint64_t ped = g_m.entity(handle), storage = 0;
-    uint32_t id = 0;
-    if (!ped || !Rd(ped + 0x0C, id) || !Rd(ped + 0x10, storage) || !g_m.ready(id, storage))
-        return "Your bank isn't ready yet";
-    CashScan scan{g_m.lookup, 0, {}};
-    int defs = 0;
-    for (uint32_t bucket : {kBankBucket, kBankBucket2}) {  // as the game's bank getter: both containers
+        return "money unavailable: " + g_moneyWhy;
+    uint64_t info = 0, inv = 0;
+    uint32_t handle = 0, id = 0;
+    if (!Rd(g_m.playerInfo, info) || !info || !Rd(info + 0x9C, handle) || !handle || !(inv = g_m.entity(handle)))
+        return "no player inventory";
+    Rd(inv + 0x0C, id);
+    std::string out = "inventory " + Hex16(inv) + " id " + std::to_string(id) + "\nhead " + HexN(inv, 0x70) + "\n";
+    char b[64];
+    for (int i = 0; i <= 12; ++i) {
+        uint64_t slot = 0;
+        if (!Rd(inv + 0x70 + i * 8, slot) || !slot)
+            continue;
+        std::snprintf(b, sizeof b, "slot %d @%llx: ", i, (unsigned long long)slot);
+        out += b + HexN(slot, 0x80) + "\n";
+    }
+    // Cash per bucket, with the game's own walk (as the bank code): the container record and the item found in it.
+    uint32_t storage32 = 0;
+    uint64_t storage = 0;
+    if (!Rd(inv + 0x10, storage) || !g_m.ready(id, storage))
+        return out + "inventory not ready";
+    (void)storage32;
+    for (uint32_t bucket : {0x96F2DE61u, kBankBucket, kBankBucket2}) {
         void* def = g_m.currencyDef(bucket);
+        std::snprintf(b, sizeof b, "bucket %08X def %p\n", bucket, def);
+        out += b;
         if (!def)
             continue;
-        ++defs;
+        CashScan scan{g_m.lookup, 0, {}, {}};
         GameCallback cb{};
         cb.payload[0] = &scan;
         cb.invoke = reinterpret_cast<void*>(&CollectCash);
         cb.copy = reinterpret_cast<void*>(g_m.copy16);
         cb.destroy = reinterpret_cast<void*>(g_m.noop);
-        g_m.forEach(ped, def, &cb);
-    }
-    if (!defs)
-        return "The game doesn't know the bank container";
-    if (!scan.count)
-        return "No bank money found";
-    int64_t q[8] = {}, sum = 0;
-    for (uint32_t k = 0; k < scan.count; ++k) {
-        uint64_t idef = 0;
-        uint32_t type = 0;
-        if (!Rd(scan.items[k] + 0x38, idef) || !idef || !Rd(idef + 0x08, type) || type != kCashItem ||
-            !Rd(scan.items[k] + 0x18, q[k]) || q[k] < 0 || q[k] > 1000000000000LL) {
-            LOG_W("features: bank: item %u failed its checks (type %08X): nothing written", k, type);
-            return "A bank item didn't look right: nothing changed";
+        g_m.forEach(inv, def, &cb);
+        for (uint32_t i = 0; i < scan.count; ++i) {
+            std::snprintf(b, sizeof b, "  element %llx: ", (unsigned long long)scan.elements[i]);
+            out += b + HexN(scan.elements[i], 0x48) + "\n";
+            std::snprintf(b, sizeof b, "  item %llx: ", (unsigned long long)scan.items[i]);
+            out += b + HexN(scan.items[i], 0x40) + "\n";
         }
-        sum += q[k];
     }
-    int64_t now = g_m.bank();
-    int64_t target = std::min(absolute ? v : now + v, kBankCap);
-    if (target < 1)
-        return "The bank has to keep at least $1";
-    int64_t nq[8];
-    std::copy(q, q + 8, nq);
-    int64_t delta = target - now;
-    if (delta >= 0) {
-        nq[0] += delta;
-    } else {  // take from the first stack first (where adds go), each keeps at least 1
-        int64_t cut = -delta;
-        for (int k = 0; k < int(scan.count) && cut > 0; ++k) {
-            int64_t take = std::min(nq[k] - 1, cut);
-            if (take > 0) {
-                nq[k] -= take;
-                cut -= take;
-            }
-        }
-        if (cut > 0)
-            return "Can't lower the bank that far";
-    }
-    for (uint32_t k = 0; k < scan.count; ++k)
-        if (nq[k] != q[k] && !Wr(scan.items[k] + 0x18, nq[k])) {
-            LOG_E("features: bank: write to item %u failed", k);
-            return "The write failed";
-        }
-    for (uint32_t k = 0; k < scan.count; ++k)
-        LOG_I("features: bank: stack %u at %llx: %lld -> %lld", k, (unsigned long long)scan.items[k], (long long)q[k], (long long)nq[k]);
-    int64_t after = g_m.bank();
-    LOG_I("features: bank %s %lld: %u item(s), sum %lld, game %lld -> %lld (target %lld)", absolute ? "set" : "add",
-          (long long)v, scan.count, (long long)sum, (long long)now, (long long)after, (long long)target);
-    if (after != target)
-        return "The bank reads $" + std::to_string(after) + ", not $" + std::to_string(target);
-    // The HUD's "money changed" message, with the four getters, as the game posts it (title+0xB7C840 and
-    // title+0x3325990). Kerosene saw the screen show about double after a bank change: the values are logged.
-    int64_t tot = g_m.total(), cash = g_m.cash(), stash = g_m.stash();
-    MoneyHud();
-    LOG_I("features: bank: HUD message posted (total %lld, cash %lld, stash %lld, bank %lld)", (long long)tot,
-          (long long)cash, (long long)stash, (long long)after);
-    return "Bank: $" + std::to_string(after);
+    std::snprintf(b, sizeof b, "inventory object %llx", (unsigned long long)inv);
+    return b + ("\n" + out);
 }
 
-static std::string BankChange(bool absolute, int64_t v) {
-    std::string m = BankChangeInner(absolute, v);
-    LOG_I("features: bank %s %lld: %s", absolute ? "set" : "add", (long long)v, m.c_str());
-    return m;
+#endif
+
+// ---- Bank (2026-12-20): a credit the game books itself, after Kerosene's wallet.cpp 0.12.0 (MIT; realKarasu #98, Storm #125).
+// It is the game's own credit routine title+0x2EC47E0 step by step (read 2026-12-20, every call and argument compared):
+// new transaction, slot search, one change per slot, commit. The game passes null as the slot search's currency definition
+// (= the wallet); we pass the bank's (0x545AA73A), so the money is booked as a bank credit and the account's limit is the
+// game's own (what doesn't fit is not paid). A written balance is refused by the game for every bank transaction (2026-12-19).
+// An ATM deposit (recorded 2026-12-20: commit native 0x3478D513180FEE2F with a move object) needs cash in the wallet first.
+constexpr uint32_t kSlotSize = 0x38;
+struct alignas(16) SlotList {  // filled by the slot search: four slots here, the game's heap when there are more
+    uint32_t capacity, count;
+    uint8_t* data;
+    uint8_t own[4 * kSlotSize];
+};
+static_assert(offsetof(SlotList, data) == 0x08 && offsetof(SlotList, own) == 0x10);
+using NewTxFn = uint64_t(GAMECALL*)(uint64_t query, uint32_t reason, uint8_t flags, uint32_t zero);
+using FindSlotsFn = uint8_t(GAMECALL*)(uint64_t query, uint32_t item, int64_t amount, SlotList* out, void* definition, void* snapshot);
+using MakeChangeFn = void(GAMECALL*)(void* change, uint32_t item, int64_t amount, const uint8_t* slot, uint32_t slotId, uint8_t,
+                                     uint32_t reason, const uint8_t* id, uint64_t, uint8_t);
+using AddChangeFn = void(GAMECALL*)(uint64_t tx, void* change, uint8_t flags);
+using FreeChangeFn = void(GAMECALL*)(void* change);
+using CommitFn = void(GAMECALL*)(uint64_t query, uint32_t* transaction, uint64_t* tx);
+using FreeFn = void(GAMECALL*)(void* p);
+using DeleteTxFn = void(GAMECALL*)(uint64_t tx, uint32_t freeIt);
+
+static uint64_t PlayerInventory() {
+    uint64_t info = 0;
+    uint32_t handle = 0;
+    if (!Rd(g_m.playerInfo, info) || !info || !Rd(info + 0x9C, handle) || !handle)
+        return 0;
+    return g_m.entity(handle);
 }
 
-static std::atomic<int> g_bankMode{0};  // 0 add, 1 set to
+static struct BankCheck { bool on = false; int64_t before = 0, paid = 0; int frames = 0; } g_bankCheck;
+
+static std::string BankAdd(int64_t amount) {  // script thread
+    using namespace addr;
+    if (!g_money)
+        return "Money is unavailable: " + g_moneyWhy;
+    std::string why;
+    if (!Need({&bank_new_transaction, &bank_find_slots, &bank_make_change, &bank_add_change, &bank_free_change, &bank_commit,
+               &game_free, &no_item_id},
+              why))
+        return "Bank unavailable: " + why;
+    if (g_bankCheck.on)
+        return "Still waiting for the last payment";
+    const int64_t before = g_m.bank();
+    amount = std::min(amount, kBankCap - before);
+    if (amount <= 0)
+        return "The bank is full";
+    const uint64_t inv = PlayerInventory();
+    uint64_t storage = 0, query = 0;
+    uint32_t id = 0, none = 0;
+    if (!inv || !Rd(inv + 0x0C, id) || !Rd(inv + 0x10, storage) || !Rd(inv + 0x198, query) || !query || !Rd(g_m.noTx, none))
+        return "No player character right now";
+    if (!g_m.ready(id, storage))
+        return "Your bank isn't ready yet";
+    void* def = g_m.currencyDef(kBankBucket);
+    if (!def)
+        return "The game doesn't know the bank";
+    uint64_t tx = bank_new_transaction.as<NewTxFn>()(query, kPayReason, 0, 0);
+    if (!tx)
+        return "The game didn't start a transaction";
+    SlotList slots{4, 0, nullptr, {}};
+    slots.data = slots.own;
+    const bool found = bank_find_slots.as<FindSlotsFn>()(query, kCashItem, amount, &slots, def, nullptr) != 0;
+    int64_t fits = 0;
+    for (uint32_t k = 0; found && slots.data && k < slots.count && k < 64; ++k) {
+        const uint8_t* slot = slots.data + k * kSlotSize;
+        uint32_t slotId = 0;
+        uint64_t s0 = 0, s8 = 0;
+        int64_t part = 0;
+        std::memcpy(&slotId, slot + 0x30, 4), std::memcpy(&s0, slot, 8), std::memcpy(&s8, slot + 8, 8), std::memcpy(&part, slot + 0x20, 8);
+        if (!slotId || !s0 || !s8 || part <= 0)  // the game's own loop skips these too
+            continue;
+        alignas(16) uint8_t change[0x200] = {};
+        alignas(16) uint8_t newId[16];
+        std::memcpy(newId, reinterpret_cast<const void*>(no_item_id.at), 16);
+        bank_make_change.as<MakeChangeFn>()(change, kCashItem, part, slot, slotId, 0, kPayReason, newId, 0, 1);
+        bank_add_change.as<AddChangeFn>()(tx, change, 0);
+        bank_free_change.as<FreeChangeFn>()(change);
+        fits += part;
+    }
+    uint32_t changes = 0, transaction = none;
+    Rd(tx + 0x16C, changes);
+    if (changes)
+        bank_commit.as<CommitFn>()(query, &transaction, &tx);
+    else
+        (*reinterpret_cast<DeleteTxFn**>(tx))[3](tx, 1);  // as the game does when nothing fits
+    if (slots.data && slots.data != slots.own)
+        game_free.as<FreeFn>()(slots.data);
+    LOG_I("features: bank: credit %lld: slots %s %u, fits %lld, changes %u, transaction %s (bank %lld)", (long long)amount,
+          found ? "found" : "none", slots.count, (long long)fits, changes, transaction != none ? "made" : "none", (long long)before);
+    if (transaction == none)
+        return found && slots.count && !fits ? "Your bank account is full (the game's limit)" : "The game didn't take the payment";
+    g_bankCheck = BankCheck{true, before, fits, 0};
+    return fits < amount ? "Adding $" + std::to_string(fits) + " (the account's limit)" : "Adding $" + std::to_string(fits) + "...";
+}
+
+void BankStep() {  // the bank getter must rise by what was paid, within 3 s
+    BankCheck& c = g_bankCheck;
+    if (!c.on)
+        return;
+    const int64_t now = g_m.bank();
+    if (now >= c.before + c.paid) {
+        c.on = false;
+        LOG_I("features: bank: booked after %d frames: %lld -> %lld", c.frames, (long long)c.before, (long long)now);
+        menu::Notify("Bank: $" + std::to_string(now));
+    } else if (++c.frames > 90) {
+        c.on = false;
+        LOG_W("features: bank: payment of %lld not booked after 90 frames (%lld -> %lld)", (long long)c.paid, (long long)c.before,
+              (long long)now);
+        menu::Notify("The game took the payment, but the bank didn't go up");
+    }
+}
+
+#if SKYLINE_DEV
+std::string BankAddDev(int64_t amount) { return BankAdd(amount); }  // dev tool bank_add (script thread)
+#endif
 
 void BuildBankMenu(int page) {
     std::string na = g_money ? "" : " Unavailable: " + g_moneyWhy + ".";
-    auto apply = [](int64_t v) {
-        bool set = g_bankMode.load() == 1;
-        Post([set, v] { menu::Notify(BankChange(set, v)); });
-    };
-    menu::AddList(page, "Do", std::string() + na, &g_bankMode, {"Add", "Set To"}).noSave = true;
-    menu::AddInput(page, "Custom Amount", std::string() + na, kBankCap, "$", [apply](long long v) { apply(v); });
-    menu::AddDivider(page, "Amounts");
-    const std::pair<const char*, int64_t> presets[] = {{"$10,000", 10000},           {"$100,000", 100000},
-                                                       {"$1,000,000", 1000000},     {"$10,000,000", 10000000},
-                                                       {"$100,000,000", 100000000}, {"$999,999,999 (Max)", kBankCap}};
+    auto add = [](int64_t v) { Post([v] { menu::Notify(BankAdd(v)); }); };
+    menu::AddInput(page, "Add Amount", na, kBankCap, "$", [add](long long v) { add(v); });
+    menu::AddDivider(page, "Add");
+    const std::pair<const char*, int64_t> presets[] = {{"$10,000", 10000}, {"$100,000", 100000}, {"$1,000,000", 1000000},
+                                                       {"$10,000,000", 10000000}};
     for (auto [label, v] : presets)
-        menu::AddAction(page, label, na, [apply, v] { apply(v); });
+        menu::AddAction(page, label, na, [add, v] { add(v); });
 }
 
 }  // namespace features

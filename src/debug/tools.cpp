@@ -1,6 +1,7 @@
 #include "debug/tools.h"
 
 #include "core/core.h"
+#include "features/money.h"
 #include "features/vehicle_create.h"
 #include "game/calls.h"
 #include "game/mem.h"
@@ -523,6 +524,29 @@ const std::vector<Tool>& All() {
          "tab_left, tab_right, type:<digits>.",
          Obj({{"keys", {{"type", "array"}, {"items", {{"type", "string"}}}}}}, {"keys"}), false,
          [](const json& a) { return overlay::Inject(a.at("keys").get<std::vector<std::string>>()); }},
+        {"money_rec", "Money recorder: log the next `calls` inventory transfers / transactions / payments / money HUD updates "
+                      "with their callers (0 = stop); returns the balances now.",
+         Obj({{"calls", Int("0 stops", 300)}}), false,
+         [](const json& a) {
+             NeedNativeCalls();
+             const int n = a.value("calls", 300);
+             auto r = OnScript<std::string>([n](std::string& out) { out = features::MoneyRecArm(n); });
+             return json{{"text", *r}};
+         }},
+        {"bank_add", "Start the bank's \"add\" job (the game's own deposit, in wallet-sized parts).",
+         Obj({{"amount", Int("dollars", 20000)}}), false,
+         [](const json& a) {
+             NeedNativeCalls();
+             const int64_t v = a.value("amount", 20000);
+             auto r = OnScript<std::string>([v](std::string& out) { out = features::BankAddDev(v); });
+             return json{{"text", *r}};
+         }},
+        {"money_inv", "The player's inventory object and its slots (read only).", Obj({}), false,
+         [](const json&) {
+             NeedNativeCalls();
+             auto r = OnScript<std::string>([](std::string& out) { out = features::MoneyInvDump(); });
+             return json{{"text", *r}};
+         }},
         {"text_trace", "Text lookups by key and caller (needs the station name hook): start, then stop to list them with their text.",
          Obj({{"start", Bool("true: start, false: stop and list", true)}}, {"start"}), false,
          [](const json& a) {

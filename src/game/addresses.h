@@ -28,6 +28,19 @@ bool Need(std::initializer_list<const Address*> all, std::string& why);  // fals
 
 // functions
 inline Address inventory_transfer{"inventory_transfer"};  // _INVENTORY_TRANSFER_ITEM's work
+inline Address inventory_move{"inventory_move"};        // (inventory id, &move object): _INVENTORY_MOVE_INVENTORY_ITEM's work
+inline Address inventory_move_tx{"inventory_move_tx"};  // (inventory*, int* out, request*, bool): makes the move transaction
+inline Address bank_new_transaction{"bank_new_transaction"};  // the game's credit, step by step (money.cpp BankAdd)
+inline Address bank_find_slots{"bank_find_slots"};
+inline Address bank_make_change{"bank_make_change"};
+inline Address bank_add_change{"bank_add_change"};
+inline Address bank_free_change{"bank_free_change"};
+inline Address bank_commit{"bank_commit"};
+inline Address game_free{"game_free"};
+inline Address no_item_id{"no_item_id"};  // 16 bytes
+inline Address transaction_base{"transaction_base"};    // base constructor of the inventory transactions (dev recorder)
+inline Address inventory_commit{"inventory_commit"};            // (context index, &request object): commit native 0x3478D513180FEE2F's work
+inline Address inventory_commit_move{"inventory_commit_move"};  // (context*, &move object, out*): ATM deposit / withdraw
 inline Address inventory_transaction{"inventory_transaction"};  // makes an inventory transaction
 inline Address callback_copy{"callback_copy"};  // copies a 16-byte callback
 inline Address callback_destroy{"callback_destroy"};  // does nothing

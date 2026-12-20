@@ -129,6 +129,7 @@ static void OnFrame(int frame) {
     if (N_GET_ATTR_RANK.n && N_SET_ATTR_RANK.n)
         GymStep(ped);
     WalletStep(ped);
+    BankStep();
     lua::Tick();
     RelStep(core::Now());
     ProfileStep(core::Now());
