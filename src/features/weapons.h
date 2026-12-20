@@ -31,12 +31,7 @@ inline std::atomic<int> g_reqWeapon{-1};  // index into g_weapons
 inline std::atomic<bool> g_reqAmmo{false};
 void WeaponGiveStep(Handle ped);
 void FillAmmo(Handle ped, uint32_t weapon);
-// Resting on a weapon in the spawner shows it turning in front of the camera: a real weapon object made by the game's
-// own async create (owned by our script), moved every frame, deleted when the hover moves on or the menu closes.
-inline std::atomic<int> g_weaponHover{-1};
-void WeaponPreviewStep(Handle ped);
-void WeaponPreviewEnd(const char* why);
-bool WeaponPreviewActive();
+
 
 // Rapid fire: extra bullets of the weapon in hand while the trigger is held and the gun really fires.
 // Trigger bot: fires the weapon in hand (the game's own use-weapon task) while you aim at someone.

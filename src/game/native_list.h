@@ -313,6 +313,8 @@ inline Nat N_RELOADING{"PED::IS_PED_RELOADING"};
 inline Nat N_DISCHARGE{"WEAPON::_DISCHARGE_PED_WEAPON"};  // starts the ped's own use-weapon task with the equipped weapon (title+0x4AB6B40, null-checked)
 inline Nat N_CREATE_WEAPON_OBJECT{"WEAPON::_CREATE_WEAPON_OBJECT_ASYNC"};  // 0x90-byte request + cancel + task token (StartWeaponObject)
 inline Nat N_DELETE_OBJECT{"OBJECT::DELETE_OBJECT"};  // (Object*): title+0x19BAF90 resolves it, clears the handle when gone
+inline Nat N_MOD_SLOTS{"VEHICLE::_GET_MOD_SLOTS_FOR_VEHICLE"};  // (veh, &array): title+0x4AAFF30 -> title+0x3816DB0, both null-checked; writes a new game array of slot hashes
+inline Nat N_MOD_ITEMS_IN_SLOT{"VEHICLE::_GET_MOD_ITEMS_IN_SLOT_ON_VEHICLE"};  // (veh, slot, &array): title+0x4AB0620 -> title+0x3817190, null-checked; the parts the car takes in that slot
 
 inline Nat* kAll[] = {&N_PLAYER_PED_ID,
                &N_GET_FRAME_COUNT,
@@ -503,6 +505,8 @@ inline Nat* kAll[] = {&N_PLAYER_PED_ID,
                &N_RELOADING,
                &N_DISCHARGE,
                &N_CREATE_WEAPON_OBJECT,
-               &N_DELETE_OBJECT};
+               &N_DELETE_OBJECT,
+               &N_MOD_SLOTS,
+               &N_MOD_ITEMS_IN_SLOT};
 
 }  // namespace features

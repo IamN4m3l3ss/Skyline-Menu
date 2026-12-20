@@ -108,7 +108,6 @@ static void OnFrame(int frame) {
         SpawnStep();
     }
     PreviewStep(ped, frame);
-    WeaponPreviewStep(ped);
     TrackerStep(frame);
     FlipStep(frame);
     SpeedoStep(ped);
@@ -261,7 +260,7 @@ void Shutdown() {
     // Undo what is applied (a reloaded core starts with everything off), then stop ticking.
     std::string err;
     bool any = MovementActive() || g_clockPaused || g_vehGodFx.on || g_vehSpeedFx.on || g_nitroFx.on || g_tp.stage == 1 || g_pv.stage != 0 ||
-               WeaponPreviewActive() || !g_highlighted.empty() || g_maskPass;
+               !g_highlighted.empty() || g_maskPass;
     for (PedToggle* t : kToggles)
         any |= t->applied;
     if (any) {
@@ -285,7 +284,6 @@ void Shutdown() {
                 g_tp.stage = 0;
                 if (g_pv.stage != 0)
                     PreviewEnd("core unloading");
-                WeaponPreviewEnd(nullptr);
                 GlowClear();
             },
             1000, err);

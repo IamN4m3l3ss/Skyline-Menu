@@ -231,13 +231,7 @@ static void BuildCombatTab(int combat) {
             int page = menu::AddPage(c.label, "Spawn Weapon/" + c.label);
             menu::AddSubmenu(spawn, c.label, "", page).right = [n = in.size()] { return std::to_string(n); };
             for (size_t i : in)
-                menu::AddAction(page, g_weapons[i].name, "", [i] { g_reqWeapon = int(i); }).onHover = [i](bool on) {
-                    int e = int(i);
-                    if (on)
-                        g_weaponHover = e;
-                    else
-                        g_weaponHover.compare_exchange_strong(e, -1);
-                };
+                menu::AddAction(page, g_weapons[i].name, "", [i] { g_reqWeapon = int(i); });
         }
         menu::AddAction(combat, "Fill Ammo", "Weapon in hand" + Missing({&N_AMMO_TYPE, &N_MAX_AMMO, &N_SET_AMMO_BY_TYPE}),
                         [] { g_reqAmmo = true; });

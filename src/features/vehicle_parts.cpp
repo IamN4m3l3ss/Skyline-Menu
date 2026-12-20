@@ -72,7 +72,7 @@ void LocateVehMods() {
     g_vmCheck = true;
 }
 
-static bool VehHasMods(Handle veh) {
+bool VehHasMods(Handle veh) {
     if (!g_vmCheck)
         return false;
     alignas(16) Handle ref = veh;
