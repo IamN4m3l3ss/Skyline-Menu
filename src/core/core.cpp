@@ -9,6 +9,7 @@
 #include "gpu/vk.h"
 #include "menu/overlay.h"
 #include "radio/radio.h"
+#include "radio/apu.h"
 #include "radio/station.h"
 #include "version.h"
 #if SKYLINE_DEV
@@ -94,6 +95,7 @@ bool Start(const host::Loader* l, const char*, size_t) {
     radio::Init();
     overlay::Init();
 #if SKYLINE_DEV
+    apu::Start();
     mcp::Start();
 #endif
     return true;
@@ -103,6 +105,7 @@ void Stop(char** state, size_t* n) {
     core::g_stopping = true;
 #if SKYLINE_DEV
     mcp::Stop();
+    apu::Stop();
 #endif
     vk::Stop();
     overlay::Shutdown();

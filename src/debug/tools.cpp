@@ -1,6 +1,7 @@
 #include "debug/tools.h"
 
 #include "core/core.h"
+#include "radio/apu.h"
 #include "features/money.h"
 #include "features/vehicle_create.h"
 #include "game/calls.h"
@@ -111,6 +112,12 @@ json Reload(const json&) {
 }
 
 // ------------------------------------------------------------------ memory
+json ApuStreams(const json& a) {
+    if (a.contains("mute"))
+        apu::Mute(a["mute"].get<int64_t>());
+    return json::parse(apu::Streams(a.value("seconds", 3.0)));
+}
+
 json ReadMemory(const json& a) {
     const uintptr_t at = Addr(a, "address");
     const size_t size = std::clamp<size_t>(a.value("size", 64), 1, 4096);
@@ -488,6 +495,9 @@ const std::vector<Tool>& All() {
               {"since_seq", Int("only lines after this sequence number", 0)}}),
          true, LogTail},
         {"reload_core", "Load skyline.core.so again (deploy a new one first). Changes Skyline, not the game.", Obj({}), false, Reload},
+        {"apu_streams", "The game's decoded audio streams of the last seconds (id, channels, frames a second, level). "
+         "mute: a stream id whose samples are zeroed (-1 none).",
+         Obj({{"seconds", Int("active within", 3)}, {"mute", Int("stream id, -1 = none", -1)}}), true, ApuStreams},
         {"read_memory", "Read up to 4096 bytes (unreadable memory is an error, never a crash). Formats: hex, u64, pointer, i32, f32.",
          Obj({{"address", Str("title+0xRVA or 0x...")}, {"size", Int("bytes (max 4096)", 64)},
               {"format", {{"type", "string"}, {"enum", {"hex", "u64", "pointer", "i32", "f32"}}, {"default", "hex"}}}},
