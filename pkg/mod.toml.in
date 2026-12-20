@@ -1,0 +1,5 @@
+name = "Skyline"
+version = "VERSION"
+author = "IamN4m3l3ss"
+description = "Mod menu. F9, or RB + D-pad right on a controller."
+library = "skyline.so"

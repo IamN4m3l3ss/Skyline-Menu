@@ -1,0 +1,2701 @@
+{
+"schema":"skyline.vehicles.v1",
+"source":"VISE asset list (MIT): names; classes: game class measured in game + overrides; hashes recomputed (mm3 x64_128 low64, seed 0, lowercase)",
+"classes":[
+{
+"id":"super",
+"label":"Super"
+},
+{
+"id":"sports",
+"label":"Sports"
+},
+{
+"id":"sports_classics",
+"label":"Sports Classics"
+},
+{
+"id":"muscle",
+"label":"Muscle"
+},
+{
+"id":"coupes",
+"label":"Coupes"
+},
+{
+"id":"sedans",
+"label":"Sedans"
+},
+{
+"id":"compacts",
+"label":"Compacts"
+},
+{
+"id":"suvs",
+"label":"SUVs"
+},
+{
+"id":"pickups",
+"label":"Pickups"
+},
+{
+"id":"off_road",
+"label":"Off-Road"
+},
+{
+"id":"vans",
+"label":"Vans"
+},
+{
+"id":"buses",
+"label":"Buses"
+},
+{
+"id":"motorcycles",
+"label":"Motorcycles"
+},
+{
+"id":"bicycles",
+"label":"Bicycles"
+},
+{
+"id":"commercial",
+"label":"Commercial"
+},
+{
+"id":"industrial",
+"label":"Industrial"
+},
+{
+"id":"utility",
+"label":"Utility"
+},
+{
+"id":"emergency",
+"label":"Emergency"
+},
+{
+"id":"military",
+"label":"Military"
+},
+{
+"id":"boats",
+"label":"Boats"
+},
+{
+"id":"helicopters",
+"label":"Helicopters"
+},
+{
+"id":"planes",
+"label":"Planes"
+},
+{
+"id":"other",
+"label":"Other"
+}
+],
+"vehicles":[
+{
+"model":"zorrusso",
+"name":"Granforma Zorrusso",
+"class":"super",
+"hash":"0xE2DB600C92AC9F01",
+"special":false,
+"game_class":7,
+"vise_binary_verified":false
+},
+{
+"model":"italirsx",
+"name":"Grotti Itali RSX",
+"class":"super",
+"hash":"0xFC18EF4CCE88602D",
+"special":false,
+"game_class":7,
+"vise_binary_verified":false
+},
+{
+"model":"tempesta",
+"name":"Pegassi Tempesta",
+"class":"super",
+"hash":"0xC5DFEB180225A12A",
+"special":false,
+"game_class":7,
+"vise_binary_verified":false
+},
+{
+"model":"vitello",
+"name":"Pegassi Vitello",
+"class":"super",
+"hash":"0xB6D4DCD1E5ACCBE0",
+"special":false,
+"game_class":7,
+"vise_binary_verified":false
+},
+{
+"model":"furia",
+"name":"Piccia Furia",
+"class":"super",
+"hash":"0x53A3F4AE497E0C3B",
+"special":false,
+"game_class":7,
+"vise_binary_verified":false
+},
+{
+"model":"emerus",
+"name":"Progen Emerus",
+"class":"super",
+"hash":"0x9132B1FA6B156C7C",
+"special":false,
+"game_class":7,
+"vise_binary_verified":false
+},
+{
+"model":"thrax",
+"name":"Truffade Thrax",
+"class":"super",
+"hash":"0x98616824B640027A",
+"special":false,
+"game_class":7,
+"vise_binary_verified":false
+},
+{
+"model":"buffalo",
+"name":"'07 Bravado Buffalo",
+"class":"sports",
+"hash":"0x4A107770FE63D53A",
+"special":false,
+"game_class":6,
+"vise_binary_verified":false
+},
+{
+"model":"futo",
+"name":"'85 Karin Futo",
+"class":"sports",
+"hash":"0x4C4015FEB328AF2C",
+"special":false,
+"game_class":6,
+"vise_binary_verified":false
+},
+{
+"model":"elegy",
+"name":"'90 Annis Elegy",
+"class":"sports",
+"hash":"0xD3A19CECE719C563",
+"special":false,
+"game_class":6,
+"vise_binary_verified":false
+},
+{
+"model":"paragon",
+"name":"Ascot Paragon",
+"class":"sports",
+"hash":"0xD97CB42A0C5CC67D",
+"special":false,
+"game_class":6,
+"vise_binary_verified":false
+},
+{
+"model":"schafter3",
+"name":"Benefactor Schafter V12",
+"class":"sports",
+"hash":"0x503D4B6178ED53FF",
+"special":false,
+"game_class":6,
+"vise_binary_verified":false
+},
+{
+"model":"banshee",
+"name":"Bravado Banshee",
+"class":"sports",
+"hash":"0x4892BE1F9E76DE37",
+"special":false,
+"game_class":6,
+"vise_binary_verified":false
+},
+{
+"model":"sultan",
+"name":"Emperor Sultan",
+"class":"sports",
+"hash":"0x17E47FD641C94862",
+"special":false,
+"game_class":6,
+"vise_binary_verified":false
+},
+{
+"model":"carbonizzare",
+"name":"Grotti Carbonizzare",
+"class":"sports",
+"hash":"0xAB50F48174204E80",
+"special":false,
+"game_class":6,
+"vise_binary_verified":false
+},
+{
+"model":"coquette",
+"name":"Invetero Coquette",
+"class":"sports",
+"hash":"0xEAAF21F38026627D",
+"special":false,
+"game_class":6,
+"vise_binary_verified":false
+},
+{
+"model":"coquette4",
+"name":"Invetero Coquette D10",
+"class":"sports",
+"hash":"0x96F79E5E3405B7E9",
+"special":false,
+"game_class":6,
+"vise_binary_verified":false
+},
+{
+"model":"comet7",
+"name":"Pfister Comet S2",
+"class":"sports",
+"hash":"0xF061C09618DF81F2",
+"special":false,
+"game_class":6,
+"vise_binary_verified":false
+},
+{
+"model":"growler",
+"name":"Pfister Growler",
+"class":"sports",
+"hash":"0x45F41128D3E3CCE2",
+"special":false,
+"game_class":6,
+"vise_binary_verified":false
+},
+{
+"model":"neon",
+"name":"Pfister Neon",
+"class":"sports",
+"hash":"0xE37CF089BDAFE9F0",
+"special":false,
+"game_class":6,
+"vise_binary_verified":false
+},
+{
+"model":"hermes",
+"name":"'50 Albany Hermes",
+"class":"sports_classics",
+"hash":"0xD15B07BA93B816BD",
+"special":false,
+"game_class":5,
+"vise_binary_verified":false
+},
+{
+"model":"stanier55",
+"name":"'55 Vapid Stanier",
+"class":"sports_classics",
+"hash":"0xE5735C4129014981",
+"special":false,
+"game_class":5,
+"vise_binary_verified":false
+},
+{
+"model":"devanity",
+"name":"'59 Albany Devanity",
+"class":"sports_classics",
+"hash":"0xE0E74980BEB45423",
+"special":false,
+"game_class":3,
+"vise_binary_verified":false
+},
+{
+"model":"sungrazer",
+"name":"'61 Sirius Sungrazer",
+"class":"sports_classics",
+"hash":"0x4491DD0C59FF2889",
+"special":false,
+"game_class":3,
+"vise_binary_verified":false
+},
+{
+"model":"mambagt",
+"name":"'64 Declasse Mamba GT",
+"class":"sports_classics",
+"hash":"0x7BC49229355A3150",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"coquette2",
+"name":"'64 Invetero Coquette",
+"class":"sports_classics",
+"hash":"0xD71B36A1BD18A62C",
+"special":false,
+"game_class":5,
+"vise_binary_verified":false
+},
+{
+"model":"tulip",
+"name":"'72 Declasse Tulip",
+"class":"sports_classics",
+"hash":"0x3D45E1E69EC09232",
+"special":false,
+"game_class":5,
+"vise_binary_verified":false
+},
+{
+"model":"vamos",
+"name":"'74 Declasse Vamos",
+"class":"sports_classics",
+"hash":"0x4D2A4F546914F0A4",
+"special":false,
+"game_class":5,
+"vise_binary_verified":false
+},
+{
+"model":"manana",
+"name":"'77 Albany Manana",
+"class":"sports_classics",
+"hash":"0x3FF96578A9E94CCE",
+"special":false,
+"game_class":5,
+"vise_binary_verified":false
+},
+{
+"model":"tulip2",
+"name":"'78 Declasse Tulip M-100",
+"class":"sports_classics",
+"hash":"0x606B327520962239",
+"special":false,
+"game_class":5,
+"vise_binary_verified":false
+},
+{
+"model":"sentinelclassic2",
+"name":"'85 \u00dcbermacht Sentinel",
+"class":"sports_classics",
+"hash":"0x4956E53AFB9AE09A",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"cometretro",
+"name":"'88 Pfister Comet",
+"class":"sports_classics",
+"hash":"0xD13C87879EDBAE35",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"cheetah2",
+"name":"'95 Grotti Cheetah",
+"class":"sports_classics",
+"hash":"0xA7F6AF9F0637077C",
+"special":false,
+"game_class":5,
+"vise_binary_verified":false
+},
+{
+"model":"infernus2",
+"name":"'96 Pegassi Infernus",
+"class":"sports_classics",
+"hash":"0x541613F9417C82BA",
+"special":false,
+"game_class":5,
+"vise_binary_verified":false
+},
+{
+"model":"wymankitcar",
+"name":"Reynolds Kit Car",
+"class":"sports_classics",
+"hash":"0x4D7D198C1208432D",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"buffalo6",
+"name":"'19 Bravado Buffalo",
+"class":"muscle",
+"hash":"0x006FB8715D528CAE",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"hustler",
+"name":"'32 Vapid Hustler",
+"class":"muscle",
+"hash":"0x2F81C06CC0A606B0",
+"special":false,
+"game_class":4,
+"vise_binary_verified":false
+},
+{
+"model":"slamvan",
+"name":"'56 Vapid Slamvan",
+"class":"muscle",
+"hash":"0xC5101D817A676095",
+"special":false,
+"game_class":4,
+"vise_binary_verified":false
+},
+{
+"model":"buccaneer",
+"name":"'65 Albany Buccaneer",
+"class":"muscle",
+"hash":"0x5E9E7A5F19DC7A1A",
+"special":false,
+"game_class":4,
+"vise_binary_verified":false
+},
+{
+"model":"chino",
+"name":"'65 Dundreary Chino",
+"class":"muscle",
+"hash":"0x6B51DDE796318472",
+"special":false,
+"game_class":4,
+"vise_binary_verified":false
+},
+{
+"model":"dominatorclassic",
+"name":"'65 Vapid Dominator",
+"class":"muscle",
+"hash":"0x5C47104599AA0B25",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"transgressor",
+"name":"'67 Transgressor",
+"class":"muscle",
+"hash":"0x72439F02BA1A9AC3",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"stallion",
+"name":"'68 Classique Stallion",
+"class":"muscle",
+"hash":"0x48AE8B3AD2BCF538",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"gauntlet5",
+"name":"'69 Bravado Gauntlet Custom",
+"class":"muscle",
+"hash":"0x89A0FB6C8537830E",
+"special":false,
+"game_class":4,
+"vise_binary_verified":false
+},
+{
+"model":"deviant",
+"name":"'72 Schyster Deviant",
+"class":"muscle",
+"hash":"0xA6476A758597B199",
+"special":false,
+"game_class":4,
+"vise_binary_verified":false
+},
+{
+"model":"phoenix",
+"name":"'77 Imponte Phoenix",
+"class":"muscle",
+"hash":"0x7D409A35DAD5745B",
+"special":false,
+"game_class":4,
+"vise_binary_verified":false
+},
+{
+"model":"impaler6",
+"name":"'80 Declasse Impaler",
+"class":"muscle",
+"hash":"0x263BED25BE0A4AFA",
+"special":false,
+"game_class":4,
+"vise_binary_verified":false
+},
+{
+"model":"ruiner",
+"name":"'82 Imponte Ruiner",
+"class":"muscle",
+"hash":"0xFD7543F31248CA3A",
+"special":false,
+"game_class":4,
+"vise_binary_verified":false
+},
+{
+"model":"gauntlet4",
+"name":"Bravado Gauntlet Hellfire",
+"class":"muscle",
+"hash":"0x1E4C5B339626C217",
+"special":false,
+"game_class":4,
+"vise_binary_verified":false
+},
+{
+"model":"vigero3",
+"name":"Declasse Vigero ZX Convertible",
+"class":"muscle",
+"hash":"0x30034415462A23E1",
+"special":false,
+"game_class":3,
+"vise_binary_verified":false
+},
+{
+"model":"dominator",
+"name":"Vapid Dominator",
+"class":"muscle",
+"hash":"0x01A1AE9AB2380F78",
+"special":false,
+"game_class":4,
+"vise_binary_verified":false
+},
+{
+"model":"dominator7",
+"name":"Vapid Dominator ASP",
+"class":"muscle",
+"hash":"0xC9B18CF6B7CCF553",
+"special":false,
+"game_class":3,
+"vise_binary_verified":false
+},
+{
+"model":"dominator9",
+"name":"Vapid Dominator GT",
+"class":"muscle",
+"hash":"0x72D7BF7ED381CA0C",
+"special":false,
+"game_class":4,
+"vise_binary_verified":false
+},
+{
+"model":"lasso",
+"name":"'90 Willard Lasso",
+"class":"coupes",
+"hash":"0xEBFC100021CE01E2",
+"special":false,
+"game_class":3,
+"vise_binary_verified":false
+},
+{
+"model":"penumbraff",
+"name":"'97 Maibatsu Penumbra FF",
+"class":"coupes",
+"hash":"0xAB82B7E169E2278E",
+"special":false,
+"game_class":3,
+"vise_binary_verified":false
+},
+{
+"model":"windsor2",
+"name":"Buckingham Windsor Drop",
+"class":"coupes",
+"hash":"0xE35F4C932B2E9C3F",
+"special":false,
+"game_class":3,
+"vise_binary_verified":false
+},
+{
+"model":"sugoi",
+"name":"Dinka Sugoi",
+"class":"coupes",
+"hash":"0x370BE17E0B6B7ED5",
+"special":false,
+"game_class":3,
+"vise_binary_verified":false
+},
+{
+"model":"vectre",
+"name":"Emperor Vectre",
+"class":"coupes",
+"hash":"0xCAD62DB35E82D608",
+"special":false,
+"game_class":3,
+"vise_binary_verified":false
+},
+{
+"model":"fr36",
+"name":"Fathom FR36",
+"class":"coupes",
+"hash":"0xD8AD81C94214C243",
+"special":false,
+"game_class":3,
+"vise_binary_verified":false
+},
+{
+"model":"penumbra",
+"name":"Maibatsu Penumbra",
+"class":"coupes",
+"hash":"0xF213540D1A44A7F7",
+"special":false,
+"game_class":3,
+"vise_binary_verified":false
+},
+{
+"model":"drafter",
+"name":"Obey 8F Drafter",
+"class":"coupes",
+"hash":"0x23C17EE8ED35894A",
+"special":false,
+"game_class":3,
+"vise_binary_verified":false
+},
+{
+"model":"zion2",
+"name":"\u00dcbermacht APOC",
+"class":"coupes",
+"hash":"0x460AE9E4BC7992D1",
+"special":false,
+"game_class":3,
+"vise_binary_verified":false
+},
+{
+"model":"cypher",
+"name":"\u00dcbermacht Cypher",
+"class":"coupes",
+"hash":"0x321B763D05866BAD",
+"special":false,
+"game_class":3,
+"vise_binary_verified":false
+},
+{
+"model":"meritlx",
+"name":"'20 Declasse Impaler",
+"class":"sedans",
+"hash":"0xD955DFF62D34D472",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"parkland",
+"name":"'71 Declasse Parkland",
+"class":"sedans",
+"hash":"0xB0BE6E84D970FC62",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"emperor",
+"name":"'85 Albany Emperor",
+"class":"sedans",
+"hash":"0x8DB3B5E206EACA67",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"woodland",
+"name":"'85 Schyster Woodland",
+"class":"sedans",
+"hash":"0x78BDE0055076A5DE",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"grouse",
+"name":"'92 Willard Grouse",
+"class":"sedans",
+"hash":"0xD9B8ECE077B55D68",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"arcturus",
+"name":"'93 Dundreary Arcturus",
+"class":"sedans",
+"hash":"0x6CA96923A869BA29",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"impaler5",
+"name":"'95 Declasse Impaler SZ",
+"class":"sedans",
+"hash":"0xA8F68CE7E46E0D83",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"stanier",
+"name":"'98 Vapid Stanier",
+"class":"sedans",
+"hash":"0x72373068D9E0599E",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"primo",
+"name":"Albany Primo",
+"class":"sedans",
+"hash":"0x334A71C4C0F2E29E",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"vstr",
+"name":"Albany V-STR",
+"class":"sedans",
+"hash":"0xFD47A5EC186F2E11",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"schafters",
+"name":"Benefactor Schafter S",
+"class":"sedans",
+"hash":"0xFC18BB001EEEAB2F",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"schutzen",
+"name":"Benefactor Schutzen",
+"class":"sedans",
+"hash":"0x2334AD44ED971FF4",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"greta",
+"name":"BF Greta",
+"class":"sedans",
+"hash":"0x1A57DBC37E9F7092",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"bogan",
+"name":"Bravado Bogan",
+"class":"sedans",
+"hash":"0xF2AE22B4FF884488",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"chavosxs",
+"name":"Dinka Chavos XS",
+"class":"sedans",
+"hash":"0x08B52B6B0C6D8F2C",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"asterope2",
+"name":"Karin Asterope GZ",
+"class":"sedans",
+"hash":"0x3E06C57806FDECD2",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"intruder",
+"name":"Karin Intruder",
+"class":"sedans",
+"hash":"0xF859BABFBA9680C7",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"animus",
+"name":"Obey Animus",
+"class":"sedans",
+"hash":"0xDA58F0E6EFC40711",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"tailgater2",
+"name":"Obey Tailgater S",
+"class":"sedans",
+"hash":"0x973E6181F0D879DD",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"jugular",
+"name":"Ocelot Jugular",
+"class":"sedans",
+"hash":"0x910B1F8191B0BE04",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"pmp700",
+"name":"Schyster PMP 700",
+"class":"sedans",
+"hash":"0x3907B800D6180FB1",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"willard",
+"name":"Transient",
+"class":"sedans",
+"hash":"0xB30F87FE30CA5AC0",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"lowline",
+"name":"Vapid Lowline",
+"class":"sedans",
+"hash":"0xE72C86983FEF4C16",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"stanierg2",
+"name":"Vapid Stanier G2",
+"class":"sedans",
+"hash":"0xBF0A70C52349C98F",
+"special":false,
+"game_class":1,
+"vise_binary_verified":true
+},
+{
+"model":"blista2",
+"name":"'85 Dinka Blista",
+"class":"compacts",
+"hash":"0x2C2AED8CDC208C27",
+"special":false,
+"game_class":0,
+"vise_binary_verified":false
+},
+{
+"model":"feroci",
+"name":"'98 Karin Feroci",
+"class":"compacts",
+"hash":"0x096412BE222F408B",
+"special":false,
+"game_class":0,
+"vise_binary_verified":false
+},
+{
+"model":"raiden",
+"name":"Coil Raiden",
+"class":"compacts",
+"hash":"0xF2126B1FE8E6E83C",
+"special":false,
+"game_class":0,
+"vise_binary_verified":false
+},
+{
+"model":"akane",
+"name":"Declasse Akane",
+"class":"compacts",
+"hash":"0x81C17FD1616D25F4",
+"special":false,
+"game_class":0,
+"vise_binary_verified":true
+},
+{
+"model":"patriot3",
+"name":"'92 Mammoth Patriot",
+"class":"suvs",
+"hash":"0x4F973E5E23201EB3",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"hellion",
+"name":"'95 Annis Hellion",
+"class":"suvs",
+"hash":"0xFDF0D712CD97F52C",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"cavalcade3",
+"name":"Albany Cavalcade XL",
+"class":"suvs",
+"hash":"0xE10EC77986103679",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"dubsta",
+"name":"Benefactor Dubsta",
+"class":"suvs",
+"hash":"0x2E0B7176D1978A5C",
+"special":false,
+"game_class":29,
+"vise_binary_verified":false
+},
+{
+"model":"xls",
+"name":"Benefactor XLS",
+"class":"suvs",
+"hash":"0x4BAA0F622BBAB2AD",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"dorado",
+"name":"Bravado Dorado",
+"class":"suvs",
+"hash":"0x109C27150483CB0F",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"gresleyxt",
+"name":"Bravado Gresley XT",
+"class":"suvs",
+"hash":"0x879E06ECBD2569E2",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"jubilee",
+"name":"Buckingham Jubilee",
+"class":"suvs",
+"hash":"0xDFEDAFE6AF0544CA",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"mesa",
+"name":"Canis Mesa",
+"class":"suvs",
+"hash":"0xBFB1B6CF400D352A",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"granger",
+"name":"Declasse Granger",
+"class":"suvs",
+"hash":"0x1226EFAFEE3CCE80",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"granger3600lx",
+"name":"Declasse Granger 3600LX",
+"class":"suvs",
+"hash":"0xEAA63C6E490A96D5",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"landstalker2",
+"name":"Dundreary Landstalker XL",
+"class":"suvs",
+"hash":"0x0969E976D376E60B",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"baller2",
+"name":"Gallivanter Baller",
+"class":"suvs",
+"hash":"0xAC66DA55BED1EB5F",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"baller8",
+"name":"Gallivanter Baller ST-D",
+"class":"suvs",
+"hash":"0x40992EE4E6B8203D",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"allander",
+"name":"Karin Allander",
+"class":"suvs",
+"hash":"0xF6A2671DB763F034",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"toros",
+"name":"Pegassi Toros",
+"class":"suvs",
+"hash":"0xA01897A6CC17886A",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"astron",
+"name":"Pfister Astron",
+"class":"suvs",
+"hash":"0x233129AD7F008CCF",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"aleutian",
+"name":"Vapid Aleutian",
+"class":"suvs",
+"hash":"0x96CED66C211414ED",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"marshall",
+"name":"Vapid Marshall",
+"class":"suvs",
+"hash":"0x218ED6596DF2B209",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"montagne",
+"name":"Vapid Montagne",
+"class":"suvs",
+"hash":"0xAB8A9425D879B1C4",
+"special":false,
+"game_class":4,
+"vise_binary_verified":false
+},
+{
+"model":"montagnexl",
+"name":"Vapid Montagne XL",
+"class":"suvs",
+"hash":"0xA50F1E0137DD851F",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"reblagts",
+"name":"\u00dcbermacht Rebla GTS",
+"class":"suvs",
+"hash":"0x98DF87F7F6F8963D",
+"special":false,
+"game_class":2,
+"vise_binary_verified":false
+},
+{
+"model":"declasse500",
+"name":"'55 Declasse Bobcat 500",
+"class":"pickups",
+"hash":"0xB9B9435DF4F32CE5",
+"special":false,
+"game_class":29,
+"vise_binary_verified":false
+},
+{
+"model":"yosemite",
+"name":"'67 Declasse Yosemite",
+"class":"pickups",
+"hash":"0x3A3B70BC9FAEDEE9",
+"special":false,
+"game_class":4,
+"vise_binary_verified":true
+},
+{
+"model":"ganado",
+"name":"'70 Vapid Ganado",
+"class":"pickups",
+"hash":"0x65A46D35B8A9CFAD",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"reclaimerclassic",
+"name":"'70 Vapid Reclaimer",
+"class":"pickups",
+"hash":"0x272CFEA2B47C0A26",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"riataclassic",
+"name":"'70 Vapid Riata",
+"class":"pickups",
+"hash":"0xFD9FB6022CD2E727",
+"special":false,
+"game_class":29,
+"vise_binary_verified":false
+},
+{
+"model":"picador",
+"name":"'72 Declasse Picador",
+"class":"pickups",
+"hash":"0x0BF60E4074345147",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"walton",
+"name":"'81 Declasse Walton",
+"class":"pickups",
+"hash":"0xB74B3DC9EF39491E",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"crawler",
+"name":"'82 Canis Crawler",
+"class":"pickups",
+"hash":"0xAEBBE86DFF3FAC68",
+"special":false,
+"game_class":29,
+"vise_binary_verified":false
+},
+{
+"model":"bobcatxl",
+"name":"'84 Declasse Bobcat XL",
+"class":"pickups",
+"hash":"0x5003005B5D442414",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"rebel",
+"name":"'84 Karin Rebel",
+"class":"pickups",
+"hash":"0xE6D023B848F1A02C",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"rancher",
+"name":"'86 Declasse Rancher",
+"class":"pickups",
+"hash":"0xFDC2384703533C75",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"bison4",
+"name":"'95 Bravado Bison",
+"class":"pickups",
+"hash":"0x6034E585C058FD02",
+"special":false,
+"game_class":29,
+"vise_binary_verified":false
+},
+{
+"model":"bison900",
+"name":"'95 Bravado Bison 900",
+"class":"pickups",
+"hash":"0x9F29DF31FB88898F",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"bison",
+"name":"Bravado Bison",
+"class":"pickups",
+"hash":"0x81BDC927EE9C8D03",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"bison1800",
+"name":"Bravado Bison 1800",
+"class":"pickups",
+"hash":"0x090032E09079F6FE",
+"special":false,
+"game_class":28,
+"vise_binary_verified":true
+},
+{
+"model":"bison3800",
+"name":"Bravado Bison 3800",
+"class":"pickups",
+"hash":"0x8F3AF4A6D6096AE5",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"kamacho",
+"name":"Canis Kamacho",
+"class":"pickups",
+"hash":"0x42DC813EB4C33611",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"yosemite1500",
+"name":"Declasse Yosemite 1500",
+"class":"pickups",
+"hash":"0x896C98E9E590C2EB",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"contender",
+"name":"Karin Contender",
+"class":"pickups",
+"hash":"0xDEAC79748CD8CB2C",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"caracara4x4",
+"name":"Vapid Caracara 4x4",
+"class":"pickups",
+"hash":"0x72FF33CB56CBAFCB",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"montagnepu",
+"name":"Vapid Montagne Pickup",
+"class":"pickups",
+"hash":"0xF8725D4D916C3935",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"reclaimer",
+"name":"Vapid Reclaimer",
+"class":"pickups",
+"hash":"0x2C53994D504CB073",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"riata",
+"name":"Vapid Riata",
+"class":"pickups",
+"hash":"0x1798B68C10F9C5D6",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"sandking_4dr",
+"name":"Vapid Sandking XL",
+"class":"pickups",
+"hash":"0x5414B212485DF7C9",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"sandkingxt",
+"name":"Vapid Sandking XT",
+"class":"pickups",
+"hash":"0x0BC314DB3E5FF14F",
+"special":false,
+"game_class":29,
+"vise_binary_verified":true
+},
+{
+"model":"dominatorbuggy",
+"name":"'67 Dominator Buggy",
+"class":"off_road",
+"hash":"0x10B562DEC1E138AA",
+"special":false,
+"game_class":1,
+"vise_binary_verified":false
+},
+{
+"model":"bfinjection4",
+"name":"'73 Injection",
+"class":"off_road",
+"hash":"0xE1548070616D0EAA",
+"special":false,
+"game_class":9,
+"vise_binary_verified":false
+},
+{
+"model":"bandito",
+"name":"'77 BF Bandito",
+"class":"off_road",
+"hash":"0xAE4C6DB4025AB2FE",
+"special":false,
+"game_class":9,
+"vise_binary_verified":false
+},
+{
+"model":"swamp",
+"name":"Bravado Swamp Blaster",
+"class":"off_road",
+"hash":"0x1064EA864C37F874",
+"special":false,
+"game_class":9,
+"vise_binary_verified":true
+},
+{
+"model":"verus",
+"name":"Dinka Verus",
+"class":"off_road",
+"hash":"0x4B82320CC5293143",
+"special":false,
+"game_class":10,
+"vise_binary_verified":false
+},
+{
+"model":"blast",
+"name":"Mer-Can Blast",
+"class":"off_road",
+"hash":"0xFDA9BEA1D416F987",
+"special":false,
+"game_class":10,
+"vise_binary_verified":true
+},
+{
+"model":"outlaw",
+"name":"Mer-Can Outlaw",
+"class":"off_road",
+"hash":"0x047F7E807B407545",
+"special":false,
+"game_class":9,
+"vise_binary_verified":false
+},
+{
+"model":"blazer4",
+"name":"Nagasaki Street Blazer",
+"class":"off_road",
+"hash":"0xF72D33977C9E3BBB",
+"special":false,
+"game_class":9,
+"vise_binary_verified":false
+},
+{
+"model":"guardiantx2",
+"name":"Vapid Guardian TX2",
+"class":"off_road",
+"hash":"0xA3BA78A119B73731",
+"special":false,
+"game_class":9,
+"vise_binary_verified":false
+},
+{
+"model":"youga2",
+"name":"'74 Bravado Youga",
+"class":"vans",
+"hash":"0x9694FFEC76339500",
+"special":false,
+"game_class":12,
+"vise_binary_verified":false
+},
+{
+"model":"journey",
+"name":"'78 Osprey Journey",
+"class":"vans",
+"hash":"0x21D5061307A28EDC",
+"special":false,
+"game_class":12,
+"vise_binary_verified":false
+},
+{
+"model":"yougaxl",
+"name":"'79 Bravado Youga XL",
+"class":"vans",
+"hash":"0x96E180FBD7265F71",
+"special":false,
+"game_class":12,
+"vise_binary_verified":false
+},
+{
+"model":"moocher",
+"name":"'83 Willard Moocher",
+"class":"vans",
+"hash":"0x071F190F26C024CC",
+"special":false,
+"game_class":12,
+"vise_binary_verified":true
+},
+{
+"model":"trotter",
+"name":"'95 Willard Trotter",
+"class":"vans",
+"hash":"0x2559BA9E0E35B891",
+"special":false,
+"game_class":17,
+"vise_binary_verified":false
+},
+{
+"model":"burrito",
+"name":"'98 Declasse Burrito",
+"class":"vans",
+"hash":"0x6D2E53BDC0867BE1",
+"special":false,
+"game_class":12,
+"vise_binary_verified":false
+},
+{
+"model":"spritz",
+"name":"Benefactor Spritz",
+"class":"vans",
+"hash":"0xCECE28CC3ED61D3E",
+"special":false,
+"game_class":12,
+"vise_binary_verified":false
+},
+{
+"model":"minivan",
+"name":"Bravado Sojourn",
+"class":"vans",
+"hash":"0xAFB9906D03F76A66",
+"special":false,
+"game_class":12,
+"vise_binary_verified":false
+},
+{
+"model":"boxville",
+"name":"Brute Boxville",
+"class":"vans",
+"hash":"0xEFBDE46D13A6E565",
+"special":false,
+"game_class":12,
+"vise_binary_verified":false
+},
+{
+"model":"taco",
+"name":"Brute Taco Van",
+"class":"vans",
+"hash":"0x17CBD2686317A450",
+"special":false,
+"game_class":12,
+"vise_binary_verified":false
+},
+{
+"model":"vivanite",
+"name":"Karin Vivanite",
+"class":"vans",
+"hash":"0xBCAF15C845737BDD",
+"special":false,
+"game_class":12,
+"vise_binary_verified":false
+},
+{
+"model":"rumpo",
+"name":"Vapid Rumpo",
+"class":"vans",
+"hash":"0xF1F7FF01F23FE089",
+"special":false,
+"game_class":12,
+"vise_binary_verified":false
+},
+{
+"model":"shifter",
+"name":"Vapid Shifter",
+"class":"vans",
+"hash":"0x72B512241F9BB986",
+"special":false,
+"game_class":12,
+"vise_binary_verified":false
+},
+{
+"model":"speedo",
+"name":"Vapid Speedo",
+"class":"vans",
+"hash":"0xFBE64412FD712CE6",
+"special":false,
+"game_class":12,
+"vise_binary_verified":false
+},
+{
+"model":"voyager",
+"name":"Voyager",
+"class":"vans",
+"hash":"0x2D3AD15FD56BCBC0",
+"special":false,
+"game_class":11,
+"vise_binary_verified":false
+},
+{
+"model":"rentalbus",
+"name":"Brute Rental Bus",
+"class":"buses",
+"hash":"0x8FDCF2BD589C7CA0",
+"special":false,
+"game_class":17,
+"vise_binary_verified":true
+},
+{
+"model":"shuttle",
+"name":"Vapid Shuttle",
+"class":"buses",
+"hash":"0xC38702A78B32861B",
+"special":false,
+"game_class":12,
+"vise_binary_verified":false
+},
+{
+"model":"airbus",
+"name":"Whiffler Airport Bus",
+"class":"buses",
+"hash":"0xEEBAE6AD3830E800",
+"special":false,
+"game_class":17,
+"vise_binary_verified":true
+},
+{
+"model":"bus2",
+"name":"Whiffler Bus",
+"class":"buses",
+"hash":"0x684A6B97B6B0AC27",
+"special":false,
+"game_class":17,
+"vise_binary_verified":true
+},
+{
+"model":"coach",
+"name":"Whiffler Dashound",
+"class":"buses",
+"hash":"0x49BCB0CD2D5CEE43",
+"special":false,
+"game_class":17,
+"vise_binary_verified":true
+},
+{
+"model":"enduro",
+"name":"'72 Dinka Enduro",
+"class":"motorcycles",
+"hash":"0xC63881012176A9D4",
+"special":false,
+"game_class":8,
+"vise_binary_verified":false
+},
+{
+"model":"cliffhanger",
+"name":"'72 Western Cliffhanger",
+"class":"motorcycles",
+"hash":"0x0664E3ECEF2012C2",
+"special":false,
+"game_class":8,
+"vise_binary_verified":false
+},
+{
+"model":"double",
+"name":"Dinka Double-T",
+"class":"motorcycles",
+"hash":"0xBBE573F0B7DA49A8",
+"special":false,
+"game_class":8,
+"vise_binary_verified":false
+},
+{
+"model":"avarus",
+"name":"LCC Avarus",
+"class":"motorcycles",
+"hash":"0x94A0AD092C470C9D",
+"special":false,
+"game_class":8,
+"vise_binary_verified":false
+},
+{
+"model":"manchez",
+"name":"Maibatsu Manchez",
+"class":"motorcycles",
+"hash":"0x502184DCCEADEC47",
+"special":false,
+"game_class":8,
+"vise_binary_verified":false
+},
+{
+"model":"sanchez",
+"name":"Maibatsu Sanchez",
+"class":"motorcycles",
+"hash":"0x10D323D555AC74DB",
+"special":false,
+"game_class":8,
+"vise_binary_verified":true
+},
+{
+"model":"carbonrs",
+"name":"Nagasaki Carbon RS",
+"class":"motorcycles",
+"hash":"0x736D06980A834213",
+"special":false,
+"game_class":8,
+"vise_binary_verified":false
+},
+{
+"model":"nimbe",
+"name":"Nagasaki Nimbe",
+"class":"motorcycles",
+"hash":"0xA4E829B7E368EF47",
+"special":false,
+"game_class":8,
+"vise_binary_verified":false
+},
+{
+"model":"sfb1000",
+"name":"Nagasaki SFB 1000",
+"class":"motorcycles",
+"hash":"0x074C429DDE950BC5",
+"special":false,
+"game_class":8,
+"vise_binary_verified":false
+},
+{
+"model":"alvinov1",
+"name":"Principe Alvino V1",
+"class":"motorcycles",
+"hash":"0x303FCE14BF767611",
+"special":false,
+"game_class":8,
+"vise_binary_verified":false
+},
+{
+"model":"esskey",
+"name":"Principe Esskey",
+"class":"motorcycles",
+"hash":"0x87B6C9B709DD0B2F",
+"special":false,
+"game_class":8,
+"vise_binary_verified":false
+},
+{
+"model":"lectro",
+"name":"Principe Lectro",
+"class":"motorcycles",
+"hash":"0x3E6C5CF47EB6609D",
+"special":false,
+"game_class":8,
+"vise_binary_verified":false
+},
+{
+"model":"pulsebike",
+"name":"Pulsebike",
+"class":"motorcycles",
+"hash":"0x036FE6FD0A3959A0",
+"special":false,
+"game_class":8,
+"vise_binary_verified":false
+},
+{
+"model":"eboost",
+"name":"Shift-E FAN-E",
+"class":"motorcycles",
+"hash":"0x8EA8FC103C513F9A",
+"special":false,
+"game_class":8,
+"vise_binary_verified":true
+},
+{
+"model":"ragno",
+"name":"Taci Ragno",
+"class":"motorcycles",
+"hash":"0x5CC62112F58B4E42",
+"special":false,
+"game_class":8,
+"vise_binary_verified":false
+},
+{
+"model":"nightblade2",
+"name":"Western Nightblade",
+"class":"motorcycles",
+"hash":"0xA31EFFE428B7274C",
+"special":false,
+"game_class":8,
+"vise_binary_verified":false
+},
+{
+"model":"sovereign107",
+"name":"Western Sovereign 107",
+"class":"motorcycles",
+"hash":"0x9E726DFFC8D22DEC",
+"special":false,
+"game_class":8,
+"vise_binary_verified":false
+},
+{
+"model":"zombieb",
+"name":"Western Zombie Bobber",
+"class":"motorcycles",
+"hash":"0xABC6A0AF403D7B74",
+"special":false,
+"game_class":8,
+"vise_binary_verified":false
+},
+{
+"model":"fcr",
+"name":"\u00dcbermacht FCR 1000",
+"class":"motorcycles",
+"hash":"0xC7F646CD87F9A2F4",
+"special":false,
+"game_class":8,
+"vise_binary_verified":false
+},
+{
+"model":"aphid",
+"name":"Bravado Aphid",
+"class":"bicycles",
+"hash":"0x64C00B97DCD65192",
+"special":false,
+"game_class":13,
+"vise_binary_verified":false
+},
+{
+"model":"erode",
+"name":"Del Perro Erode",
+"class":"bicycles",
+"hash":"0x80E3E11FE143AFD4",
+"special":false,
+"game_class":13,
+"vise_binary_verified":false
+},
+{
+"model":"scorcher",
+"name":"Del Perro Scorcher",
+"class":"bicycles",
+"hash":"0xB8A9409BD69C586C",
+"special":false,
+"game_class":13,
+"vise_binary_verified":false
+},
+{
+"model":"tribike",
+"name":"Endurex Aerobike",
+"class":"bicycles",
+"hash":"0xC6886898E7AAE4AF",
+"special":false,
+"game_class":13,
+"vise_binary_verified":false
+},
+{
+"model":"bmx",
+"name":"Tuff BMX",
+"class":"bicycles",
+"hash":"0x70D54E4D43616BCB",
+"special":false,
+"game_class":13,
+"vise_binary_verified":false
+},
+{
+"model":"cruiser",
+"name":"Walter Cruiser",
+"class":"bicycles",
+"hash":"0xC90B5928E300DA7F",
+"special":false,
+"game_class":13,
+"vise_binary_verified":false
+},
+{
+"model":"crusher",
+"name":"Walter Crusher",
+"class":"bicycles",
+"hash":"0x475005FA83394E3E",
+"special":false,
+"game_class":13,
+"vise_binary_verified":false
+},
+{
+"model":"lombike",
+"name":"Walter Lombike",
+"class":"bicycles",
+"hash":"0x51FE21298AB08763",
+"special":false,
+"game_class":13,
+"vise_binary_verified":false
+},
+{
+"model":"phantom3",
+"name":"'81 JoBuilt Phantom Custom",
+"class":"commercial",
+"hash":"0xEFA16C1FC306C197",
+"special":false,
+"game_class":20,
+"vise_binary_verified":true
+},
+{
+"model":"benson",
+"name":"'97 Interstate Benson",
+"class":"commercial",
+"hash":"0xB1AABBE379E6C06B",
+"special":false,
+"game_class":20,
+"vise_binary_verified":false
+},
+{
+"model":"stockade",
+"name":"'99 Interstate Stockade",
+"class":"commercial",
+"hash":"0xBD6121AD56729DC4",
+"special":false,
+"game_class":20,
+"vise_binary_verified":true
+},
+{
+"model":"biff",
+"name":"Cartright Biff",
+"class":"commercial",
+"hash":"0xDDEF8843112B2F92",
+"special":false,
+"game_class":20,
+"vise_binary_verified":false
+},
+{
+"model":"hauler",
+"name":"Cartright Hauler",
+"class":"commercial",
+"hash":"0xA2D98D0BFF75BABB",
+"special":false,
+"game_class":20,
+"vise_binary_verified":true
+},
+{
+"model":"wastelander",
+"name":"HVY Wastelander",
+"class":"commercial",
+"hash":"0x37BBC46694970469",
+"special":false,
+"game_class":20,
+"vise_binary_verified":false
+},
+{
+"model":"mb210",
+"name":"JoBuilt MB2-10",
+"class":"commercial",
+"hash":"0x449A8943A9DA8B26",
+"special":false,
+"game_class":20,
+"vise_binary_verified":true
+},
+{
+"model":"iota",
+"name":"Maibatsu Iota",
+"class":"commercial",
+"hash":"0x585D8E38D55ED8B4",
+"special":false,
+"game_class":20,
+"vise_binary_verified":false
+},
+{
+"model":"mule",
+"name":"Maibatsu Mule",
+"class":"commercial",
+"hash":"0x2E5F37F8732E594F",
+"special":false,
+"game_class":20,
+"vise_binary_verified":false
+},
+{
+"model":"packer",
+"name":"MTL Packer",
+"class":"commercial",
+"hash":"0xD9DFB2A33DCC6CD0",
+"special":false,
+"game_class":20,
+"vise_binary_verified":true
+},
+{
+"model":"digger",
+"name":"B3000 Excavator",
+"class":"industrial",
+"hash":"0xC5D7B9CD1CA9D5DE",
+"special":false,
+"game_class":10,
+"vise_binary_verified":true
+},
+{
+"model":"tiptruck",
+"name":"Declasse D7700",
+"class":"industrial",
+"hash":"0x81641535832FBD74",
+"special":false,
+"game_class":10,
+"vise_binary_verified":false
+},
+{
+"model":"dump",
+"name":"Dump",
+"class":"industrial",
+"hash":"0x14A504B2366C4081",
+"special":false,
+"game_class":10,
+"vise_binary_verified":true
+},
+{
+"model":"bulldozer",
+"name":"HVY Bulldozer",
+"class":"industrial",
+"hash":"0xDB4399E43A1C19DE",
+"special":false,
+"game_class":10,
+"vise_binary_verified":true
+},
+{
+"model":"rubble",
+"name":"JoBuilt Rubble",
+"class":"industrial",
+"hash":"0xA8E5B3B75595F855",
+"special":false,
+"game_class":10,
+"vise_binary_verified":false
+},
+{
+"model":"forklift",
+"name":"Lifta",
+"class":"industrial",
+"hash":"0x1E24E10BAA8F013A",
+"special":false,
+"game_class":11,
+"vise_binary_verified":true
+},
+{
+"model":"crane",
+"name":"MTL CR5013",
+"class":"industrial",
+"hash":"0xF93024C990FA5BEE",
+"special":false,
+"game_class":10,
+"vise_binary_verified":true
+},
+{
+"model":"muckspreader",
+"name":"Mucker",
+"class":"industrial",
+"hash":"0xF3482F1C2BBA4F6F",
+"special":false,
+"game_class":10,
+"vise_binary_verified":false
+},
+{
+"model":"telehandler",
+"name":"TH42 Telehandler",
+"class":"industrial",
+"hash":"0xE335F1738A073FEB",
+"special":false,
+"game_class":11,
+"vise_binary_verified":true
+},
+{
+"model":"golfcarthotrod",
+"name":"'32 Vapid Golfer",
+"class":"utility",
+"hash":"0xB59FFDA014CF5C1A",
+"special":false,
+"game_class":4,
+"vise_binary_verified":false
+},
+{
+"model":"towtruck",
+"name":"'80 Interstate Yankee",
+"class":"utility",
+"hash":"0x3F0D910B190DB6FC",
+"special":false,
+"game_class":11,
+"vise_binary_verified":false
+},
+{
+"model":"caddy2",
+"name":"'82 Maibatsu Caddy",
+"class":"utility",
+"hash":"0xB961DE72C18EDF77",
+"special":false,
+"game_class":11,
+"vise_binary_verified":false
+},
+{
+"model":"tractor2",
+"name":"'99 Jack Sheepe Fieldmaster",
+"class":"utility",
+"hash":"0x384976E3228FB145",
+"special":false,
+"game_class":11,
+"vise_binary_verified":false
+},
+{
+"model":"ripley",
+"name":"Brute Ripley",
+"class":"utility",
+"hash":"0x61E7A0A5901B7F5C",
+"special":false,
+"game_class":11,
+"vise_binary_verified":false
+},
+{
+"model":"furrowtc2350",
+"name":"Furrow TC 2350",
+"class":"utility",
+"hash":"0xEF09B242B682B9A9",
+"special":false,
+"game_class":11,
+"vise_binary_verified":false
+},
+{
+"model":"airtug",
+"name":"HVY Airtug",
+"class":"utility",
+"hash":"0xF5CCDB992CA0BFD0",
+"special":false,
+"game_class":11,
+"vise_binary_verified":true
+},
+{
+"model":"caddy",
+"name":"Maibatsu Caddy",
+"class":"utility",
+"hash":"0x7859CDC26928CE2D",
+"special":false,
+"game_class":11,
+"vise_binary_verified":true
+},
+{
+"model":"sprayer",
+"name":"Sprayer",
+"class":"utility",
+"hash":"0x87B4C6DC5B0F23AE",
+"special":false,
+"game_class":11,
+"vise_binary_verified":true
+},
+{
+"model":"spreader",
+"name":"Spreader",
+"class":"utility",
+"hash":"0x93081C85322F5E40",
+"special":false,
+"game_class":11,
+"vise_binary_verified":false
+},
+{
+"model":"riot",
+"name":"Brute Police Riot",
+"class":"emergency",
+"hash":"0x0BB9FDEFC4BDE3DB",
+"special":false,
+"game_class":18,
+"vise_binary_verified":false
+},
+{
+"model":"ambulance",
+"name":"Declasse Ambulance",
+"class":"emergency",
+"hash":"0x3B0670BEA7102573",
+"special":false,
+"game_class":18,
+"vise_binary_verified":true
+},
+{
+"model":"ambulance2",
+"name":"Interstate Ambulance",
+"class":"emergency",
+"hash":"0x4987C27AFC041E6D",
+"special":false,
+"game_class":18,
+"vise_binary_verified":false
+},
+{
+"model":"firetruk2",
+"name":"MTL Pumper",
+"class":"emergency",
+"hash":"0x9F174535F0776A5B",
+"special":false,
+"game_class":18,
+"vise_binary_verified":false
+},
+{
+"model":"apc",
+"name":"Hauners APC",
+"class":"military",
+"hash":"0x3E44C05A19E2EBBD",
+"special":false,
+"game_class":19,
+"vise_binary_verified":true
+},
+{
+"model":"brigade",
+"name":"Hauners Brigade",
+"class":"military",
+"hash":"0x813B4B530E463889",
+"special":false,
+"game_class":20,
+"vise_binary_verified":true
+},
+{
+"model":"rhino",
+"name":"Hauners Rhino Tank",
+"class":"military",
+"hash":"0x833F7939ECB6A4E3",
+"special":false,
+"game_class":19,
+"vise_binary_verified":true
+},
+{
+"model":"ridgway",
+"name":"Hauners Ridgway",
+"class":"military",
+"hash":"0x4F0A932DE35A0E73",
+"special":false,
+"game_class":19,
+"vise_binary_verified":false
+},
+{
+"model":"airgator",
+"name":"Airgator Airboat 09",
+"class":"boats",
+"hash":"0x10880FEC5B245C35",
+"special":false,
+"game_class":14,
+"vise_binary_verified":true
+},
+{
+"model":"blade500",
+"name":"Blade 500",
+"class":"boats",
+"hash":"0x0AF5430C4343839E",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"bombora",
+"name":"Bombora S23 CCS",
+"class":"boats",
+"hash":"0xC82C4ABAAC7897A2",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"calder",
+"name":"Calder CB69",
+"class":"boats",
+"hash":"0x7929BE798B1D0469",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"dibnah",
+"name":"Calder Dibnah",
+"class":"boats",
+"hash":"0x253F459366E7DC59",
+"special":false,
+"game_class":14,
+"vise_binary_verified":true
+},
+{
+"model":"marquis",
+"name":"Calder Marquis",
+"class":"boats",
+"hash":"0xBACEFD457E065833",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"shasa",
+"name":"Calder Shasa",
+"class":"boats",
+"hash":"0x59428F74A4FF74E6",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"torlan",
+"name":"Calder Torlan",
+"class":"boats",
+"hash":"0x132AA45AE110FEDB",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"yakuruna",
+"name":"Calder Yakuruna",
+"class":"boats",
+"hash":"0x13BE53D008CE965F",
+"special":false,
+"game_class":14,
+"vise_binary_verified":true
+},
+{
+"model":"clarion",
+"name":"Clarion",
+"class":"boats",
+"hash":"0xE8C66FF6F335D9C2",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"kayak",
+"name":"Crest Kayak",
+"class":"boats",
+"hash":"0x590417B30B283C70",
+"special":false,
+"game_class":14,
+"vise_binary_verified":true
+},
+{
+"model":"dinghy",
+"name":"Dingus Como",
+"class":"boats",
+"hash":"0xCA0D7CD291657C2A",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"coastguard",
+"name":"Dingus Garda",
+"class":"boats",
+"hash":"0x12AD0BECCB5DE87C",
+"special":false,
+"game_class":14,
+"vise_binary_verified":true
+},
+{
+"model":"nepa",
+"name":"Dingus Nepa",
+"class":"boats",
+"hash":"0x32C29D59D28ACF7A",
+"special":false,
+"game_class":14,
+"vise_binary_verified":true
+},
+{
+"model":"flatdeck",
+"name":"Hulls Flatdeck",
+"class":"boats",
+"hash":"0xC5BD523449A93C6F",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"pontoon",
+"name":"Hulls Pontoon",
+"class":"boats",
+"hash":"0x786497C08FD081F8",
+"special":false,
+"game_class":14,
+"vise_binary_verified":true
+},
+{
+"model":"seacab",
+"name":"Hulls Seacab",
+"class":"boats",
+"hash":"0x00408EADCA42BEF4",
+"special":false,
+"game_class":14,
+"vise_binary_verified":true
+},
+{
+"model":"seashark",
+"name":"Hydroblast",
+"class":"boats",
+"hash":"0x22E9AE3CD4DC5EFF",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"inflatableflamingo",
+"name":"Inflatable Flamingo",
+"class":"boats",
+"hash":"0x3B2B126772B99471",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"inflatabletowring",
+"name":"Inflatable Towring",
+"class":"boats",
+"hash":"0xB65A13C589DAA389",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"lurepredator",
+"name":"L35P",
+"class":"boats",
+"hash":"0x4788466D317AC90C",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"skivvy",
+"name":"Lure Predator L20S",
+"class":"boats",
+"hash":"0xAF87F68524660D3C",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"tao",
+"name":"Nagasaki Tao",
+"class":"boats",
+"hash":"0xFA7E8F53297907DC",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"cretacean",
+"name":"Rugger Cretacean",
+"class":"boats",
+"hash":"0xEB823EA1DAEE0460",
+"special":false,
+"game_class":14,
+"vise_binary_verified":true
+},
+{
+"model":"fortune",
+"name":"Rugger Fortune",
+"class":"boats",
+"hash":"0x14B868D41CBF2B96",
+"special":false,
+"game_class":14,
+"vise_binary_verified":true
+},
+{
+"model":"hemming",
+"name":"Rugger Hemming",
+"class":"boats",
+"hash":"0x743D62FABE07D567",
+"special":false,
+"game_class":14,
+"vise_binary_verified":true
+},
+{
+"model":"rhode",
+"name":"Rugger Rhode",
+"class":"boats",
+"hash":"0x9B5FFA9D722EF2D7",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"seaenchantress",
+"name":"Sea Enchantress",
+"class":"boats",
+"hash":"0x1D607A69053F1E1D",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"azure",
+"name":"Seashark Azure",
+"class":"boats",
+"hash":"0x56A1339AB42CC155",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"sedna",
+"name":"Seashark Sedna",
+"class":"boats",
+"hash":"0x5C11A6E01395A464",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"squalo",
+"name":"Shitzu Squalo",
+"class":"boats",
+"hash":"0x1894B0C683E7E218",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"speeder700gt",
+"name":"Speeder 700 GT",
+"class":"boats",
+"hash":"0xEED924E131E0F119",
+"special":false,
+"game_class":14,
+"vise_binary_verified":false
+},
+{
+"model":"buzzard",
+"name":"Bottcher Buzzard",
+"class":"helicopters",
+"hash":"0x964E35F77D2E6F77",
+"special":false,
+"game_class":15,
+"vise_binary_verified":true
+},
+{
+"model":"maverick",
+"name":"Buckingham Maverick",
+"class":"helicopters",
+"hash":"0x7261F9EAA39B720E",
+"special":false,
+"game_class":15,
+"vise_binary_verified":false
+},
+{
+"model":"polmav",
+"name":"Buckingham Police Maverick",
+"class":"helicopters",
+"hash":"0x58FC7079F9A30ABA",
+"special":false,
+"game_class":15,
+"vise_binary_verified":false
+},
+{
+"model":"swift",
+"name":"Buckingham Swift",
+"class":"helicopters",
+"hash":"0x82DB2B6C2C21A79A",
+"special":false,
+"game_class":15,
+"vise_binary_verified":false
+},
+{
+"model":"valkyrie",
+"name":"Buckingham Valkyrie",
+"class":"helicopters",
+"hash":"0x8BE72B3190F3264E",
+"special":false,
+"game_class":15,
+"vise_binary_verified":false
+},
+{
+"model":"volatus",
+"name":"Buckingham Volatus",
+"class":"helicopters",
+"hash":"0xD1AC77F0E14DBC67",
+"special":false,
+"game_class":15,
+"vise_binary_verified":false
+},
+{
+"model":"crake",
+"name":"Decker Crake",
+"class":"helicopters",
+"hash":"0x785D0AEFE4DFABBB",
+"special":false,
+"game_class":15,
+"vise_binary_verified":false
+},
+{
+"model":"dzy200",
+"name":"DZY 200",
+"class":"helicopters",
+"hash":"0xA63BAA8E11CBBCFF",
+"special":false,
+"game_class":15,
+"vise_binary_verified":false
+},
+{
+"model":"dzy80",
+"name":"DZY 80",
+"class":"helicopters",
+"hash":"0x82626DC593D0A997",
+"special":false,
+"game_class":15,
+"vise_binary_verified":true
+},
+{
+"model":"cargobob",
+"name":"Hauners Cargobob",
+"class":"helicopters",
+"hash":"0x27169B29EB40B641",
+"special":false,
+"game_class":15,
+"vise_binary_verified":false
+},
+{
+"model":"seasparrow",
+"name":"Nagasaki Sea Sparrow",
+"class":"helicopters",
+"hash":"0xA71A14DE62ABC578",
+"special":false,
+"game_class":15,
+"vise_binary_verified":false
+},
+{
+"model":"supervolito",
+"name":"SuperVolito",
+"class":"helicopters",
+"hash":"0x1B71D2901009EB57",
+"special":false,
+"game_class":15,
+"vise_binary_verified":false
+},
+{
+"model":"jet2",
+"name":"Bottcher 015A",
+"class":"planes",
+"hash":"0xC4B9356855245200",
+"special":false,
+"game_class":16,
+"vise_binary_verified":true
+},
+{
+"model":"jet",
+"name":"Bottcher 020",
+"class":"planes",
+"hash":"0x719E595BD68E4625",
+"special":false,
+"game_class":16,
+"vise_binary_verified":true
+},
+{
+"model":"duster",
+"name":"Bottcher Duster",
+"class":"planes",
+"hash":"0xA44599A225B944EE",
+"special":false,
+"game_class":16,
+"vise_binary_verified":true
+},
+{
+"model":"shamal",
+"name":"Buckingham Shamal",
+"class":"planes",
+"hash":"0xA12D0ADFB58E0BC1",
+"special":false,
+"game_class":16,
+"vise_binary_verified":true
+},
+{
+"model":"lazer",
+"name":"Hauners P-996 LAZER",
+"class":"planes",
+"hash":"0x6C0088BE0B1440A1",
+"special":false,
+"game_class":19,
+"vise_binary_verified":true
+},
+{
+"model":"duster2",
+"name":"Lapwing 300-H",
+"class":"planes",
+"hash":"0x01707A893E970344",
+"special":false,
+"game_class":16,
+"vise_binary_verified":false
+},
+{
+"model":"mallard",
+"name":"Lapwing Mallard",
+"class":"planes",
+"hash":"0xF9C61F0E90752BED",
+"special":false,
+"game_class":16,
+"vise_binary_verified":false
+},
+{
+"model":"mammatus",
+"name":"Lapwing Mammatus",
+"class":"planes",
+"hash":"0x67A1CBFE0ADDFD54",
+"special":false,
+"game_class":16,
+"vise_binary_verified":true
+},
+{
+"model":"nimbus",
+"name":"Lapwing Nimbus",
+"class":"planes",
+"hash":"0xE083106878133705",
+"special":false,
+"game_class":16,
+"vise_binary_verified":true
+},
+{
+"model":"dodo",
+"name":"Mammoth Dodo",
+"class":"planes",
+"hash":"0xAFBE251620DAF34D",
+"special":false,
+"game_class":16,
+"vise_binary_verified":true
+},
+{
+"model":"216cstreamer",
+"name":"Streamer 216-C",
+"class":"planes",
+"hash":"0xA10BB1F7EDA7D841",
+"special":false,
+"game_class":16,
+"vise_binary_verified":true
+},
+{
+"model":"airmule",
+"name":"Airmule",
+"class":"other",
+"hash":"0x36D5B35F2DB4DECF",
+"special":false,
+"game_class":21,
+"vise_binary_verified":true
+},
+{
+"model":"mobilityscooter",
+"name":"Boomazoom",
+"class":"other",
+"hash":"0x3CBD42C50F146E14",
+"special":false,
+"game_class":11,
+"vise_binary_verified":true
+},
+{
+"model":"wheelchair",
+"name":"Wheelchair",
+"class":"other",
+"hash":"0x7F6580222551992E",
+"special":false,
+"game_class":11,
+"vise_binary_verified":false
+}
+]
+}
