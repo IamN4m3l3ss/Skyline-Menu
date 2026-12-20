@@ -90,9 +90,17 @@ int32_t Hook(uintptr_t target, const uint8_t* expected, size_t n, const char* na
     const uintptr_t code = g_pv->hooks.nearCode(thunk, sizeof thunk);
     if (!code)
         return snprintf(err, errLen, "the host gave no memory for the hook"), -1;
-    // PengVIn checks the bytes itself before it writes its jump (and sets s.original first).
-    if (!g_pv->hooks.detour(g_pv->hooks.ctx, target, expected, n, code, &s.original) || !s.original)
-        return snprintf(err, errLen, "the host refused the hook (the code there isn't the expected one, or it is hooked already)"), -1;
+    // PengVIn moves every expected byte into its trampoline (whole instructions, at most 32: pengvin-loader prologue.rs),
+    // so it gets none: it then takes the shortest whole-instruction head of 5+ bytes itself. We compare the signature.
+    uint8_t now[64];
+    if (n > sizeof now || !g_pv->memory.read(target, now, n))
+        return snprintf(err, errLen, "can't read the code there"), -1;
+    if (memcmp(now, expected, n) != 0)
+        return snprintf(err, errLen, "the code there isn't the expected one (hooked by another mod?)"), -1;
+    if (!g_pv->hooks.detour(g_pv->hooks.ctx, target, nullptr, 0, code, &s.original) || !s.original)
+        return snprintf(err, errLen, "the host refused the hook (another mod hooks it, or its first instructions can't be moved)"), -1;
+    if (!g_pv->memory.read(target, now, 1) || (now[0] != 0xE9 && now[0] != 0xFF))
+        LogF(2, "hook: %s: no jump at the function after the host said yes (byte %02X)", name, now[0]);
     s.target = target;
     s.name = name;
     LogF(1, "hook: %s at title+0x%llx", name, (unsigned long long)(target - g_pv->titleBase));

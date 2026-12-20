@@ -335,8 +335,8 @@ std::atomic<uint64_t> g_iconAsked{0};
 int32_t g_iconSlot = -1;
 std::string g_iconWhy;
 
-// Not hooked yet on this host (ShowIcon); kept for when it is: it answers the call itself (skip).
-[[maybe_unused]] void OnImage(void*, host::Regs* r) {
+// Answers the wheel's call for WKTT's picture itself (skip): our texture, wrapped by the game's own routine.
+void OnImage(void*, host::Regs* r) {
     uintptr_t tex = r->r8 == kWkttIcon ? g_iconShown.load(std::memory_order_acquire) : 0;
     if (!tex || !r->rcx || !r->rdx || !r->r9)
         return;
@@ -358,6 +358,14 @@ std::string g_iconWhy;
 std::deque<uintptr_t> g_covers;  // script thread: textures of the last songs
 
 uintptr_t MakeTexture(const std::vector<uint8_t>& px);
+uintptr_t MakeIcon() {  // the S logo (station_icon.h)
+    std::vector<uint8_t> px;
+    px.reserve(kIconSize * kIconSize * 4);
+    for (size_t i = 0; i + 1 < sizeof kIconRuns; i += 2)
+        for (int n = kIconRuns[i]; n; n--)
+            px.insert(px.end(), kIconColours[kIconRuns[i + 1]], kIconColours[kIconRuns[i + 1]] + 4);
+    return MakeTexture(px);
+}
 uintptr_t MakeTexture(const std::vector<uint8_t>& px) {  // kIconSize squared RGBA; we are its first holder
     if (px.size() != kIconSize * kIconSize * 4)
         return 0;
@@ -396,7 +404,24 @@ bool ShowIcon(std::string& why) {
         why = g_iconWhy = std::move(w);
         return false;
     };
-    return fail("not tried on this host yet");
+    if (std::string w; !addr::Need({&addr::image_resolve, &addr::image_wrap, &addr::texture_create, &addr::texture_release}, w))
+        return fail(w);
+    if (g_iconSlot < 0) {
+        std::string w;
+        const int32_t slot = core::Hook(addr::image_resolve, "menu picture", OnImage, nullptr, w);
+        if (slot < 0)
+            return fail(w);
+        g_iconSlot = slot;
+    }
+    auto& kept = *reinterpret_cast<uintptr_t*>(reinterpret_cast<uintptr_t>(b) + kIconAt);  // made by a core before this one
+    if (!g_icon)
+        g_icon = kept ? kept : MakeIcon();
+    if (!g_icon)
+        return fail("the game made no texture");
+    kept = g_icon;
+    g_iconShown.store(g_icon, std::memory_order_release);
+    LOG_I("station: picture ready (texture %p, hook slot %d)", reinterpret_cast<void*>(g_icon.load()), g_iconSlot);
+    return true;
 }
 
 bool SetCover(const std::vector<uint8_t>& px) {

@@ -85,8 +85,9 @@ void SpeedoStep(Handle ped) {
     if (veh && !cinematic && !wheel) {
         static Handle last{};
         static float maxRpm = 0;
+        static bool bike = false;
         if (!(last == veh))
-            last = veh, maxRpm = 0;
+            last = veh, maxRpm = 0, bike = CallInt(N_IS_MODEL_A_BIKE, Args().put(EntityModel(veh))) & 0xFF;
         r.speed = CallFloat(N_GET_ENTITY_SPEED, Args().h(veh));
         r.rpm = CallFloat(N_VEH_RPM, Args().h(veh), -1);
         if (std::isfinite(r.rpm) && r.rpm > maxRpm && r.rpm < 30000)
@@ -100,8 +101,25 @@ void SpeedoStep(Handle ped) {
             // down again braking; +0xE0 follows it, +0xDC leads it while shifting). 0 = reverse (as in RAGE; not seen yet).
             if (int32_t g = -1; r.gears && Rd(gb + 0xD4, g) && g >= 0 && g <= r.gears)
                 r.gear = g;
-            // Gear 0 = reverse when going backwards (cars, owner: right), else neutral: bikes read 0 standing / rolling slowly
-            // (logged 2026-12-19 on a motorcycle: 5, 4, 3, 1, 0 slowing to a stop, then 1, 2, 3).
+            // Motorcycles count from 0 (logged 2026-12-20, 6-gear bike: 0 up to ~25 m/s at 11,000 rpm, then 1, 2, 3, 4):
+            // shown one higher. Cars count from 1, 0 = reverse.
+            if (bike && r.gear >= 0 && r.gear < r.gears)
+                r.gear += 1;
+#if SKYLINE_DEV
+            // Motorcycles show N in first gear (owner 2026-12-20): the raw fields whenever one changes.
+            if (int32_t f[4]{}; Rd(gb + 0xD4, f[0]) && Rd(gb + 0xDC, f[1]) && Rd(gb + 0xE0, f[2]) && Rd(gb + 0xE4, f[3])) {
+                static int32_t seen[4]{-9, -9, -9, -9};
+                if (memcmp(f, seen, sizeof f) != 0) {
+                    memcpy(seen, f, sizeof f);
+                    V3 v{};
+                    if (N_ENTITY_SPEED_VECTOR.n)
+                        CallV3(N_ENTITY_SPEED_VECTOR, Args().h(veh).b(true), v);
+                    LOG_I("speedo gear: +D4 %d +DC %d +E0 %d +E4 %d, %.1f m/s (forward %.1f), rpm %.0f", f[0], f[1], f[2], f[3],
+                          r.speed, v.y, r.rpm);
+                }
+            }
+#endif
+            // Gear 0 (cars only now) = reverse when going backwards (owner: right), else neutral.
             if (r.gear == 0) {
                 V3 v{};
                 if (!N_ENTITY_SPEED_VECTOR.n || !CallV3(N_ENTITY_SPEED_VECTOR, Args().h(veh).b(true), v) || v.y > -0.3f)
