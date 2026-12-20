@@ -24,7 +24,9 @@ constexpr uint32_t kSlot = 20;           // WKTT (key 0x8AA15692 on 2026-12-14):
 // WKTT's talk clips left gaps), with its own key. Its name and picture come from the radio manager's row of a station
 // that is never on the wheel (rows: manager +0x8, count u16 +0x10, 0x18 bytes: station key, label text key, picture
 // key), lent to our key while ours is in.
-constexpr uint32_t kTemplate = 0xA7E557A1;  // VCRR
+// The station ours is copied from: one 100-minute track (song 0x2028FD, 6009 s, voice +0xD8), no idents (2026-12-21;
+// was VCRR 0xA7E557A1, 26 songs + DJ + ads: their overlapping clips carried our music twice).
+constexpr uint32_t kTemplate = 0x2D31AB60;
 constexpr uint32_t kDonor = 0xFD094486;     // its row (desktop-radio lends the same one); the station sits at #39
 constexpr uint32_t kOurKey = 0x534B5953;    // "SKYS"
 constexpr size_t kRows = 0x8, kRowCount = 0x10, kRowSize = 0x18, kChanged = 0x978;  // kChanged: low byte 1 = list changed
@@ -401,12 +403,27 @@ bool Outdated() {
     size_t size = RecordSize(reinterpret_cast<uintptr_t>(b->desc));
     if (size < kDescHead || size > kDescMax || b->key != kOurKey)  // an older core's (in WKTT's slot)
         return true;
-    bool tail = false;
+    if (g_fullRecord.load()) {  // ours: one song, empty n2 / n3 (0x54 bytes); else an older copy
+        uint32_t n1 = 0, n2 = 1, n3 = 1;
+        std::memcpy(&n1, b->desc + 0x3C, 4);
+        if (n1 == 0 || n1 > 0x100)
+            return true;
+        std::memcpy(&n2, b->desc + 0x40 + n1 * 12, 4);
+        std::memcpy(&n3, b->desc + 0x44 + n1 * 12, 4);
+        if (n2 != 0 || n3 != 0)
+            return true;
+        uintptr_t meta = 0;  // copied from another template station (an older core's VCRR copy)
+        uint32_t tplKey = 0, tplTrack = 0, ourTrack = 0;
+        std::memcpy(&ourTrack, b->desc + 0x40, 4);
+        if (b->original && mem::Read(b->original + kMeta, &meta, 8) && meta && mem::Read(meta + 8, &tplKey, 4) &&
+            mem::Read(meta + 0x40, &tplTrack, 4))
+            return tplKey != kTemplate || tplTrack != ourTrack;
+        return false;
+    }
+    bool tail = false;  // head only: nothing after the head
     for (size_t i = kDescHead; i < size && !tail; i++)
         tail = b->desc[i] != 0;
-    uint32_t n1 = 0;
-    std::memcpy(&n1, b->desc + 0x3C, 4);
-    return tail != g_fullRecord.load() || (tail && n1 != 1);  // an older full copy (all songs, DJ, ads)
+    return tail;
 }
 
 uintptr_t Object() {
@@ -725,7 +742,7 @@ bool Publish(std::string& why) {
         }
     }
     if (!tpl) {
-        why = "VCRR is not on the wheel";
+        why = "the template station is not on the wheel";
         return false;
     }
     // The lent row: the donor's (or ours, left by an earlier core).
@@ -747,18 +764,18 @@ bool Publish(std::string& why) {
     }
     uint8_t desc[kDescHead] = {};
     if (!mem::Read(meta, desc, sizeof desc)) {
-        why = "VCRR's record unreadable";
+        why = "the template station's record is unreadable";
         return false;
     }
     size_t size = RecordSize(meta);
     if (size < kDescHead || size > kDescMax) {
-        why = "VCRR's record has an unexpected layout (size " + std::to_string(size) + ")";
+        why = "the template station's record has an unexpected layout (size " + std::to_string(size) + ")";
         return false;
     }
     uint32_t flags = 0;
     std::memcpy(&flags, desc + 1, 4);
     if (desc[0] != 0x10 || (flags & 0x3C)) {  // a visible broadcast station (VISE's check)
-        why = "VCRR is not a visible broadcast station";
+        why = "the template station is not a visible broadcast station";
         return false;
     }
     void* mapped = mmap(nullptr, kBlockSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);  // never unmapped
@@ -786,21 +803,22 @@ bool Publish(std::string& why) {
     b->original = tpl;
     b->key = kOurKey;
     b->label = label, b->icon = icon, b->row = row;
-    // Full record: VCRR's songs stream for ours (written over through the audio tap). Head only: silent.
+    // Full record: the template's track streams for ours (written over through the audio tap). Head only: silent.
     std::memcpy(b->desc, desc, sizeof desc);
     if (g_fullRecord.load() && !mem::Read(meta, b->desc, size)) {
-        why = "VCRR's record unreadable";
+        why = "the template station's record is unreadable";
         return false;  // the pages stay (nothing points at them)
     }
     if (g_fullRecord.load()) {
-        // One song, no DJ links (n2), no ads / jingles (n3) (2026-12-22, owner's "one long track"): the station then
-        // plays one stream at a time, nothing stacked on it to carry our music twice. Layout as RecordSize reads it.
-        const uint32_t one = 1, zero = 0;
-        std::memcpy(b->desc + 0x3C, &one, 4);
-        std::memset(b->desc + 0x4C, 0, kDescMax - 0x4C);
-        std::memcpy(b->desc + 0x4C, &zero, 4);  // n2
-        std::memcpy(b->desc + 0x50, &zero, 4);  // n3
-        size = 0x54;
+        // Songs only: no DJ links (n2), no ads / jingles (n3) (2026-12-22, owner's "one long track"; with ONE song the
+        // game played nothing at all, 23:58). Layout as RecordSize reads it.
+        uint32_t n1 = 0, zero = 0;
+        std::memcpy(&n1, b->desc + 0x3C, 4);
+        const size_t lists = 0x40 + size_t(n1) * 12;
+        std::memset(b->desc + lists, 0, kDescMax - lists);
+        std::memcpy(b->desc + lists, &zero, 4);      // n2
+        std::memcpy(b->desc + lists + 4, &zero, 4);  // n3
+        size = lists + 8;
     }
     const uint32_t key = kOurKey, order = maxOrder + 1000, ourFlags = flags & ~0x3Cu;
     std::memcpy(b->desc + 1, &ourFlags, 4);
@@ -849,9 +867,9 @@ bool Publish(std::string& why) {
     }
     if (!inserted)
         return false;  // our station object is left unused (the game allocator owns it)
-    LOG_I("station: Skyline Station %p at %u (wheel %u -> %u, %u stations), copy of VCRR %p, key 0x%08X, name/picture "
+    LOG_I("station: Skyline Station %p at %u (wheel %u -> %u, %u stations), copy of %08X %p, key 0x%08X, name/picture "
           "row %p (label 0x%08X, picture 0x%016llX), record %zu bytes",
-          st, unlocked, unlocked, unlocked + 1, count + 1, reinterpret_cast<void*>(tpl), kOurKey,
+          st, unlocked, unlocked, unlocked + 1, count + 1, kTemplate, reinterpret_cast<void*>(tpl), kOurKey,
           reinterpret_cast<void*>(row), label, (unsigned long long)icon, size);
     return true;
 }
