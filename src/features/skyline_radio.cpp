@@ -7,6 +7,7 @@
 #include "game/mem.h"
 #include "game/title.h"
 #include "menu/menu.h"
+#include "radio/apu.h"
 #include "radio/radio.h"
 #include "radio/station.h"
 
@@ -23,6 +24,10 @@
 namespace features {
 
 static double g_nextRadio = 0;
+static double g_lastWrittenLog = 0;  // script thread
+static uint16_t g_carrierId = 0;                // script thread: our station's sound id (0 = none)
+static std::vector<uint16_t> g_stationIds;      // script thread: every other station's sound id
+static size_t g_carrierCount = 0;               // script thread: our station's streams right now
 static bool g_stationTuned = false;             // script thread
 static std::string g_nameWhy;                    // script thread: last reason the name isn't swapped
 static double g_nextStation = 0;                // script thread: next publish/restore attempt
@@ -67,9 +72,12 @@ static std::string g_linesWhy;
 // Nothing here turns the game's radio off or changes its volume.
 void RadioStep(Handle ped) {
     double now = core::Now();
+    // Every frame: which of the game's streams are ours (a song of the copied station starting) and which are stations'.
+    g_carrierCount = apu::Ready() ? apu::Scan(g_carrierId, g_stationIds) : 0;
     if (now < g_nextRadio)
         return;
     g_nextRadio = now + 0.25;
+    station::SetFullRecord(apu::Ready());  // before the Outdated check below
     // The game's station init faults while a save is loading (crashes.log 2026-12-14 20:32/20:33: title+0x242EE00 from
     // Publish, reading uncommitted memory): the station is published only after 15 s with no loading screen and the
     // screen faded in. Unknown state (natives missing) = not ready.
@@ -191,8 +199,36 @@ void RadioStep(Handle ped) {
             LOG_I("features: radio: %s in the wheel", px.empty() ? "our own picture" : "the song's cover");
         }
     }
+    // Through the game (2026-12-22): our station keeps the stock record, so the game streams a song for it, and the
+    // audio tap writes our music over that stream (apu.cpp): car speakers, distance, the game's radio volume.
+    {
+        // Our station's sound id (station +0x8), only once it is in the table and no other station has it (while it is
+        // being rebuilt the id read can belong to stock stations: 8 of the game's streams matched, 2026-12-22).
+        uint16_t id = 0;
+        std::vector<uint16_t> others;
+        uintptr_t st = station::Object(), m = 0;
+        uint32_t n = 0;
+        if (apu::Ready() && Rd(addr::radio_manager.at, m) && m && Rd(m + 0x840, n) && n && n <= 256) {
+            std::vector<uint64_t> table(n);
+            if (mem::Read(m + 0x40, table.data(), n * 8))
+                for (uint64_t other : table) {
+                    uint16_t oid = 0;
+                    if (other && Rd(other + 8, oid) && oid && oid != 0xFFFF) {
+                        if (other == st)
+                            id = oid;
+                        else
+                            others.push_back(oid);
+                    }
+                }
+            if (id && std::find(others.begin(), others.end(), id) != others.end())
+                id = 0;
+        }
+        g_carrierId = id;
+        g_stationIds = std::move(others);
+    }
     uint32_t key = station::Key();
     if (!key) {  // plain player
+        radio::SetToGame(false);
         if (g_stationTuned)
             g_stationTuned = false;
         radio::SetPaused(false);
@@ -210,8 +246,19 @@ void RadioStep(Handle ped) {
         if (tuned && !radio::Playing())
             radio::Play();
     }
-    radio::SetPaused(!tuned);
+    // Heard: tuned in the car, or the game still streams our station (the parked car's radio, heard from outside).
+    const bool heard = tuned || g_carrierCount > 0;
+    radio::SetToGame(heard && apu::Ready());
+    radio::SetPaused(!heard);
     g_radioOn = radio::Playing();
+    if (static uint64_t last = 0, lastShort = 0, lastRep = 0; tuned && now - g_lastWrittenLog > 10) {  // is ours reaching the game?
+        uint64_t w = apu::Written(), sh = radio::ShortFrames(), rep = apu::Repeats();
+        LOG_I("features: radio: %.2f s of music given to the game in %.2f s; %.2f s silence (decoder behind), %.2f s "
+              "packets decoded again",
+              (w - last) / 48000.0, g_lastWrittenLog ? now - g_lastWrittenLog : 0.0, (sh - lastShort) / 48000.0,
+              (rep - lastRep) / 48000.0);
+        last = w, lastShort = sh, lastRep = rep, g_lastWrittenLog = now;
+    }
 }
 
 // Folder browser (render thread): a folder ending in a slash.
@@ -340,9 +387,20 @@ void BuildRadioMenu(int page) {
     }).fmt = "%d%%";
     menu::AddToggle(page, "Shuffle", "Songs in random order.", &g_radioShuffle,
                     [] { radio::SetShuffle(g_radioShuffle.load()); });
+    int sound = menu::AddPage("Radio Sound");
+    menu::AddSubmenu(page, "Sound", "", sound);
+    menu::AddToggle(sound, "Even Loudness", "", &g_radioNormalize, [] { radio::SetNormalize(g_radioNormalize.load()); });
+    menu::AddInt(sound, "Loudness Level", "", &g_radioLevel, -24, -6, 1, [] { radio::SetLevel(float(g_radioLevel.load())); })
+        .fmt = "%d dB";
+    menu::AddDivider(sound, "Equalizer");
+    auto eq = [] { apu::SetEq(float(g_eqBass.load()), float(g_eqMid.load()), float(g_eqTreble.load()), g_eqAll.load()); };
+    menu::AddInt(sound, "Bass", "", &g_eqBass, -12, 12, 1, eq).fmt = "%+d dB";
+    menu::AddInt(sound, "Mid", "", &g_eqMid, -12, 12, 1, eq).fmt = "%+d dB";
+    menu::AddInt(sound, "Treble", "", &g_eqTreble, -12, 12, 1, eq).fmt = "%+d dB";
+    menu::AddToggle(sound, "All Stations", "", &g_eqAll, eq);
     menu::AddDivider(page, "In the Car");
     menu::AddToggle(page, "Skyline Station",
-                    "Replaces WKTT. Turn on while in a car with the radio on",
+                    "Turn on in a car with the radio on",
                     &g_stationWant, [] { g_nextStation = 0; })
         .noSave = true;  // publishing during a load crashed the game (2026-12-14): never on at start
     menu::AddList(page, "Station Name", "", &g_stationLabel, {"Skyline Station", "Playlist"});

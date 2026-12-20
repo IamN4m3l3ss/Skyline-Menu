@@ -19,6 +19,13 @@ void Previous();
 void Rescan();
 void SetVolume(float v);  // 0..1
 void SetShuffle(bool on);
+void SetNormalize(bool on);  // even loudness across songs (on by default)
+void SetLevel(float db);     // the level even loudness aims for, dBFS (-24..-6, default -12)
+// In the car (Skyline Station tuned): the music goes into the game's radio stream (ReadForGame) instead of our device.
+void SetToGame(bool on);
+uint64_t ShortFrames();  // frames given as silence while a song played (its decoder behind)
+// Game audio thread: our next `frames` frames into the game's samples, times `gain`. False = not ours now.
+bool ReadForGame(float* samples, uint32_t channels, size_t frames, float gain);
 void SetPaused(bool paused);  // paused by the game state (vehicle-only mode); keeps the position
 // Also paused while this returns true (the game's pause menu / map); called on the radio thread every 200 ms.
 void SetGamePausedProbe(bool (*probe)());

@@ -14,6 +14,8 @@ bool Publish(std::string& why);  // our station into the slot (no-op if already 
 bool Restore(std::string& why);  // the original station back into the slot
 bool Published();                // the slot holds our station now
 bool Outdated();                 // ours, but built by an older core (whole record copied: WKTT audio plays)
+void SetFullRecord(bool on);      // our record = the whole stock record (its audio streams; we write over it) or the head
+uintptr_t Object();               // our station object while published, else 0
 uint32_t Key();                  // our station's name hash (what _GET_PLAYER_RADIO_STATION_HASH returns for it)
 
 // Station name: a replace hook on the title's text lookup answers our station's key with our own text entry while

@@ -33,6 +33,7 @@
 #include "game/script.h"
 #include "menu/menu.h"
 #include "menu/pages.h"
+#include "radio/apu.h"
 #include "radio/radio.h"
 #include "radio/station.h"
 
@@ -237,6 +238,9 @@ void Init() {
     ApplyMenuLook();
     radio::SetVolume(g_radioVolume.load() / 100.0f);
     radio::SetShuffle(g_radioShuffle.load());
+    radio::SetNormalize(g_radioNormalize.load());
+    radio::SetLevel(float(g_radioLevel.load()));
+    apu::SetEq(float(g_eqBass.load()), float(g_eqMid.load()), float(g_eqTreble.load()), g_eqAll.load());
     camera::SetFirstPerson(g_firstPerson.load());
     camera::SetFirstPersonInVehicles(g_firstPersonVeh.load());
     {  // one-time: the single "First Person FOV" (2026-12-14) becomes First Person On Foot

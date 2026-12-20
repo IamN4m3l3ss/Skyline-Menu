@@ -8,8 +8,10 @@
 namespace features {
 
 // Skyline Radio (radio.cpp plays; here: menu values and the game side)
-inline std::atomic<bool> g_radioOn{false}, g_radioShuffle{false};
+inline std::atomic<bool> g_radioOn{false}, g_radioShuffle{false}, g_radioNormalize{true};
 inline std::atomic<int> g_radioVolume{60};
+inline std::atomic<int> g_radioLevel{-12}, g_eqBass{0}, g_eqMid{0}, g_eqTreble{0};
+inline std::atomic<bool> g_eqAll{false};
 inline std::atomic<int> g_stationLabel{0};     // the station's name in the wheel: 0 "Skyline Station", 1 the playlist
 inline std::atomic<bool> g_stationName{true};   // our name on the wheel (off = the game's answer, for comparing)
 inline std::atomic<bool> g_stationWant{false};  // "Skyline Station" in the wheel

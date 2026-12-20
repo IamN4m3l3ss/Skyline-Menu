@@ -9,6 +9,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <map>
+#include <cmath>
 #include <condition_variable>
 #include <deque>
 #include <filesystem>
@@ -37,15 +39,115 @@ std::condition_variable g_cv;
 std::thread g_worker;
 std::atomic<bool> g_quit{false}, g_playing{false}, g_shuffle{false}, g_autoPaused{false};
 std::atomic<bool (*)()> g_pauseProbe{nullptr};
-bool g_gamePaused = false, g_stopped = false;  // worker thread: game paused; the sound is stopped by a pause
+bool g_gamePaused = false;
+std::atomic<bool> g_stopped{false};
+std::atomic<uint64_t> g_short{0};
+std::atomic<bool> g_soundOk{false};  // worker thread: game paused; the sound is stopped by a pause
 std::atomic<int> g_current{-1};
 std::atomic<float> g_volume{0.6f};
 
-// worker thread only
+// The engine has no device of its own (2026-12-22): its output is pulled either by our speaker device (g_device) or,
+// while Skyline Station plays in the car, by the game's audio tap (ReadForGame, apu.cpp). One reader at a time.
 ma_engine g_engine;
-bool g_engineOk = false;
+std::atomic<bool> g_engineOk{false};
+ma_device g_device;
+bool g_deviceOk = false;   // worker thread
+std::mutex g_readMu;       // around every engine read, and the engine's init / uninit
+std::atomic<bool> g_toGame{false}, g_normalize{true};
+
+// Even loudness (2026-12-22; the follower before it pumped, and after a pause it was +12 dB loud): one gain per song,
+// from the whole file measured once when it starts (mean square of 400 ms blocks of the mono mix, blocks below
+// -70 dBFS and then those 10 dB under the mean left out, as loudness meters gate), toward the level chosen in the
+// menu (default -12 dBFS), within -12..+12 dB; then a soft limiter.
+std::atomic<float> g_songGain{1.0f}, g_levelDb{-12.0f};
+std::atomic<double> g_songMs{0};  // the current song's measured mean square
+std::mutex g_measureMu;
+std::map<std::string, double> g_measured;  // file -> gated mean square (g_measureMu)
+
+double MeasureFile(const std::string& path) {
+    {
+        std::lock_guard lk(g_measureMu);
+        if (auto it = g_measured.find(path); it != g_measured.end())
+            return it->second;
+    }
+    ma_decoder_config dc = ma_decoder_config_init(ma_format_f32, 1, 0);
+    ma_decoder dec;
+    if (ma_decoder_init_file(path.c_str(), &dc, &dec) != MA_SUCCESS)
+        return 0;
+    const size_t block = std::max<size_t>(dec.outputSampleRate * 2 / 5, 1);
+    std::vector<float> buf(16384);
+    std::vector<double> blocks;
+    double sum = 0;
+    size_t n = 0;
+    for (;;) {
+        ma_uint64 got = 0;
+        if (ma_decoder_read_pcm_frames(&dec, buf.data(), buf.size(), &got) != MA_SUCCESS || !got)
+            break;
+        for (ma_uint64 k = 0; k < got; k++) {
+            sum += double(buf[k]) * buf[k];
+            if (++n == block)
+                blocks.push_back(sum / double(n)), sum = 0, n = 0;
+        }
+    }
+    ma_decoder_uninit(&dec);
+    auto gated = [&](double floor) {
+        double t = 0;
+        size_t c = 0;
+        for (double b : blocks)
+            if (b > floor)
+                t += b, c++;
+        return c ? t / double(c) : 0.0;
+    };
+    double ms = gated(1e-7);  // -70 dBFS
+    ms = gated(ms * 0.1);     // 10 dB under that
+    std::lock_guard lk(g_measureMu);
+    if (g_measured.size() > 2000)
+        g_measured.clear();
+    return g_measured[path] = ms;
+}
+
+float GainFor(double ms) {
+    if (ms <= 0)
+        return 1.0f;
+    const double target = std::pow(10.0, g_levelDb.load() / 20.0);
+    return float(std::clamp(target / std::sqrt(ms), 0.25, 4.0));
+}
+
+void Normalize(float* s, size_t frames) {
+    const double g = g_songGain.load(std::memory_order_relaxed);
+    for (size_t i = 0; i < 2 * frames; i++) {
+        double y = s[i] * g, a = std::fabs(y);
+        if (a > 0.9)  // soft knee: never past 1.0
+            y = std::copysign(0.9 + 0.1 * std::tanh((a - 0.9) / 0.1), y);
+        s[i] = float(y);
+    }
+}
+
+// Pulls `frames` stereo frames of our music (silence when nothing plays).
+void Pull(float* out, size_t frames) {
+    ma_uint64 got = 0;
+    {
+        std::lock_guard lk(g_readMu);
+        if (g_engineOk.load(std::memory_order_acquire))
+            ma_engine_read_pcm_frames(&g_engine, out, frames, &got);
+    }
+    if (got < frames && g_soundOk.load(std::memory_order_relaxed) && !g_stopped.load(std::memory_order_relaxed))
+        g_short.fetch_add(frames - got, std::memory_order_relaxed);  // the file's decoder hadn't caught up
+    std::fill(out + 2 * got, out + 2 * frames, 0.0f);
+    if (g_normalize.load(std::memory_order_relaxed) && got)
+        Normalize(out, size_t(got));
+}
+
+void DeviceData(ma_device*, void* out, const void*, ma_uint32 frames) {
+    auto* f = static_cast<float*>(out);
+    if (g_toGame.load(std::memory_order_relaxed))
+        std::fill(f, f + 2 * size_t(frames), 0.0f);
+    else
+        Pull(f, frames);
+}
+
+// worker thread only
 ma_sound g_sound;
-bool g_soundOk = false;
 std::vector<int> g_history;  // played tracks, for Previous in shuffle mode
 std::vector<uint8_t> g_cover;  // of the current track (g_mu)
 Tags g_tags;  // the current song's title and artist (g_mu)
@@ -115,16 +217,32 @@ bool EnsureEngine() {
     if (g_engineOk)
         return true;
     ma_engine_config cfg = ma_engine_config_init();
-    ma_result r = ma_engine_init(&cfg, &g_engine);
+    cfg.noDevice = MA_TRUE;
+    cfg.channels = 2;
+    cfg.sampleRate = 48000;  // the game's streams are 48 kHz stereo
+    ma_result r;
+    {
+        std::lock_guard lk(g_readMu);
+        r = ma_engine_init(&cfg, &g_engine);
+        g_engineOk.store(r == MA_SUCCESS, std::memory_order_release);
+    }
     if (r != MA_SUCCESS) {
-        LOG_W("radio: no audio device (miniaudio error %d)", int(r));
-        menu::Notify("Radio: no audio device");
+        LOG_W("radio: no audio engine (miniaudio error %d)", int(r));
+        menu::Notify("Radio: no audio engine");
         return false;
     }
-    g_engineOk = true;
     ma_engine_set_volume(&g_engine, g_volume.load());
-    LOG_I("radio: audio device open (%s, %u Hz)", ma_engine_get_device(&g_engine)->playback.name,
-          ma_engine_get_sample_rate(&g_engine));
+    ma_device_config dc = ma_device_config_init(ma_device_type_playback);
+    dc.playback.format = ma_format_f32;
+    dc.playback.channels = 2;
+    dc.sampleRate = 48000;
+    dc.dataCallback = DeviceData;
+    if (ma_device_init(nullptr, &dc, &g_device) == MA_SUCCESS && ma_device_start(&g_device) == MA_SUCCESS) {
+        g_deviceOk = true;
+        LOG_I("radio: audio device open (%s)", g_device.playback.name);
+    } else {
+        LOG_W("radio: no audio device of our own (in the car the music still plays through the game)");
+    }
     return true;
 }
 
@@ -172,6 +290,13 @@ void Start(int i) {
             continue;
         }
         g_soundOk = true;
+        {
+            double ms = MeasureFile(file);
+            g_songMs = ms;
+            g_songGain = GainFor(ms);
+            LOG_I("radio: %s measured %.1f dBFS, even loudness %+.1f dB", t.name.c_str(), ms > 0 ? 10 * std::log10(ms) : -99.0,
+                  20 * std::log10(g_songGain.load()));
+        }
         g_stopped = g_autoPaused.load() || g_gamePaused;
         if (!g_stopped)
             ma_sound_start(&g_sound);
@@ -244,10 +369,15 @@ void Worker() {
         lk.lock();
     }
     lk.unlock();
+    if (g_deviceOk) {
+        ma_device_uninit(&g_device);  // stops its callback first
+        g_deviceOk = false;
+    }
     CloseSound();
     if (g_engineOk) {
-        ma_engine_uninit(&g_engine);
+        std::lock_guard rk(g_readMu);  // no tap read inside the engine while it goes
         g_engineOk = false;
+        ma_engine_uninit(&g_engine);
     }
 }
 
@@ -452,6 +582,36 @@ void SetVolume(float v) {
 }
 
 void SetShuffle(bool on) { g_shuffle = on; }
+void SetNormalize(bool on) { g_normalize = on; }
+void SetLevel(float db) {
+    g_levelDb = std::clamp(db, -24.0f, -6.0f);
+    g_songGain = GainFor(g_songMs.load());
+}
+uint64_t ShortFrames() { return g_short.load(); }
+void SetToGame(bool on) {
+    if (g_toGame.exchange(on) != on)
+        LOG_I("radio: music %s", on ? "through the game's car radio" : "through our own audio device");
+}
+
+bool ReadForGame(float* s, uint32_t channels, size_t frames, float gain) {
+    if (!g_toGame.load(std::memory_order_relaxed) || !channels)
+        return false;
+    thread_local std::vector<float> buf;
+    buf.resize(2 * frames);
+    Pull(buf.data(), frames);
+    for (size_t i = 0; i < frames; i++) {
+        float l = buf[2 * i] * gain, r = buf[2 * i + 1] * gain;
+        float* o = s + i * channels;
+        if (channels == 1) {
+            o[0] = 0.5f * (l + r);
+        } else {
+            o[0] = l, o[1] = r;
+            for (uint32_t c = 2; c < channels; c++)
+                o[c] = 0;
+        }
+    }
+    return true;
+}
 
 void SetPaused(bool paused) {
     if (g_autoPaused.exchange(paused) == paused)

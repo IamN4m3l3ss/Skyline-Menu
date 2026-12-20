@@ -8,6 +8,7 @@
 
 #include <sys/mman.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <deque>
@@ -17,7 +18,16 @@
 namespace station {
 namespace {
 
-constexpr uint32_t kSlot = 20;           // WKTT (key 0x8AA15692 on 2026-12-14)
+constexpr uint32_t kSlot = 20;           // WKTT (key 0x8AA15692 on 2026-12-14): where older cores put ours instead
+// A station of our own since 2026-12-22, inserted after the unlocked ones (custom-radio / desktop-radio do the same; facts
+// only, both GPL): a copy of a music station (its songs run into each other: a steady stream the audio tap writes over;
+// WKTT's talk clips left gaps), with its own key. Its name and picture come from the radio manager's row of a station
+// that is never on the wheel (rows: manager +0x8, count u16 +0x10, 0x18 bytes: station key, label text key, picture
+// key), lent to our key while ours is in.
+constexpr uint32_t kTemplate = 0xA7E557A1;  // VCRR
+constexpr uint32_t kDonor = 0xFD094486;     // its row (desktop-radio lends the same one); the station sits at #39
+constexpr uint32_t kOurKey = 0x534B5953;    // "SKYS"
+constexpr size_t kRows = 0x8, kRowCount = 0x10, kRowSize = 0x18, kChanged = 0x978;  // kChanged: low byte 1 = list changed
 constexpr uint32_t kStockCount = 141, kStockUnlocked = 22;
 constexpr size_t kTable = 0x40, kCount = 0x840, kUnlocked = 0x964;
 constexpr size_t kStationSize = 0x660, kMeta = 0x360, kDescHead = 80;
@@ -36,10 +46,13 @@ struct Block {
     uint32_t slot;
     uint32_t key;
     uint32_t version;  // 3: the whole record + text entry (kText*), four pages; 2/0: older cores' blocks (unused)
-    uint8_t pad[28];
+    uint32_t label;    // own station (key kOurKey): the lent row's label text key
+    uint64_t icon;     // and its picture key
+    uintptr_t row;     // and the row
+    uint8_t pad[4];
     alignas(16) uint8_t desc[kDescMax];  // at +0x40: the whole settings record
 };
-static_assert(offsetof(Block, desc) == 0x40);
+static_assert(offsetof(Block, desc) == 0x40 && offsetof(Block, row) == 0x30);
 
 constexpr uint32_t kBlockVersion = 3;
 // Text entry after the record (RW): {vtable, text}, the vtable, 8 string buffers used in turn (an old
@@ -80,10 +93,10 @@ uintptr_t Manager() {
     return g_checked > 0 && Rd(addr::radio_manager.at, m) ? m : 0;
 }
 
-// The slot's station, if it is ours: its block.
-Block* OurBlock(uintptr_t m) {
-    uintptr_t st = 0, meta = 0;
-    if (!m || !Rd(m + kTable + kSlot * 8, st) || !st || !Rd(st + kMeta, meta) || !meta)
+// A station's block, if the station is ours.
+Block* BlockOf(uintptr_t st) {
+    uintptr_t meta = 0;
+    if (!st || !Rd(st + kMeta, meta) || !meta)
         return nullptr;
     uintptr_t page = meta & ~uintptr_t(0xFFF);
     char magic[8] = {};
@@ -93,6 +106,27 @@ Block* OurBlock(uintptr_t m) {
     return b->ours == st ? b : nullptr;
 }
 
+// Our station in the table (own entry, or an older core's in WKTT's slot): its block.
+Block* OurBlock(uintptr_t m) {
+    static std::atomic<uint32_t> hint{kSlot};
+    uint32_t n = 0;
+    if (!m || !Rd(m + kCount, n) || !n || n > 255)
+        return nullptr;
+    uintptr_t st = 0;
+    if (uint32_t h = hint.load(std::memory_order_relaxed); h < n && Rd(m + kTable + h * 8, st))
+        if (Block* b = BlockOf(st))
+            return b;
+    uintptr_t table[256];
+    if (!mem::Read(m + kTable, table, n * 8))
+        return nullptr;
+    for (uint32_t i = 0; i < n; i++)
+        if (Block* b = BlockOf(table[i])) {
+            hint = i;
+            return b;
+        }
+    return nullptr;
+}
+
 // The stock layout VISE documented, read back before every write.
 bool LayoutOk(uintptr_t m, std::string& why) {
     uint32_t count = 0, unlocked = 0;
@@ -100,7 +134,7 @@ bool LayoutOk(uintptr_t m, std::string& why) {
         why = "radio manager unreadable";
         return false;
     }
-    if (count != kStockCount || unlocked != kStockUnlocked) {
+    if (count != kStockCount || unlocked < kStockUnlocked || unlocked >= kStockCount) {
         why = "station table is not the stock layout (count " + std::to_string(count) + ", unlocked " +
               std::to_string(unlocked) + ")";
         return false;
@@ -224,7 +258,7 @@ uintptr_t TextEntryOf(Block* b) {
 
 void UpdateServe(Block* b) {
     if (b)
-        g_watchKey.store(b->key, std::memory_order_relaxed);
+        g_watchKey.store(b->key == kOurKey ? b->label : b->key, std::memory_order_relaxed);
     g_serveEntry.store(TextEntryOf(b), std::memory_order_release);
 }
 
@@ -332,7 +366,7 @@ bool SwapName(bool on, std::string& why) {
     if (!addr::Need({&addr::text_lookup_locked, &addr::simple_text_vtable}, why))
         return false;
     uint64_t h = handle;
-    uintptr_t e = addr::text_lookup_locked.as<LookupFn>()(&h, b->key, nullptr);
+    uintptr_t e = addr::text_lookup_locked.as<LookupFn>()(&h, b->key == kOurKey ? b->label : b->key, nullptr);
     if (!e || !mem::Read(e, &vt, 8) || vt != addr::simple_text_vtable.at || !mem::Read(e + 8, &text, 8) || !text) {
         why = "the game's name entry isn't the simple kind";
         LOG_W("station: name entry %p vtable %p text %p", reinterpret_cast<void*>(e), reinterpret_cast<void*>(vt),
@@ -355,17 +389,27 @@ bool SwapName(bool on, std::string& why) {
 bool Published() { return OurBlock(Manager()); }
 
 // Our record must be the 80-byte head with zeros after it, up to where its lists end.
+// Full record: the station's lists stay, so the game streams the stock station's audio for it (2026-12-22: written
+// over with ours through the audio tap, apu.cpp). Head only: empty lists, silent (the stock audio doesn't play).
+static std::atomic<bool> g_fullRecord{false};
+void SetFullRecord(bool on) { g_fullRecord = on; }
+
 bool Outdated() {
     Block* b = OurBlock(Manager());
     if (!b)
         return false;
     size_t size = RecordSize(reinterpret_cast<uintptr_t>(b->desc));
-    if (size < kDescHead || size > kDescMax)
+    if (size < kDescHead || size > kDescMax || b->key != kOurKey)  // an older core's (in WKTT's slot)
         return true;
-    for (size_t i = kDescHead; i < size; i++)
-        if (b->desc[i])
-            return true;
-    return false;
+    bool tail = false;
+    for (size_t i = kDescHead; i < size && !tail; i++)
+        tail = b->desc[i] != 0;
+    return tail != g_fullRecord.load();
+}
+
+uintptr_t Object() {
+    Block* b = OurBlock(Manager());
+    return b ? b->ours : 0;
 }
 
 uint32_t Key() {
@@ -419,13 +463,15 @@ namespace {
 constexpr uint32_t kWktt = 0x8AA15692;
 constexpr uint64_t kWkttIcon = 0x1F5A153C36033D58, kOurIcon = 0x534B594C494E4531;  // ours: only so that caches can't mix them up
 std::atomic<uintptr_t> g_icon{0}, g_iconShown{0};
+std::atomic<uint64_t> g_iconKey{0};  // the lent row's picture key
 std::atomic<uint64_t> g_iconAsked{0};
 int32_t g_iconSlot = -1;
 std::string g_iconWhy;
 
 // Answers the wheel's call for WKTT's picture itself (skip): our texture, wrapped by the game's own routine.
 void OnImage(void*, host::Regs* r) {
-    uintptr_t tex = r->r8 == kWkttIcon ? g_iconShown.load(std::memory_order_acquire) : 0;
+    const uint64_t want = g_iconKey.load(std::memory_order_relaxed);
+    uintptr_t tex = want && r->r8 == want ? g_iconShown.load(std::memory_order_acquire) : 0;
     if (!tex || !r->rcx || !r->rdx || !r->r9)
         return;
     uintptr_t renderer = 0;
@@ -478,10 +524,11 @@ uintptr_t MakeTexture(const std::vector<uint8_t>& px) {  // kIconSize squared RG
 
 bool ShowIcon(std::string& why) {
     Block* b = OurBlock(Manager());
-    if (!b || b->version != kBlockVersion || b->key != kWktt) {
+    if (!b || b->version != kBlockVersion || b->key != kOurKey || !b->icon) {
         g_iconShown.store(0, std::memory_order_release);
         return true;
     }
+    g_iconKey.store(b->icon, std::memory_order_relaxed);
     if (g_iconShown.load(std::memory_order_relaxed))
         return true;
     if (!g_iconWhy.empty()) {
@@ -649,23 +696,67 @@ bool Publish(std::string& why) {
     }
     if (!LayoutOk(m, why))
         return false;
-    uintptr_t original = 0, meta = 0;
+    uint32_t count = 0, unlocked = 0;
+    uintptr_t table[256] = {};
+    if (!Rd(m + kCount, count) || !Rd(m + kUnlocked, unlocked) || !mem::Read(m + kTable, table, count * 8)) {
+        why = "station table unreadable";
+        return false;
+    }
+    // The template (on the wheel), the highest wheel order, and our key free.
+    uintptr_t tpl = 0, meta = 0;
+    uint32_t maxOrder = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        uintptr_t md = 0;
+        uint32_t key = 0, order = 0;
+        if (!table[i] || !Rd(table[i] + kMeta, md) || !md || !Rd(md + 8, key) || !Rd(md + 12, order)) {
+            why = "station " + std::to_string(i) + " unreadable";
+            return false;
+        }
+        if (key == kOurKey) {
+            why = "our key is taken by station " + std::to_string(i);
+            return false;
+        }
+        if (i < unlocked) {
+            maxOrder = std::max(maxOrder, order);
+            if (key == kTemplate)
+                tpl = table[i], meta = md;
+        }
+    }
+    if (!tpl) {
+        why = "VCRR is not on the wheel";
+        return false;
+    }
+    // The lent row: the donor's (or ours, left by an earlier core).
+    uintptr_t rows = 0, row = 0;
+    uint32_t rowCount = 0, label = 0;
+    uint64_t icon = 0;
+    if (!Rd(m + kRows, rows) || !rows || !Rd(m + kRowCount, rowCount) || (rowCount &= 0xFFFF) == 0 || rowCount > 256) {
+        why = "station rows unreadable";
+        return false;
+    }
+    for (uint32_t i = 0; i < rowCount && !row; i++) {
+        uint32_t key = 0;
+        if (Rd(rows + i * kRowSize, key) && (key == kDonor || key == kOurKey))
+            row = rows + i * kRowSize;
+    }
+    if (!row || !Rd(row + 4, label) || !Rd(row + 8, icon) || !label || !icon) {
+        why = "the donor station's row is missing";
+        return false;
+    }
     uint8_t desc[kDescHead] = {};
-    if (!Rd(m + kTable + kSlot * 8, original) || !original || !Rd(original + kMeta, meta) || !meta ||
-        !mem::Read(meta, desc, sizeof desc)) {
-        why = "slot station unreadable";
+    if (!mem::Read(meta, desc, sizeof desc)) {
+        why = "VCRR's record unreadable";
         return false;
     }
     size_t size = RecordSize(meta);
     if (size < kDescHead || size > kDescMax) {
-        why = "slot station's record has an unexpected layout (size " + std::to_string(size) + ")";
+        why = "VCRR's record has an unexpected layout (size " + std::to_string(size) + ")";
         return false;
     }
-    uint32_t flags = 0, key = 0;
+    uint32_t flags = 0;
     std::memcpy(&flags, desc + 1, 4);
-    std::memcpy(&key, desc + 8, 4);
-    if (desc[0] != 0x10 || (flags & 0x3C) || !key) {  // a visible broadcast station (VISE's check)
-        why = "slot " + std::to_string(kSlot) + " is not a broadcast station";
+    if (desc[0] != 0x10 || (flags & 0x3C)) {  // a visible broadcast station (VISE's check)
+        why = "VCRR is not a visible broadcast station";
         return false;
     }
     void* mapped = mmap(nullptr, kBlockSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);  // never unmapped
@@ -690,33 +781,53 @@ bool Publish(std::string& why) {
         b->version = kBlockVersion;  // text pointer (+8) stays 0 until SetLabel
     }
     std::memcpy(b->magic, "SKYRADIO", 8);
-    b->original = original;
-    b->slot = kSlot;
-    b->key = key;
-    // Only the 80-byte head, the rest of the record area left zero (as the 19:23 block that worked): the init then
-    // finds empty lists after the head, and the stock station's audio (WKTT) doesn't play under ours. Copying the
-    // whole record (22:05) played WKTT's audio underneath (owner).
+    b->original = tpl;
+    b->key = kOurKey;
+    b->label = label, b->icon = icon, b->row = row;
+    // Full record: VCRR's songs stream for ours (written over through the audio tap). Head only: silent.
     std::memcpy(b->desc, desc, sizeof desc);
+    if (g_fullRecord.load() && !mem::Read(meta, b->desc, size)) {
+        why = "VCRR's record unreadable";
+        return false;  // the pages stay (nothing points at them)
+    }
+    const uint32_t key = kOurKey, order = maxOrder + 1000, ourFlags = flags & ~0x3Cu;
+    std::memcpy(b->desc + 1, &ourFlags, 4);
+    std::memcpy(b->desc + 8, &key, 4);
+    std::memcpy(b->desc + 12, &order, 4);
     size_t ours = RecordSize(reinterpret_cast<uintptr_t>(b->desc));
-    if (ours < kDescHead || ours > kDescMax - 16) {
+    if (ours < kDescHead || ours > kDescMax - 16 || (g_fullRecord.load() && ours != size)) {
         why = "our record would have an unexpected layout (size " + std::to_string(ours) + ")";
         return false;  // the pages stay (nothing points at them)
     }
     size = ours;
 
     // All under the native lock, as VISE does (the initializer advances a shared random state, title+0xAB7EF38):
-    // build the station, check the slot still holds the station we read and the layout is unchanged, then swap.
-    bool swapped = false;
+    // build the station, check nothing changed while we read, then insert it after the unlocked stations (only hidden
+    // stations move up one) and lend it the row.
+    bool inserted = false;
     Lock();
     void* st = addr::station_alloc.as<AllocFn>()(kStationSize);
     if (st) {
         addr::station_construct.as<CtorFn>()(st, b->desc);
         addr::station_init.as<InitFn>()(st);
         b->ours = reinterpret_cast<uintptr_t>(st);
-        uintptr_t cur = 0;
-        if (Manager() == m && LayoutOk(m, why) && Rd(m + kTable + kSlot * 8, cur) && cur == original) {
-            *reinterpret_cast<uintptr_t*>(m + kTable + kSlot * 8) = b->ours;
-            swapped = true;
+        uint32_t c2 = 0, u2 = 0, rowKey = 0;
+        uintptr_t now[256] = {};
+        if (Manager() == m && Rd(m + kCount, c2) && c2 == count && Rd(m + kUnlocked, u2) && u2 == unlocked &&
+            mem::Read(m + kTable, now, count * 8) && std::memcmp(now, table, count * 8) == 0 && Rd(row, rowKey) &&
+            (rowKey == kDonor || rowKey == kOurKey)) {
+            auto* t = reinterpret_cast<uintptr_t*>(m + kTable);
+            for (uint32_t i = count; i > unlocked; i--)
+                t[i] = t[i - 1];
+            t[unlocked] = b->ours;
+            *reinterpret_cast<uint32_t*>(m + kCount) = count + 1;
+            *reinterpret_cast<uint32_t*>(m + kUnlocked) = unlocked + 1;
+            *reinterpret_cast<uint32_t*>(row) = kOurKey;
+            *reinterpret_cast<uint8_t*>(m + kChanged) = 1;
+            b->slot = unlocked;
+            inserted = true;
+        } else {
+            why = "the station list changed while building the station";
         }
     }
     Unlock();
@@ -724,13 +835,12 @@ bool Publish(std::string& why) {
         why = "game allocator returned null";
         return false;  // the page stays (a few bytes): nothing points at it
     }
-    if (!swapped) {
-        if (why.empty())
-            why = "the slot changed while building the station";
+    if (!inserted)
         return false;  // our station object is left unused (the game allocator owns it)
-    }
-    LOG_I("station: Skyline station %p in slot %u (was %p, key 0x%08X), record (%zu bytes) at %p", st, kSlot,
-          reinterpret_cast<void*>(original), key, size, static_cast<void*>(b->desc));
+    LOG_I("station: Skyline Station %p at %u (wheel %u -> %u, %u stations), copy of VCRR %p, key 0x%08X, name/picture "
+          "row %p (label 0x%08X, picture 0x%016llX), record %zu bytes",
+          st, unlocked, unlocked, unlocked + 1, count + 1, reinterpret_cast<void*>(tpl), kOurKey,
+          reinterpret_cast<void*>(row), label, (unsigned long long)icon, size);
     return true;
 }
 
@@ -746,21 +856,45 @@ bool Restore(std::string& why) {
     Unswap(b);
     bool ok = false;
     Lock();
+    uint32_t count = 0, unlocked = 0;
     uintptr_t cur = 0;
-    if (Manager() == m && Rd(m + kTable + b->slot * 8, cur) && cur == b->ours) {
-        *reinterpret_cast<uintptr_t*>(m + kTable + b->slot * 8) = b->original;
+    if (Manager() == m && b->key != kOurKey) {  // an older core's: back into WKTT's slot
+        if (Rd(m + kTable + b->slot * 8, cur) && cur == b->ours) {
+            *reinterpret_cast<uintptr_t*>(m + kTable + b->slot * 8) = b->original;
+            ok = true;
+        }
+    } else if (Manager() == m && Rd(m + kCount, count) && count > 1 && count <= 256 && Rd(m + kUnlocked, unlocked)) {
+        auto* t = reinterpret_cast<uintptr_t*>(m + kTable);
+        uint32_t at = count;
+        for (uint32_t i = 0; i < count; i++)
+            if (t[i] == b->ours)
+                at = i;
+        if (at < count) {
+            for (uint32_t i = at; i + 1 < count; i++)
+                t[i] = t[i + 1];
+            t[count - 1] = 0;
+            *reinterpret_cast<uint32_t*>(m + kCount) = count - 1;
+            if (at < unlocked)
+                *reinterpret_cast<uint32_t*>(m + kUnlocked) = unlocked - 1;
+            uint32_t rowKey = 0;
+            if (b->row && Rd(b->row, rowKey) && rowKey == kOurKey)
+                *reinterpret_cast<uint32_t*>(b->row) = kDonor;
+            *reinterpret_cast<uint8_t*>(m + kChanged) = 1;
+            ok = true;
+        }
+    }
+    if (ok) {
         g_serveEntry.store(0, std::memory_order_release);  // the stock station's name and picture again
         g_lineBlock.store(0, std::memory_order_release);
         g_iconShown.store(0, std::memory_order_release);
-        ok = true;
     }
     Unlock();
     if (!ok) {
-        why = "the slot changed";
+        why = "our station is no longer in the list";
         return false;
     }
     // Our station object and block stay allocated: the player's radio may still point at the station.
-    LOG_I("station: slot %u back to the stock station %p", b->slot, reinterpret_cast<void*>(b->original));
+    LOG_I("station: Skyline Station %p taken out of the list", reinterpret_cast<void*>(b->ours));
     return true;
 }
 

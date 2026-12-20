@@ -192,6 +192,7 @@ json ScanMemory(const json& a) {
         throw std::runtime_error("empty pattern");
     const size_t maxHits = std::clamp<size_t>(a.value("max_results", 100), 1, 1000);
     const size_t align = std::clamp<size_t>(a.value("alignment", 1), 1, 16);
+    const bool gameHeap = a.value("game_heap", false);  // PengVIn: the game's memory is shared /dmabuf: mappings
     std::vector<uint8_t> buf((1u << 20) + pat.size());
     const uintptr_t own = reinterpret_cast<uintptr_t>(buf.data()), ownEnd = own + buf.size();
     std::vector<std::pair<uintptr_t, uintptr_t>> regions;
@@ -201,7 +202,14 @@ json ScanMemory(const json& a) {
         while (std::getline(maps, line)) {
             unsigned long long lo, hi;
             char perms[5] = {};
-            if (sscanf(line.c_str(), "%llx-%llx %4s", &lo, &hi, perms) != 3 || perms[0] != 'r' || perms[1] != 'w' || perms[3] != 'p')
+            if (sscanf(line.c_str(), "%llx-%llx %4s", &lo, &hi, perms) != 3 || perms[0] != 'r' || perms[1] != 'w')
+                continue;
+            if (gameHeap) {
+                if (perms[3] == 's' && line.find("/dmabuf:") != std::string::npos)
+                    regions.push_back({uintptr_t(lo), uintptr_t(hi)});
+                continue;
+            }
+            if (perms[3] != 'p')
                 continue;
             if (line.find('/') != std::string::npos && line.find("[heap]") == std::string::npos && line.find("(deleted)") == std::string::npos)
                 continue;  // file mappings (libraries' data)
@@ -511,7 +519,8 @@ const std::vector<Tool>& All() {
         {"scan", "Byte pattern in the title's code, e.g. '48 8B 05 ?? ?? ?? ?? E8': matches and whether it is unique.",
          Obj({{"pattern", Str("hex bytes, ?? = any")}, {"max_results", Int("max listed", 20)}}, {"pattern"}), true, Scan},
         {"scan_memory", "Byte pattern in writable private memory outside the title (heaps, script data).",
-         Obj({{"pattern", Str("hex bytes, ?? = any")}, {"max_results", Int("max listed", 100)}, {"alignment", Int("1-16", 1)}}, {"pattern"}),
+         Obj({{"pattern", Str("hex bytes, ?? = any")}, {"max_results", Int("max listed", 100)}, {"alignment", Int("1-16", 1)},
+              {"game_heap", Bool("PengVIn: scan the game's own memory (/dmabuf: mappings) instead", false)}}, {"pattern"}),
          true, ScanMemory},
         {"natives_find", "Natives by name part: hash, handler, argument / result slot counts (handles and vectors take 2), signature.",
          Obj({{"query", Str("part of the name")}, {"limit", Int("max results", 50)}}, {"query"}), true, NativesFind},

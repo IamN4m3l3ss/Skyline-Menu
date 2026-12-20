@@ -94,8 +94,8 @@ bool Start(const host::Loader* l, const char*, size_t) {
     features::Init();
     radio::Init();
     overlay::Init();
+    apu::Start();  // Skyline Station's music goes into the game's radio stream through it
 #if SKYLINE_DEV
-    apu::Start();
     mcp::Start();
 #endif
     return true;
@@ -105,8 +105,8 @@ void Stop(char** state, size_t* n) {
     core::g_stopping = true;
 #if SKYLINE_DEV
     mcp::Stop();
-    apu::Stop();
 #endif
+    apu::Stop();  // before radio::Shutdown: the tap reads the radio's engine
     vk::Stop();
     overlay::Shutdown();
     camera::Shutdown();   // first person request back before its hook handler goes

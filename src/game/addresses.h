@@ -109,6 +109,11 @@ inline Address simple_text_vtable{"simple_text_vtable"};  // a plain text entry
 inline Address stored_vehicle_count{"stored_vehicle_count"};  // u32
 inline Address stored_vehicles{"stored_vehicles"};  // array of pointers
 inline Address time_scale{"time_scale"};  // float
+inline Address voice_bits{"voice_bits"};  // in-use bits of the audio voice pool
+inline Address voice_count{"voice_count"};  // u32
+inline Address voice_pool{"voice_pool"};  // pointer; voice i at pool + i * step
+inline Address voice_step{"voice_step"};  // u32
+inline Address voice_vtable{"voice_vtable"};  // a sound voice: decoder +0x60, data +0x70
 inline Address vehicle_component_pool{"vehicle_component_pool"};
 inline Address vehicle_component_slots{"vehicle_component_slots"};
 inline Address vehicle_component_step{"vehicle_component_step"};
