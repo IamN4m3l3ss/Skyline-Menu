@@ -52,12 +52,21 @@ std::string Missing(std::initializer_list<const Nat*> ns) {
     return m.empty() ? "" : " Unavailable: missing " + m + ".";
 }
 
-static std::atomic<int> g_menuSize{1}, g_menuColour{0}, g_menuSide{0};
+static std::atomic<int> g_menuSize{1}, g_menuColour{0}, g_menuSide{0}, g_menuX{75}, g_menuY{96};
 
 void ApplyMenuLook() {
     constexpr float sizes[] = {0.85f, 1.0f, 1.2f};
     menu::SetScale(sizes[std::clamp(g_menuSize.load(), 0, 2)]);
-    menu::SetSide(g_menuSide.load() == 1);
+    // the old Left / Right and speedometer corners (hidden, saved values) become X / Y once (2026-12-21)
+    if (g_menuSide.exchange(0) == 1)
+        g_menuX = -75;
+    if (const int p = g_speedoPos.exchange(0)) {
+        if (p == 2)
+            g_speedoX = 50;
+        else if (p == 3)
+            g_speedoY = 50;
+    }
+    menu::SetPosition(float(g_menuX.load()), float(g_menuY.load()));
     menu::SetColour(g_menuColour.load());
 }
 
@@ -230,11 +239,35 @@ static void BuildVehicleTab(int vehicle) {
     menu::AddList(speedo, "Units", "", &g_speedoUnits, {"mph", "km/h"}).key = "Vehicle/Speed Units";
     menu::AddInt(speedo, "Size", "", &g_speedoSize, 50, 200, 10).fmt = "%d%%";
     menu::Last(speedo).key = "Vehicle/Speedometer Size";
-    menu::AddList(speedo, "Position", "", &g_speedoPos, kSpeedoPositions).key = "Vehicle/Speedometer Position";
-    menu::SetOnEnter(speedo, [](menu::Page& p) {  // styles from scripts come and go
+    menu::AddInt(speedo, "Position X", "- = from the right", &g_speedoX, -4000, 4000, 5).fmt = "%d px";
+    menu::Last(speedo).key = "Vehicle/Speedometer X px";
+    menu::AddInt(speedo, "Position Y", "- = from the bottom", &g_speedoY, -4000, 4000, 5).fmt = "%d px";
+    menu::Last(speedo).key = "Vehicle/Speedometer Y px";
+    menu::AddDivider(speedo, "Gauges");
+    menu::AddToggle(speedo, "Turbo", "", &g_speedoTurbo).key = "Vehicle/Speedometer Turbo";
+    menu::AddToggle(speedo, "Nitro", "With a tank", &g_speedoNitro).key = "Vehicle/Speedometer Nitro";
+    menu::AddToggle(speedo, "Fuel", "", &g_speedoFuel).key = "Vehicle/Speedometer Fuel";
+    menu::AddDivider(speedo, "Look");
+    menu::AddList(speedo, "Colours", "", &g_speedoColours, kSpeedoColourSources, [] {
+        if (g_speedoColours.load() == 2)
+            SeedSpeedoColours();
+        menu::Refresh();
+    }).key = "Vehicle/Speedometer Colours";
+    menu::AddColour(speedo, "Main", "Scale, rim, glow", &g_speedoMain).key = "Vehicle/Speedometer Main Colour";
+    menu::AddColour(speedo, "Second", "Needle, highlights", &g_speedoSecond).key = "Vehicle/Speedometer Second Colour";
+    menu::AddColour(speedo, "Revs Colour", "Lit revs", &g_speedoRevs).key = "Vehicle/Speedometer Revs Colour";
+    menu::AddColour(speedo, "Redline", "", &g_speedoRed).key = "Vehicle/Speedometer Redline Colour";
+    menu::AddColour(speedo, "Numbers", "", &g_speedoText).key = "Vehicle/Speedometer Numbers Colour";
+    menu::AddColour(speedo, "Nitro Colour", "", &g_speedoNos).key = "Vehicle/Speedometer Nitro Colour";
+    menu::AddColour(speedo, "Fuel Colour", "", &g_speedoFuelC).key = "Vehicle/Speedometer Fuel Colour";
+    menu::AddColour(speedo, "Boost Colour", "Boost bar, lit turbo ticks", &g_speedoBoost).key = "Vehicle/Speedometer Boost Colour";
+    menu::AddColour(speedo, "Face", "Dial background", &g_speedoFace).key = "Vehicle/Speedometer Face Colour";
+    menu::SetOnEnter(speedo, [](menu::Page& p) {  // styles from scripts come and go; the pickers only for Custom
         for (menu::Item& it : p.items)
             if (it.label == "Style")
                 it.options = SpeedoStyleNames();
+        const bool custom = g_speedoColours.load() == 2;
+        menu::ShowOnly(p, [custom](const menu::Item& i) { return custom || !i.colour; });
     });
 }
 
@@ -363,18 +396,15 @@ static void BuildViewTab(int view) {
         menu::AddInt(cham, "Weak Spots", "", &g_chamSpots, 5, 100, 5).fmt = "%d%%";
         menu::AddDivider(cham, "Colours");
         menu::AddList(cham, "Colour By", "", &g_chamBy, {"Type", "Health", "Visibility"}, [] { menu::Refresh(); });
-        menu::AddList(cham, "Fighting You", "", &g_chamHostile, kChamColours);
-        menu::AddList(cham, "Threats", "", &g_chamThreat, kChamColours);
-        menu::AddList(cham, "Everyone Else", "", &g_chamOther, kChamColours);
-        menu::AddList(cham, "In Sight", "", &g_chamSeen, kChamColours);
-        menu::AddList(cham, "Behind Cover", "", &g_chamHidden, kChamColours);
-        menu::AddList(cham, "Downed", "", &g_chamDowned, kChamColours);
+        for (auto [label, c] : {std::pair{"Fighting You", &g_chamHostile}, {"Threats", &g_chamThreat}, {"Everyone Else", &g_chamOther},
+                                {"In Sight", &g_chamSeen}, {"Behind Cover", &g_chamHidden}, {"Downed", &g_chamDowned}})
+            menu::AddColour(cham, label, "", c).legacy = kChamLegacy;
         menu::SetOnEnter(cham, [](menu::Page& p) {  // only the colours in use
             const int by = g_chamBy.load();
             menu::ShowOnly(p, [by](const menu::Item& i) {
-                if (i.ivalue == &g_chamHostile || i.ivalue == &g_chamThreat || i.ivalue == &g_chamOther)
+                if (i.colour == &g_chamHostile || i.colour == &g_chamThreat || i.colour == &g_chamOther)
                     return by == 0;
-                if (i.ivalue == &g_chamSeen || i.ivalue == &g_chamHidden)
+                if (i.colour == &g_chamSeen || i.colour == &g_chamHidden)
                     return by == 2;
                 return true;
             });
@@ -403,7 +433,7 @@ static void BuildViewTab(int view) {
     menu::AddToggle(cross, "First Person Only", "", &g_crossFpOnly);
     menu::AddDivider(cross, "Look");
     menu::AddList(cross, "Shape", "", &g_crossStyle, kCrossStyles);
-    menu::AddList(cross, "Colour", "", &g_crossColour, kCrossColours);
+    menu::AddColour(cross, "Colour", "", &g_crossColour).legacy = kCrossLegacy;
     menu::AddInt(cross, "Size", "", &g_crossSize, 2, 40);
     menu::AddInt(cross, "Gap", "", &g_crossGap, 0, 20);
     menu::AddInt(cross, "Thickness", "", &g_crossThick, 1, 6);
@@ -551,20 +581,23 @@ static void BuildStoryTab(int story) {
 }
 
 static void BuildSettingsTab(int settings) {
-    menu::AddDivider(settings, "Menu");
-    int keys = menu::AddHotkeysPage();
-    menu::AddSubmenu(settings, "Hotkeys", "", keys).right = [] {
-        return std::to_string(menu::HotkeyCount());
+    // Ids stay "Settings/..." (saved values, hotkeys) now that they sit on their own pages.
+    int look = menu::AddPage("Appearance", "Settings"), controls = menu::AddPage("Controls", "Settings");
+    menu::AddSubmenu(settings, "Appearance", "", look).right = [] {
+        return menu::kColours[size_t(std::clamp(g_menuColour.load(), 0, int(menu::kColours.size()) - 1))];
     };
-    menu::AddAction(settings, "Open Key", "", [] { menu::BindOpen(false); }).right = [] {
+    menu::AddSubmenu(settings, "Controls", "", controls).right = [] {
         return menu::HotkeyName(menu::kHotkeyKey | uint32_t(menu::OpenKey()));
     };
-    menu::AddAction(settings, "Open on Controller", "", [] { menu::BindOpen(true); }).right = [] {
-        return menu::HotkeyName(menu::kHotkeyPad | menu::OpenPad());
-    };
-    menu::AddList(settings, "Menu Size", "", &g_menuSize, {"Small", "Normal", "Large"}, ApplyMenuLook);
-    menu::AddList(settings, "Menu Position", "", &g_menuSide, {"Left", "Right"}, ApplyMenuLook);
-    menu::AddList(settings, "Colour", "", &g_menuColour, menu::kColours, ApplyMenuLook);
+
+    menu::AddDivider(look, "Colour");
+    menu::AddList(look, "Colour", "", &g_menuColour, menu::kColours, [] {
+        ApplyMenuLook();
+        menu::Refresh();
+    });
+    menu::AddColour(look, "Accent", "", &menu::CustomColour(0), ApplyMenuLook).key = "Settings/Custom Accent";
+    menu::AddColour(look, "Second Accent", "", &menu::CustomColour(1), ApplyMenuLook).key = "Settings/Custom Second Accent";
+    menu::AddColour(look, "Background", "", &menu::CustomColour(2), ApplyMenuLook).key = "Settings/Custom Background";
     {  // themes/<name>.ini; the pick is kept by name in settings/theme.ini (files come and go)
         const auto ini = core::Home() / "settings" / "theme.ini";
         std::string picked;
@@ -585,15 +618,41 @@ static void BuildSettingsTab(int settings) {
             menu::SetTheme((*names)[size_t(i)]);
             std::ofstream(ini, std::ios::trunc) << "Theme=" << (*names)[size_t(i)] << "\n";
         };
-        menu::Add(settings, std::move(it));
-        menu::AddAction(settings, "Reload Theme", "", [] { menu::SetTheme(menu::ThemeName()); });
-        menu::SetOnEnter(settings, [names](menu::Page& p) {  // new theme files show up
+        menu::Add(look, std::move(it));
+        menu::AddAction(look, "Reload Theme", "", [] { menu::SetTheme(menu::ThemeName()); });
+        menu::SetOnEnter(look, [names](menu::Page& p) {  // new theme files show up; the pickers only for Custom
             *names = menu::ThemeNames();
             for (menu::Item& i : p.items)
                 if (i.label == "Theme")
                     i.options = *names;
+            const bool custom = g_menuColour.load() == menu::kCustomColour;
+            menu::ShowOnly(p, [custom](const menu::Item& i) { return custom || i.kind != menu::Kind::Colour; });
         });
     }
+    menu::AddDivider(look, "Layout");
+    menu::AddList(look, "Menu Size", "", &g_menuSize, {"Small", "Normal", "Large"}, ApplyMenuLook);
+    menu::AddInt(look, "Menu X", "- = from the right", &g_menuX, -4000, 4000, 5, ApplyMenuLook).fmt = "%d px";
+    menu::Last(look).key = "Settings/Menu X px";
+    menu::AddInt(look, "Menu Y", "- = from the bottom", &g_menuY, -4000, 4000, 5, ApplyMenuLook).fmt = "%d px";
+    menu::Last(look).key = "Settings/Menu Y px";
+
+    menu::AddDivider(controls, "Opening the Menu");
+    {
+        menu::Item& key = menu::AddAction(controls, "Open Key", "", [] { menu::BindOpen(false); });
+        key.right = [] { return menu::HotkeyName(menu::kHotkeyKey | uint32_t(menu::OpenKey())); };
+        key.noHotkey = true;
+    }
+    {
+        menu::Item& pad = menu::AddAction(controls, "Open on Controller", "", [] { menu::BindOpen(true); });
+        pad.right = [] { return menu::HotkeyName(menu::kHotkeyPad | menu::OpenPad()); };
+        pad.noHotkey = true;
+    }
+    menu::AddDivider(controls, "Hotkeys");
+    int keys = menu::AddHotkeysPage();
+    menu::AddSubmenu(controls, "All Hotkeys", "", keys).right = [] {
+        return std::to_string(menu::HotkeyCount());
+    };
+
     menu::AddDivider(settings, "About");
     menu::AddAction(settings, "Skyline " SKYLINE_VERSION, "", [] {});
 }
@@ -606,6 +665,9 @@ void BuildMenu() {
     int hiddenPlayer = menu::AddPage("Player", "Self");
     menu::AddToggle(hiddenPlayer, "Police Ignore You", "", &g_policeIgnore.want);
     menu::AddToggle(hiddenPlayer, "Everyone Ignores You", "", &g_everyoneIgnore.want);
+    int hiddenLook = menu::AddPage("Appearance", "Settings");  // older menu.ini: Left / Right, speedometer corner
+    menu::AddList(hiddenLook, "Menu Position", "", &g_menuSide, {"Left", "Right"});
+    menu::AddList(hiddenLook, "Position", "", &g_speedoPos, kSpeedoPositions).key = "Vehicle/Speedometer Position";
     int hidden = menu::AddPage("View", "Visuals");
     menu::AddToggle(hidden, "First Person", "", &g_firstPerson,
                     [] { camera::SetFirstPerson(g_firstPerson.load()); });

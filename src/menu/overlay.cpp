@@ -4,6 +4,7 @@
 
 #include "core/core.h"
 #include "features/features.h"
+#include "menu/glow.h"
 #include "menu/input.h"
 #include "menu/menu.h"
 #include "gpu/vk.h"
@@ -35,6 +36,8 @@ std::atomic<uint16_t> g_blockPad{0};
 std::atomic<bool> g_blockTriggers{false}, g_eatClicks{false};
 // Flying (noclip, vehicle fly): the movement keys and the left stick / triggers are ours, not the game's.
 std::atomic<bool> g_holdMove{false};
+std::atomic<bool> g_holdStick{false};
+bool g_cursorShown = false;  // we asked PengVIn to show the system pointer (under g_mutex)  // the colour wheel moves with the left stick
 std::atomic<float> g_axis[8][4];  // per pad: left x, left y, left trigger, right trigger
 std::atomic<uint8_t> g_mouse{0};  // bit 0 left, as PengVIn packs them
 
@@ -197,6 +200,8 @@ uint32_t OnPad(uint32_t slot, bool connected, pengvin::Pad* pad) {
         pad->lt = pad->rt = 0;
     if (g_holdMove.load(std::memory_order_relaxed))
         pad->lx = pad->ly = pad->lt = pad->rt = 0;
+    if (g_holdStick.load(std::memory_order_relaxed))
+        pad->lx = pad->ly = 0;
     return eat;
 }
 
@@ -247,8 +252,26 @@ void Draw(const pengvin::Surface* surface) {
     const double now = core::Now();
     const float dt = g_last > 0 ? float(std::clamp(now - g_last, 1e-4, 0.25)) : 1.0f / 60;
     g_last = now;
-    menu::Update(input::Take(), now, dt);
+    menu::Input in = input::Take();
+    for (auto& a : g_axis)
+        in.stickX += a[0].load(std::memory_order_relaxed), in.stickY += a[1].load(std::memory_order_relaxed);
+    in.stickX = std::clamp(in.stickX, -1.0f, 1.0f), in.stickY = std::clamp(in.stickY, -1.0f, 1.0f);
+    {  // the colour picker frees the mouse: the system pointer shows and the game stops turning the camera with it
+        bool& shown = g_cursorShown;
+        const auto& pv = core::Pv();
+        const bool want = menu::WantsPointer() && pv.input.setCursorVisible && pv.input.pointerPos;
+        if (want != shown && pv.input.setCursorVisible) {
+            pv.input.setCursorVisible(pv.input.ctx, want);
+            shown = want;
+        }
+        float mx = 0, my = 0;
+        if (want && pv.input.pointerPos(&mx, &my))
+            in.mouse = true, in.mouseX = mx, in.mouseY = my, in.mouseDown = g_mouse.load(std::memory_order_relaxed) & 1;
+    }
+    menu::Update(in, now, dt);
+    g_holdStick.store(menu::OnWheel(), std::memory_order_relaxed);
     input::SetOpen(menu::Open());
+    glow::Prepare();
     if (!menu::WantsDraw() && !features::WantsOverlay())
         return;
     ImGuiIO& io = ImGui::GetIO();
@@ -324,6 +347,9 @@ void Shutdown() {
     input::Stop();
     std::lock_guard lock(g_mutex);
     g_on = false;
+    if (g_cursorShown && core::Pv().input.setCursorVisible)  // a reloaded core must not leave the pointer on screen
+        core::Pv().input.setCursorVisible(core::Pv().input.ctx, false);
+    g_cursorShown = false;
 }
 
 size_t Canvases(uint32_t* out, size_t cap) {

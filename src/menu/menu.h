@@ -13,9 +13,20 @@ struct ImDrawList;
 
 namespace menu {
 
-enum class Kind { Action, Toggle, Submenu, Int, Float, List, Divider, Input };
+enum class Kind { Action, Toggle, Submenu, Int, Float, List, Divider, Input, Colour };
 // Divider: a section heading, never selected. Input: select to type a whole number (keyboard digits, or the pad:
 // up/down change the marked digit, left/right move), Enter / A submits it to `submit`.
+// List: Enter / A opens a page with every choice (each can get its own hotkey: "<id>#<choice>").
+// Colour: Enter / A opens the colour picker (wheel, hue / saturation / brightness / opacity, RGB, presets).
+
+// An RGBA colour a picker edits (IM_COL32 layout: 0xAABBGGRR). Saved as #RRGGBBAA.
+struct Colour {
+    std::atomic<uint32_t> v;
+    const uint32_t def;
+    const bool alpha;  // the opacity can be picked
+    explicit Colour(uint32_t d, bool withAlpha = true) : v(d), def(d), alpha(withAlpha) {}
+    uint32_t get() const { return v.load(std::memory_order_relaxed); }
+};
 
 struct Item {
     Kind kind = Kind::Action;
@@ -43,6 +54,9 @@ struct Item {
     bool proxy = false;                    // Hotkeys page: stands for the item with the same key
     bool noSave = false;                   // not kept across reloads / restarts (locks, one-shot values)
     bool hidden = false;                   // not listed, value still saved: ShowOnly keeps these behind the others
+    bool noHotkey = false;                 // can't get a hotkey (pages the menu builds itself)
+    Colour* colour = nullptr;              // Colour
+    std::vector<uint32_t> legacy;          // Colour: what an older List value (its index) stood for, read from menu.ini
     float anim = 0;                        // render state (toggle knob)
 };
 
@@ -76,13 +90,17 @@ Item& AddFloat(int page, std::string label, std::string desc, std::atomic<float>
 Item& AddList(int page, std::string label, std::string desc, std::atomic<int>* index, std::vector<std::string> options,
               std::function<void()> onChange = {});
 Item& AddDivider(int page, std::string label);
+Item& AddColour(int page, std::string label, std::string desc, Colour* c, std::function<void()> onChange = {});
 Item& AddInput(int page, std::string label, std::string desc, long long max, std::string prefix,
                std::function<void(long long)> submit);
 void Clear();
 void SetScale(float scale);   // 1 = the design size
-void SetSide(bool right);     // menu at the right edge of the screen
+void SetPosition(float x, float y);  // pixels: >= 0 from the left / top edge, < 0 from the right / bottom edge
 extern const std::vector<std::string> kColours;
-void SetColour(int index);    // of kColours
+void SetColour(int index);    // of kColours; the last one ("Custom") uses CustomColour()
+constexpr int kCustomColour = 4;
+// Settings > Appearance > Custom: accent, second accent, background (rows)
+Colour& CustomColour(int which);
 // Themes: <home>themes/<name>.ini (THEMES.md). Applied at the next frame; "Default" = the built-in look.
 std::vector<std::string> ThemeNames();
 void SetTheme(const std::string& name);
@@ -127,8 +145,15 @@ struct Input {
     std::vector<uint32_t> fired;   // hotkeys pressed since the last frame
     bool tabLeft = false, tabRight = false;  // Q / E, LB / RB
     bool pad = false;              // the pad was used last: show its buttons in the hints
+    uint8_t held = 0;              // directions held now: 1 up, 2 down, 4 left, 8 right
+    float stickX = 0, stickY = 0;  // left stick (-1..1, y up), for the colour wheel
+    bool mouse = false;            // the pointer is free and over the picture (WantsPointer)
+    float mouseX = 0, mouseY = 0;  // in screen pixels
+    bool mouseDown = false;        // left button
 };
 bool Editing();  // a number is being typed (the overlay then sends digits and Backspace as text)
+bool OnWheel();  // moving on the colour wheel: the left stick is the menu's
+bool WantsPointer();  // the colour picker is open: show the system pointer to click on it
 void Update(const Input& in, double now, float dt);
 bool Visible();         // open, or still fading out
 bool WantsDraw();       // anything to draw this frame (menu or notifications)
@@ -141,5 +166,6 @@ void SetFonts(void* body, void* bold, void* title, void* heading);  // ImFont*
 void Accents(uint32_t& a, uint32_t& b);
 void* TitleFont();
 void* BodyFont();
+void* HeadingFont();  // condensed semibold (labels)
 
 }  // namespace menu

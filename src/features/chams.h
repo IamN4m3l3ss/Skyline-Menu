@@ -2,6 +2,9 @@
 // Chams: marks people in the game's entity mask, which the overlay then colours.
 #include "game/calls.h"
 
+#include "menu/menu.h"
+
+#include <imgui.h>
 #include <nlohmann/json.hpp>
 
 #include <atomic>
@@ -55,9 +58,14 @@ void GlowClear();
 // the whole picture and its glow is faint and trails, owner 2026-12-15).
 void GlowUpdate();
 
-inline const std::vector<std::string> kChamColours = {"Red", "Orange", "Yellow", "Green", "Cyan", "Blue", "Purple", "Pink", "White", "Grey"};
+// The colours the lists before 2026-12-21 offered ("Red", "Orange", ... by index): menu.ini values from then.
+inline const std::vector<uint32_t> kChamLegacy = {
+    IM_COL32(255, 33, 33, 255),  IM_COL32(255, 140, 26, 255), IM_COL32(255, 224, 38, 255), IM_COL32(51, 255, 89, 255),
+    IM_COL32(38, 230, 255, 255), IM_COL32(51, 115, 255, 255), IM_COL32(166, 89, 255, 255), IM_COL32(255, 89, 191, 255),
+    IM_COL32(235, 240, 255, 255), IM_COL32(128, 128, 143, 255)};
 inline std::atomic<int> g_chamFill{45}, g_chamGlow{60}, g_chamGlowSize{14}, g_chamEdge{2}, g_chamEdgeAlpha{100}, g_chamSpots{45};
-inline std::atomic<int> g_chamHostile{0}, g_chamThreat{1}, g_chamOther{8}, g_chamDowned{9}, g_chamSeen{3}, g_chamHidden{0};
+inline menu::Colour g_chamHostile{kChamLegacy[0], false}, g_chamThreat{kChamLegacy[1], false}, g_chamOther{kChamLegacy[8], false},
+    g_chamDowned{kChamLegacy[9], false}, g_chamSeen{kChamLegacy[3], false}, g_chamHidden{kChamLegacy[0], false};
 inline std::vector<ChamSpot> g_spots[kSpotSets];  // render thread; see ChamSpots
 
 }  // namespace features

@@ -17,6 +17,7 @@ namespace {
 
 struct Pending {
     int toggle = 0, up = 0, down = 0, left = 0, right = 0, select = 0, back = 0, bind = 0, tabL = 0, tabR = 0;
+    uint8_t held = 0;  // directions held at the last poll
     bool pad = false;  // the pad was used last
     std::string text;  // typed digits while a number is entered
     uint32_t bound = 0;            // a captured hotkey (or cancel / clear) while binding
@@ -207,6 +208,7 @@ void InputThread() {
                 g_pending.tabL += (tabL && !wasTabL) || shoulderL;
                 g_pending.tabR += (tabR && !wasTabR) || shoulderR;
             }
+            g_pending.held = open ? uint8_t((up ? 1 : 0) | (down ? 2 : 0) | (left ? 4 : 0) | (right ? 8 : 0)) : 0;
             if (open) {
                 g_pending.up += rUp.Fire(up, now);
                 g_pending.down += rDown.Fire(down, now);
@@ -273,6 +275,7 @@ menu::Input Take() {
     in.fired = std::move(g_pending.fired);
     g_pending.fired.clear();
     in.tabLeft = g_pending.tabL > 0, in.tabRight = g_pending.tabR > 0, in.pad = g_pending.pad;
+    in.held = g_pending.held;
     // one step per frame; extra repeats carry over
     auto dec = [](int& v) { v = v > 0 ? v - 1 : 0; };
     dec(g_pending.toggle), dec(g_pending.up), dec(g_pending.down), dec(g_pending.left), dec(g_pending.right);

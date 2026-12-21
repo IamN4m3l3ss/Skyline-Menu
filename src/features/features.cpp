@@ -311,6 +311,10 @@ void DrawOverlay(ImDrawList* dl, float w, float h, double now) {
 }
 
 bool WantsOverlay() {
+#if SKYLINE_DEV
+    if (static const bool fake = getenv("SKYLINE_SPEEDO"); fake)  // offline speedometer pictures (DrawSpeedo)
+        return true;
+#endif
     return lua::WantsOverlay() || g_esp.load(std::memory_order_relaxed) || g_espAnimals.load(std::memory_order_relaxed) || g_speedo.load(std::memory_order_relaxed) ||
            (g_silentAim.load(std::memory_order_relaxed) && g_saShowFov.load(std::memory_order_relaxed));
 }

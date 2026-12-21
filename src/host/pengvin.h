@@ -86,7 +86,9 @@ struct Host {
     } hooks;
     struct {
         uintptr_t ctx;
-        void* gap[7];
+        void* gap[5];  // focus, block_title, is_key_down, pad_state, pad_vendor
+        bool (*pointerPos)(float* x, float* y);              // the pointer in output pixels; false: not over the picture
+        void (*setCursorVisible)(uintptr_t ctx, bool visible);  // show the system pointer (the game stops using the mouse)
         bool (*focused)();  // the game's window has the keyboard
     } input;
     void* audio[22];
@@ -132,7 +134,8 @@ static_assert(offsetof(Host, ctx) == 56 && offsetof(Host, log) == 64 && offsetof
               offsetof(Host, gpuExt) == 808 && offsetof(Host, fibers) == 936 && offsetof(Host, draw2d) == 968 &&
               offsetof(Host, inputExt) == 1048 && offsetof(Host, nativesExt) == 1104);
 static_assert(offsetof(Host, hooks.detour) == 304 + 32 && offsetof(Host, hooks.undetour) == 304 + 40 && offsetof(Host, hooks.nearCode) == 304 + 56 &&
-              offsetof(Host, input.focused) == 368 + 64 && offsetof(Host, memoryExt.observeScripts) == 752 + 24 &&
+              offsetof(Host, input.focused) == 368 + 64 && offsetof(Host, input.pointerPos) == 368 + 48 &&
+              offsetof(Host, input.setCursorVisible) == 368 + 56 && offsetof(Host, memoryExt.observeScripts) == 752 + 24 &&
               offsetof(Host, memoryExt.outputSize) == 752 + 48 && offsetof(Host, nativesExt.findAll) == 1104 + 24);
 static_assert(offsetof(Surface, width) == 16 && offsetof(Surface, pushClip) == 72 && offsetof(Surface, canvasCreate) == 88 &&
               offsetof(Surface, canvasUpdate) == 96 && offsetof(Surface, canvasDestroy) == 112 && offsetof(Surface, canvasUpdateRect) == 160 &&

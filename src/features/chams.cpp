@@ -171,8 +171,6 @@ void GlowUpdate() {
     g_highlighted = std::move(want);
 }
 
-constexpr float kChamRgb[10][3] = {{1, .13f, .13f}, {1, .55f, .1f}, {1, .88f, .15f}, {.2f, 1, .35f}, {.15f, .9f, 1},
-                                  {.2f, .45f, 1},  {.65f, .35f, 1}, {1, .35f, .75f}, {.92f, .94f, 1}, {.5f, .5f, .56f}};
 
 // Research: the entity mask of nearby people. channel < 0 reads only, 0-5 marks them, 6 takes the mark off.
 const std::vector<ChamSpot>& ChamSpots(int set) { return g_spots[set]; }
@@ -198,11 +196,12 @@ ChamLook GetChamLook() {
     l.fill = float(g_chamFill.load()) / 100, l.glow = float(g_chamGlow.load()) / 100, l.glowSize = float(g_chamGlowSize.load());
     l.edge = float(g_chamEdge.load()), l.edgeAlpha = float(g_chamEdgeAlpha.load()) / 100;
     l.spots = float(g_chamSpots.load()) / 100;
-    const std::pair<float*, int> colours[] = {{l.hostile, g_chamHostile.load()}, {l.threat, g_chamThreat.load()},
-                                              {l.other, g_chamOther.load()},     {l.downed, g_chamDowned.load()},
-                                              {l.seen, g_chamSeen.load()},       {l.hidden, g_chamHidden.load()}};
+    const std::pair<float*, uint32_t> colours[] = {{l.hostile, g_chamHostile.get()}, {l.threat, g_chamThreat.get()},
+                                                   {l.other, g_chamOther.get()},     {l.downed, g_chamDowned.get()},
+                                                   {l.seen, g_chamSeen.get()},       {l.hidden, g_chamHidden.get()}};
     for (auto& [to, c] : colours)
-        std::memcpy(to, kChamRgb[std::clamp(c, 0, 9)], 12);
+        for (int i = 0; i < 3; ++i)
+            to[i] = float((c >> (i * 8)) & 0xFF) / 255.0f;
     l.bySight = g_chamBy.load() == 2;
     return l;
 }

@@ -23,16 +23,13 @@ void DrawCrosshair(ImDrawList* dl, float w, float h) {
     }
     if (why != 3)
         return;
-    static const ImU32 rgb[] = {IM_COL32(255, 255, 255, 0), IM_COL32(60, 255, 90, 0), IM_COL32(255, 50, 50, 0),
-                                IM_COL32(40, 230, 255, 0), IM_COL32(255, 230, 40, 0), IM_COL32(255, 60, 230, 0),
-                                IM_COL32(0, 0, 0, 0)};
     float k = h / 1080.0f;  // sizes are pixels at 1080p
-    int ci = std::clamp(g_crossColour.load(std::memory_order_relaxed), 0, int(std::size(rgb)) - 1);
-    ImU32 a = ImU32(std::clamp(g_crossAlpha.load(std::memory_order_relaxed), 10, 100) * 255 / 100);
-    ImU32 col = (rgb[ci] & ~IM_COL32_A_MASK) | (a << IM_COL32_A_SHIFT);
-    ImU32 sh = IM_COL32(0, 0, 0, a * 3 / 5);
-    if (ci == 6)
-        sh = IM_COL32(255, 255, 255, a * 2 / 5);
+    const ImU32 picked = g_crossColour.get();
+    // the picked opacity times the Opacity setting
+    ImU32 a = ImU32(std::clamp(g_crossAlpha.load(std::memory_order_relaxed), 10, 100)) * ((picked >> IM_COL32_A_SHIFT) & 0xFF) / 100;
+    ImU32 col = (picked & ~IM_COL32_A_MASK) | (a << IM_COL32_A_SHIFT);
+    const int lum = (int(picked & 0xFF) * 3 + int((picked >> 8) & 0xFF) * 6 + int((picked >> 16) & 0xFF)) / 10;
+    ImU32 sh = lum < 60 ? IM_COL32(255, 255, 255, a * 2 / 5) : IM_COL32(0, 0, 0, a * 3 / 5);  // dark colours: a light edge
     float len = g_crossSize.load(std::memory_order_relaxed) * k, gap = g_crossGap.load(std::memory_order_relaxed) * k;
     float t = std::max(1.0f, g_crossThick.load(std::memory_order_relaxed) * k);
     ImVec2 c(std::floor(w * 0.5f) + 0.5f, std::floor(h * 0.5f) + 0.5f);

@@ -5,7 +5,7 @@ layout. Themes are `.ini` files in the `themes` folder inside Skyline's folder (
 `logs`). Pick one under **Settings → Theme**. **Reload Theme** applies changes you saved to the file.
 
 The file name is the theme's name. Every value is optional: what a theme leaves out comes from the built-in look and the
-Colour picked in Settings.
+Colour picked in Settings > Appearance.
 
 Everything is optional: whatever a theme leaves out stays as in the default look and the chosen **Colour**.
 
@@ -64,9 +64,7 @@ All sizes are in pixels at 1080p and follow **Menu Size**.
 
 ```ini
 [Layout]
-X=56                ; distance from the screen edge (Settings > Menu Position picks the side)
-Y=72                ; distance from the top
-Width=432
+Width=432           ; where the menu sits is set in Settings > Appearance > Menu X / Menu Y
 Rows=14             ; rows shown before the list scrolls (4 to 30)
 RowHeight=34
 Rounding=8          ; corner radius; 0 = square

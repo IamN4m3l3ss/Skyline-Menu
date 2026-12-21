@@ -492,9 +492,39 @@ void RunStyle() {
     lua_pushstring(L, kmh ? "KM/H" : "MPH"), lua_setfield(L, -2, "unit");
     lua_pushnumber(L, d.rpm), lua_setfield(L, -2, "rpm");
     lua_pushnumber(L, d.top), lua_setfield(L, -2, "max_rpm");
+    if (d.limit > 0)
+        lua_pushnumber(L, d.limit), lua_setfield(L, -2, "limiter");
+    if (d.upshift > 0)
+        lua_pushnumber(L, d.upshift), lua_setfield(L, -2, "upshift");
     if (d.gear >= 0)
         lua_pushinteger(L, d.gear), lua_setfield(L, -2, "gear");
+    if (const std::string gt = features::GearText(d.gear); !gt.empty())
+        lua_pushstring(L, gt.c_str()), lua_setfield(L, -2, "gear_text");
+    lua_pushnumber(L, d.redline), lua_setfield(L, -2, "redline");
+    if (d.throttle > -2)
+        lua_pushnumber(L, d.throttle), lua_setfield(L, -2, "throttle");
+    if (d.induction)
+        lua_pushstring(L, d.induction == 2 ? "supercharger" : "turbo"), lua_setfield(L, -2, "induction");
+    lua_pushboolean(L, d.bike), lua_setfield(L, -2, "bike");
+    lua_createtable(L, 0, 3);
+    lua_pushboolean(L, d.showTurbo), lua_setfield(L, -2, "boost");
+    lua_pushboolean(L, d.showNitro), lua_setfield(L, -2, "nitro");
+    lua_pushboolean(L, d.showFuel), lua_setfield(L, -2, "fuel");
+    lua_setfield(L, -2, "show");
+    {
+        static const char* const names[9] = {"main", "second", "redline", "numbers", "nitro", "fuel", "boost", "face", "revs"};
+        lua_createtable(L, 0, 9);
+        for (int i = 0; i < 9; ++i)
+            lua_pushinteger(L, Rgba(d.colours[i])), lua_setfield(L, -2, names[i]);
+        lua_setfield(L, -2, "colours");
+    }
     lua_pushinteger(L, d.gears), lua_setfield(L, -2, "gears");
+    if (d.fuel >= 0)
+        lua_pushnumber(L, d.fuel), lua_setfield(L, -2, "fuel");
+    if (d.nitro >= 0)
+        lua_pushnumber(L, d.nitro), lua_setfield(L, -2, "nitro");
+    lua_pushboolean(L, d.nitroOn), lua_setfield(L, -2, "nitro_on");
+    lua_pushnumber(L, d.boost), lua_setfield(L, -2, "boost");
     lua_pushnumber(L, std::clamp(features::g_speedoSize.load(), 50, 200) / 100.0), lua_setfield(L, -2, "size");
     uint32_t a = 0, b = 0;
     menu::Accents(a, b);

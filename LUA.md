@@ -182,8 +182,8 @@ Scripts can add their own speedometer styles. They show up in **Vehicle → Spee
 ones, and the player picks them like any other.
 
 `speedo.style(name, fn)` registers a style. While it is picked and the player is in a vehicle, `fn(s)` is called every
-frame. Draw it with `draw.*` anywhere on the screen: Skyline moves the whole drawing into the corner chosen under
-**Speedometer Position**, at the same distance from the edges as the built-in styles.
+frame. Draw it with `draw.*` anywhere on the screen: Skyline moves the whole drawing to the place set under
+**Vehicle → Speedometer → Position X / Y**, like the built-in styles.
 
 `s` has:
 
@@ -194,24 +194,39 @@ frame. Draw it with `draw.*` anywhere on the screen: Skyline moves the whole dra
 | `s.kmh` | `true` for km/h |
 | `s.speed_ms` | metres per second |
 | `s.rpm` | engine RPM |
-| `s.max_rpm` | the top of the scale the built-in styles use (7000 or more; the game has no redline value) |
+| `s.max_rpm` | the top of the scale the built-in styles use (the next 1000 above the limiter) |
+| `s.limiter` | the engine's rev limiter in rpm (nil if unknown) |
+| `s.upshift` | the rpm the gearbox shifts up at, full throttle (nil if unknown) |
+| `s.redline` | the rpm where the built-in styles turn red (the upshift point, else just under the limiter) |
+| `s.throttle` | the engine's throttle, -1 (engine braking) to 1 (floored); nil if unknown |
 | `s.gear` | the gear, `0` = reverse; `nil` when unknown |
+| `s.gear_text` | the gear as the built-in styles show it: `"R"`, `"N"`, `"1"`, ...; nil when unknown |
 | `s.gears` | how many gears the vehicle has (0 if unknown) |
+| `s.bike` | `true` on a motorcycle |
+| `s.fuel` | fuel left, 0 to 1; `nil` without a tank |
+| `s.nitro` | nitro left, 0 to 1; `nil` without nitro |
+| `s.nitro_on` | `true` while nitro burns |
+| `s.induction` | `"turbo"` or `"supercharger"` when one is fitted, else nil |
+| `s.boost` | boost, -1 (vacuum) to 1. The game keeps no boost pressure: it is worked out from the throttle and the revs |
+| `s.show` | `{nitro, fuel, boost}`: `true` when the player shows that gauge (**Speedometer → Gauges**) and the vehicle has it |
+| `s.colours` | the speedometer colours in use, `0xRRGGBBAA`: `main` (scale, rim), `second` (needle, highlights), `revs` (lit revs), `redline`, `numbers`, `nitro`, `fuel`, `boost`, `face` (background). With **Colours = Custom** they are the player's pickers |
 | `s.size` | **Speedometer Size** as a factor (1 = 100 %): multiply your sizes by it |
 | `s.accent`, `s.accent2` | the menu's colours, `0xRRGGBBAA` |
 
 ```lua
 speedo.style("Bar", function(s)
-    local k = s.size
+    local k, c = s.size, s.colours
     local w = 300 * k
-    draw.rect(0, 0, w, 60 * k, 0x000000B0, 6 * k)
-    draw.rect(0, 52 * k, w * math.min(s.rpm / s.max_rpm, 1), 8 * k, s.accent)
-    draw.text(string.format("%d %s", math.floor(s.speed + 0.5), s.unit), 12 * k, 8 * k, 34 * k)
-    if s.gear then
-        draw.text(s.gear == 0 and "R" or tostring(s.gear), w - 40 * k, 8 * k, 34 * k, s.accent)
-    end
+    draw.rect(0, 0, w, 60 * k, c.face, 6 * k)
+    local f = math.min(s.rpm / s.max_rpm, 1)
+    draw.rect(0, 52 * k, w * f, 8 * k, s.rpm >= s.redline and c.redline or c.revs)
+    draw.text(string.format("%d %s", math.floor(s.speed + 0.5), s.unit), 12 * k, 8 * k, 34 * k, c.numbers)
+    draw.text(s.gear_text or "-", w - 40 * k, 8 * k, 34 * k, c.second)
 end)
 ```
+
+A fuller one, with a stepped rev bar, shift flash and the nitro / fuel / boost bars, is the "Example Bar" in
+`scripts/example.lua`.
 
 Values come straight from the game, every frame. Smooth them in the script if you want the needle to glide.
 
