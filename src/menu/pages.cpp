@@ -217,10 +217,12 @@ static void BuildVehicleTab(int vehicle) {
                   Missing({&N_MODIFY_VEHICLE_TOP_SPEED, &N_SET_VEHICLE_CHEAT_POWER_INCREASE}),
                   &g_vehSpeed, {"Normal", "1.5x", "2x", "3x", "4x", "5x"}).key = "Vehicle/Speed Multiplier";
     menu::AddDivider(drive, "Drift");
-    menu::AddToggle(drive, "Drift Mode", std::string() + Missing({&N_FORWARD_VECTOR, &N_ENTITY_SPEED_VECTOR, &N_SET_VELOCITY}),
+    menu::AddToggle(drive, "Drift Mode", std::string() + Missing({&N_FORWARD_VECTOR, &N_ENTITY_SPEED_VECTOR, &N_APPLY_FORCE, &N_ROTATION_VELOCITY}),
                     &g_drift);
-    menu::AddInt(drive, "Slide", "", &g_driftSlide, 10, 95, 5).fmt = "%d%%";
-    menu::Last(drive).key = "Vehicle/Drift Slide";
+    menu::AddInt(drive, "Rear Grip", "", &g_driftGrip, 0, 100, 5).fmt = "%d%%";
+    menu::Last(drive).key = "Vehicle/Drift Rear Grip";
+    menu::AddInt(drive, "Drift Power", "", &g_driftPower, 0, 100, 10).fmt = "%d%%";
+    menu::Last(drive).key = "Vehicle/Drift Power";
     menu::AddDivider(drive, "Horn Boost");
     menu::AddToggle(drive, "Horn Boost", std::string() + Missing({&N_PRESSING_HORN, &N_SET_VEHICLE_FORWARD_SPEED}),
                     &g_hornBoost);
@@ -243,17 +245,22 @@ static void BuildVehicleTab(int vehicle) {
     menu::Last(speedo).key = "Vehicle/Speedometer X px";
     menu::AddInt(speedo, "Position Y", "- = from the bottom", &g_speedoY, -4000, 4000, 5).fmt = "%d px";
     menu::Last(speedo).key = "Vehicle/Speedometer Y px";
-    menu::AddDivider(speedo, "Gauges");
+    // "Display" (owner 2026-12-22): the extra gauges and the strength of glow and shadows; their colours are with the others.
+    menu::AddDivider(speedo, "Display");
     menu::AddToggle(speedo, "Turbo", "", &g_speedoTurbo).key = "Vehicle/Speedometer Turbo";
     menu::AddToggle(speedo, "Nitro", "With a tank", &g_speedoNitro).key = "Vehicle/Speedometer Nitro";
     menu::AddToggle(speedo, "Fuel", "", &g_speedoFuel).key = "Vehicle/Speedometer Fuel";
+    menu::AddInt(speedo, "Glow", "0 = off", &g_speedoGlow, 0, 100, 10).fmt = "%d%%";
+    menu::Last(speedo).key = "Vehicle/Speedometer Glow";
+    menu::AddInt(speedo, "Shadows", "0 = off", &g_speedoShadow, 0, 100, 10).fmt = "%d%%";
+    menu::Last(speedo).key = "Vehicle/Speedometer Shadow";
     menu::AddDivider(speedo, "Look");
     menu::AddList(speedo, "Colours", "", &g_speedoColours, kSpeedoColourSources, [] {
         if (g_speedoColours.load() == 2)
             SeedSpeedoColours();
         menu::Refresh();
     }).key = "Vehicle/Speedometer Colours";
-    menu::AddColour(speedo, "Main", "Scale, rim, glow", &g_speedoMain).key = "Vehicle/Speedometer Main Colour";
+    menu::AddColour(speedo, "Main", "Scale, rim", &g_speedoMain).key = "Vehicle/Speedometer Main Colour";
     menu::AddColour(speedo, "Second", "Needle, highlights", &g_speedoSecond).key = "Vehicle/Speedometer Second Colour";
     menu::AddColour(speedo, "Revs Colour", "Lit revs", &g_speedoRevs).key = "Vehicle/Speedometer Revs Colour";
     menu::AddColour(speedo, "Redline", "", &g_speedoRed).key = "Vehicle/Speedometer Redline Colour";
@@ -262,6 +269,8 @@ static void BuildVehicleTab(int vehicle) {
     menu::AddColour(speedo, "Fuel Colour", "", &g_speedoFuelC).key = "Vehicle/Speedometer Fuel Colour";
     menu::AddColour(speedo, "Boost Colour", "Boost bar, lit turbo ticks", &g_speedoBoost).key = "Vehicle/Speedometer Boost Colour";
     menu::AddColour(speedo, "Face", "Dial background", &g_speedoFace).key = "Vehicle/Speedometer Face Colour";
+    menu::AddColour(speedo, "Glow Colour", "", &g_speedoGlowC).key = "Vehicle/Speedometer Glow Colour";
+    menu::AddColour(speedo, "Shadow Colour", "", &g_speedoShadowC).key = "Vehicle/Speedometer Shadow Colour";
     menu::SetOnEnter(speedo, [](menu::Page& p) {  // styles from scripts come and go; the pickers only for Custom
         for (menu::Item& it : p.items)
             if (it.label == "Style")

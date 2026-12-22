@@ -12,7 +12,7 @@
       "library": "skyline.so",
       "requires": [],
       "hotkeys": "F9 or RB + D-Pad Right opens the menu; F8 or Y on an item gives it a hotkey",
-      "notes": "Third-party prebuilt release. Music goes in .pengvin/data/skyline/music in the mods folder; each folder in it is a playlist.",
+      "notes": "Third-party prebuilt release. Music goes in .pengvin/data/skyline/music in the mods folder; each folder in it is a playlist. Skyline Station is added next to the stock stations and to stations other mods add, without replacing any. Chams hook three of the graphics driver's functions in PengVIn's Vulkan tables; the driver's object layout is checked at start and chams stay off if it differs. Game functions are checked byte for byte at start; on another game build the features whose code differs switch off. Lua scripts run in a sandbox (files only in the scripts folder, no programs or native libraries); still, only run scripts you trust. Needs glibc 2.39 or newer and PengVIn mod interface 1.2 or newer.",
       "upstream": "https://github.com/IamN4m3l3ss/Skyline-Menu",
       "prebuilt": {
         "repo": "IamN4m3l3ss/Skyline-Menu",

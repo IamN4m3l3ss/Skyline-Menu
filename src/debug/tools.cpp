@@ -284,6 +284,7 @@ json Disassemble(const json& a) {
 }
 
 // ------------------------------------------------------------------ natives
+
 json NativesFind(const json& a) {
     size_t total = 0;
     json list = json::array();
@@ -565,6 +566,13 @@ const std::vector<Tool>& All() {
              NeedNativeCalls();
              auto r = OnScript<std::string>([](std::string& out) { out = features::MoneyInvDump(); });
              return json{{"text", *r}};
+         }},
+        {"index_trace", "Who looks a 64-bit key up in the game's file index: start (key hex, empty = our picture key), then stop.",
+         Obj({{"start", Bool("true: start, false: stop and list", true)}, {"key", Str("hex, optional")}}, {"start"}), false,
+         [](const json& a) {
+             const uint64_t key = std::strtoull(a.value("key", std::string("0")).c_str(), nullptr, 16);
+             const bool start = a.value("start", false);
+             return json{{"text", station::IndexTrace(key, start)}};
          }},
         {"text_trace", "Text lookups by key and caller (needs the station name hook): start, then stop to list them with their text.",
          Obj({{"start", Bool("true: start, false: stop and list", true)}}, {"start"}), false,

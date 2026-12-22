@@ -33,6 +33,10 @@ inline menu::Colour g_speedoMain{IM_COL32(70, 200, 255, 255)}, g_speedoSecond{IM
     g_speedoRevs{IM_COL32(70, 200, 255, 255)};  // revs: the lit part of the rev bar / ticks (the unlit part is main)
 inline menu::Colour* const kSpeedoColourSlots[] = {&g_speedoMain, &g_speedoSecond, &g_speedoRed, &g_speedoText, &g_speedoNos,
                                                    &g_speedoFuelC, &g_speedoBoost, &g_speedoFace, &g_speedoRevs};
+// Glow and soft shadows (owner 2026-12-22): 0..100 %; their colours are custom colours (Colours = Custom), else the style's.
+inline std::atomic<int> g_speedoGlow{100}, g_speedoShadow{100};
+inline menu::Colour g_speedoGlowC{IM_COL32(70, 200, 255, 255)}, g_speedoShadowC{IM_COL32(0, 0, 0, 255)};
+float EngineThrottle(Handle veh);  // the engine's throttle -1..1 (1 = floored), -2 = not readable
 void SeedSpeedoColours();  // Custom picked: the pickers start from the style's own colours if all are untouched
 
 void LocateSpeedo();         // once at start: the gearbox lookup's addresses

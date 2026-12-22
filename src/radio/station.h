@@ -13,6 +13,7 @@ bool Check(std::string& why);    // byte checks of the five title functions (onc
 bool Publish(std::string& why);  // our station into the slot (no-op if already ours, also after a core reload)
 bool Restore(std::string& why);  // the original station back into the slot
 bool Published();                // the slot holds our station now
+bool KeepOnWheel();            // ours back among the unlocked stations if a later unlock left it past them
 bool Outdated();                 // ours, but built by an older core (whole record copied: WKTT audio plays)
 void SetFullRecord(bool on);      // our record = the whole stock record (its audio streams; we write over it) or the head
 uintptr_t Object();               // our station object while published, else 0
@@ -37,6 +38,7 @@ void SetLines(const std::string& title, const std::string& artist);  // script t
 void SetPlayerVehicle(uint64_t lo, uint64_t hi);                 // script thread: the lines are only for this vehicle
 uint64_t LinesAsked();                                           // how often the wheel got our keys
 #if SKYLINE_DEV
+std::string IndexTrace(uint64_t key, bool start);  // dev: who looks key up in the file index (0 = our picture key)
 std::string TextTrace(bool start);  // start: record every text lookup; else stop and list key, caller, count, text (script thread)
 #endif
 void Shutdown();                           // clears the hook's handler

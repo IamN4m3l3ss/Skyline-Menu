@@ -90,20 +90,39 @@ int32_t Hook(uintptr_t target, const uint8_t* expected, size_t n, const char* na
     const uintptr_t code = g_pv->hooks.nearCode(thunk, sizeof thunk);
     if (!code)
         return snprintf(err, errLen, "the host gave no memory for the hook"), -1;
-    // PengVIn moves every expected byte into its trampoline (whole instructions, at most 32: pengvin-loader prologue.rs),
-    // so it gets none: it then takes the shortest whole-instruction head of 5+ bytes itself. We compare the signature.
     uint8_t now[64];
-    if (n > sizeof now || !g_pv->memory.read(target, now, n))
-        return snprintf(err, errLen, "can't read the code there"), -1;
-    if (memcmp(now, expected, n) != 0)
-        return snprintf(err, errLen, "the code there isn't the expected one (hooked by another mod?)"), -1;
-    if (!g_pv->hooks.detour(g_pv->hooks.ctx, target, nullptr, 0, code, &s.original) || !s.original)
-        return snprintf(err, errLen, "the host refused the hook (another mod hooks it, or its first instructions can't be moved)"), -1;
-    if (!g_pv->memory.read(target, now, 1) || (now[0] != 0xE9 && now[0] != 0xFF))
-        LogF(2, "hook: %s: no jump at the function after the host said yes (byte %02X)", name, now[0]);
+    if (n > sizeof now)
+        return snprintf(err, errLen, "signature too long"), -1;
+    if (pengvin::Has16(g_pv)) {
+        // Mod interface 1.6: a link in the function's detour chain, beside other mods' hooks (VISE's, radio mods'). The
+        // signature is compared with the title's own bytes from its file: another mod's jump may sit there already.
+        if (!g_pv->detoursMore.originalBytes(g_pv->detoursMore.ctx, target, now, n))
+            return snprintf(err, errLen, "can't read the title's own code there"), -1;
+        if (memcmp(now, expected, n) != 0)
+            return snprintf(err, errLen, "the title's code there isn't the expected one (another game version?)"), -1;
+        pengvin::DetourDesc d{};
+        d.target = target, d.expected = expected, d.expectedLen = n < 32 ? n : 32, d.detour = code, d.original = &s.original;
+        uint64_t handle = 0;
+        const uint32_t r = g_pv->detours.install(g_pv->detours.ctx, &d, &handle);
+        if (r != pengvin::kHookOk || !s.original)
+            return snprintf(err, errLen, "the host refused the hook (code %u: %s)", r,
+                            r == pengvin::kHookTaken ? "a mod holds this function alone" : r == pengvin::kHookBytesDiffer ? "bytes differ" : "see PengVIn's log"),
+                   -1;
+    } else {
+        // Older hosts: one detour per function. PengVIn moves the expected bytes into its trampoline (whole instructions, at most
+        // 32), so it gets none and takes the shortest whole-instruction head of 5+ bytes itself; we compare the signature.
+        if (!g_pv->memory.read(target, now, n))
+            return snprintf(err, errLen, "can't read the code there"), -1;
+        if (memcmp(now, expected, n) != 0)
+            return snprintf(err, errLen, "the code there isn't the expected one (hooked by another mod?)"), -1;
+        if (!g_pv->hooks.detour(g_pv->hooks.ctx, target, nullptr, 0, code, &s.original) || !s.original)
+            return snprintf(err, errLen, "the host refused the hook (another mod hooks it, or its first instructions can't be moved)"), -1;
+        if (!g_pv->memory.read(target, now, 1) || (now[0] != 0xE9 && now[0] != 0xFF))
+            LogF(2, "hook: %s: no jump at the function after the host said yes (byte %02X)", name, now[0]);
+    }
     s.target = target;
     s.name = name;
-    LogF(1, "hook: %s at title+0x%llx", name, (unsigned long long)(target - g_pv->titleBase));
+    LogF(1, "hook: %s at title+0x%llx%s", name, (unsigned long long)(target - g_pv->titleBase), pengvin::Has16(g_pv) ? " (detour chain)" : "");
     return g_slotCount++;
 }
 bool SetHandlerAt(int32_t slot, HookFn fn, void* user) {
@@ -384,7 +403,7 @@ void OnShutdown(uintptr_t) {
 
 extern "C" __attribute__((visibility("default"))) bool pengvin_mod_entry(const pengvin::Host* pv, pengvin::Callbacks* cb) {
     using namespace host;
-    if (!pv || !cb || pv->abi != 1 || pv->size < sizeof(pengvin::Host) || cb->size < sizeof(pengvin::Callbacks))
+    if (!pv || !cb || pv->abi != 1 || pv->size < pengvin::kHostSize12 || cb->size < sizeof(pengvin::Callbacks))
         return false;
     g_pv = pv;
     g_loader = {kVersion, pv, 0, "", Log, Now, Hook, SetHandlerAt, Hooked, LogRead, RequestReload};

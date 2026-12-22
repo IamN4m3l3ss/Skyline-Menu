@@ -48,6 +48,26 @@ constexpr int kMaxCanvas = 2048;
 
 using ScriptObserver = bool (*)(uintptr_t user, uintptr_t thread, uint32_t frame);  // true: also the other threads this frame
 
+// Mod interface 1.6 (detour chains, memory regions).
+struct Region {
+    uint32_t size = sizeof(Region);
+    uint32_t owner;  // RegionOwner*, 0 free
+    uintptr_t base, allocationBase;
+    uint64_t regionSize;
+    uint32_t state, protect, allocationProtect, kind;  // Win32 values (MEM_*, PAGE_*)
+};
+constexpr uint32_t kRegionTitle = 1, kRegionImage = 2, kRegionHost = 3;  // the title's reservations; images, libraries; other
+constexpr uint32_t kMemCommit = 0x1000;
+struct DetourDesc {
+    uint32_t size = sizeof(DetourDesc), flags = 0;
+    uintptr_t target;
+    const uint8_t* expected;  // null, or 5..32 bytes the function starts with
+    size_t expectedLen;
+    uintptr_t detour;
+    uintptr_t* original;  // set before the detour goes live
+};
+constexpr uint32_t kHookOk = 0, kHookBytesDiffer = 2, kHookTaken = 6;
+
 struct Host {
     uint32_t abi, size;
     uintptr_t titleBase;
@@ -115,7 +135,40 @@ struct Host {
         // Up to cap matches of an IDA-style pattern ("48 8B ?? 05") in [start, start + len); returns how many there are.
         size_t (*findAll)(uintptr_t ctx, uintptr_t start, size_t len, Text pattern, uintptr_t* out, size_t cap);
     } nativesExt;
+    // ---- mod interface 1.3 to 1.6: read only when size covers them (Has16)
+    void* gap13[4];   // 1.3 texture layers
+    void* gap14[6];   // 1.4 screens, programs
+    void* registerCommand;  // 1.5
+    Text titleDir;          // 1.6
+    struct {                // 1.6 session (pengvin_session_api_t)
+        uintptr_t ctx;
+        void* requestExit;
+        void* canvasRelease;
+        size_t (*toTitlePath)(uintptr_t ctx, Text hostPath, uint8_t* out, size_t cap);  // a host path as the title opens it
+        size_t (*toHostPath)(uintptr_t ctx, Text titlePath, uint8_t* out, size_t cap);
+    } session;
+    struct {
+        uintptr_t ctx;
+        // VirtualQuery over the whole process; owner says whose memory it is (RegionOwner*).
+        bool (*query)(uintptr_t ctx, uintptr_t addr, Region* out);
+    } regions;
+    struct {
+        uintptr_t ctx;
+        // Detour chains: any number of mods on one function, the newest first; its original calls the one before.
+        uint32_t (*install)(uintptr_t ctx, const DetourDesc* desc, uint64_t* handle);
+        uint32_t (*remove)(uintptr_t ctx, uint64_t handle);
+        uint32_t (*setEnabled)(uintptr_t ctx, uint64_t handle, bool enabled);
+        void* setTargetEnabled;
+    } detours;
+    void* gap16[28];  // code, input_more, pause_menu, native_watch, keyboard, net, saves
+    struct {
+        uintptr_t ctx;
+        // The title's own bytes as its executable holds them, whatever hooks sit there now.
+        bool (*originalBytes)(uintptr_t ctx, uintptr_t target, uint8_t* out, size_t len);
+    } detoursMore;
 };
+// The host's table holds the 1.6 parts used here (detour chains, memory regions, original bytes).
+inline bool Has16(const Host* h) { return h->size >= offsetof(Host, detoursMore) + sizeof(Host::detoursMore); }
 
 struct Callbacks {
     uint32_t size;
@@ -137,6 +190,10 @@ static_assert(offsetof(Host, hooks.detour) == 304 + 32 && offsetof(Host, hooks.u
               offsetof(Host, input.focused) == 368 + 64 && offsetof(Host, input.pointerPos) == 368 + 48 &&
               offsetof(Host, input.setCursorVisible) == 368 + 56 && offsetof(Host, memoryExt.observeScripts) == 752 + 24 &&
               offsetof(Host, memoryExt.outputSize) == 752 + 48 && offsetof(Host, nativesExt.findAll) == 1104 + 24);
+static_assert(offsetof(Host, session) == 1240 && offsetof(Host, regions) == 1280 && offsetof(Host, detours) == 1296 && offsetof(Host, detoursMore) == 1560 &&
+              sizeof(Host) == 1576 && sizeof(Region) == 48 && sizeof(DetourDesc) == 48);
+// What a 1.2 host's table covers (the oldest this Skyline runs on).
+constexpr size_t kHostSize12 = offsetof(Host, gap13);
 static_assert(offsetof(Surface, width) == 16 && offsetof(Surface, pushClip) == 72 && offsetof(Surface, canvasCreate) == 88 &&
               offsetof(Surface, canvasUpdate) == 96 && offsetof(Surface, canvasDestroy) == 112 && offsetof(Surface, canvasUpdateRect) == 160 &&
               offsetof(Surface, drawMesh) == 200);

@@ -2,6 +2,7 @@
 
 #include "core/core.h"
 #include "features/player.h"
+#include "features/speedo.h"
 #include "features/vehicle.h"
 #include "game/calls.h"
 #include "game/native_list.h"
@@ -443,14 +444,29 @@ void HornStep(Handle ped, float dt) {
 
 // ------------------------------------------------------------------ drift
 // SET_VEHICLE_REDUCE_GRIP only flips bit 5 of a vehicle part's flags (+0xFC, title+0x4A9C890) and changed nothing
-// (owner, 2026-12-21). Drift here: each frame the sideways speed the tyres took away since the last frame is partly
-// given back (g_driftSlide %), so a car that steps out keeps sliding; straight driving (under 1 m/s sideways) and
-// the air are left alone.
+// (owner, 2026-12-21). The first drift mode gave back sideways speed at the car's middle: it slid, but would not turn in
+// and the rear grip still swung it straight (owner, 2026-12-22). Now both parts are pushes (APPLY_FORCE_TO_ENTITY,
+// impulse, mass-relative = a speed change; its offset is a world direction from the entity's position, title+0x3C36D50
+// read offline):
+// Rear grip: the rear tyres take sideways speed from the rear axle each frame; of what they take, (100 - Rear Grip) % is
+// given back as a push AT the rear axle, which both slides the tail and turns the car, like a looser rear tyre. A push at
+// one axle barely moves the other axle sideways (a car's mass spread puts each axle near the other's centre of percussion),
+// so the change measured at the rear axle is mostly the rear tyres' own work, and steering still turns the car.
+// Drift Power: while sliding on the gas, Drift Power % of the speed the slide scrubs off is given back along the travel.
 struct Drift {
     Handle veh;
-    V3 lat;  // last frame's sideways velocity (world)
-    bool have = false;
+    float rear = 0;   // rear axle sideways speed after last frame's push (m/s, + = right)
+    float speed = 0;  // flat speed last frame
+    bool have = false, bike = false;
+    double logAt = 0;
+    int pushes = 0;
+    float given = 0, powered = 0, maxSlip = 0;
 } g_dr;
+constexpr float kRearAxle = 1.3f;  // m behind the entity's origin; most cars' rear axle
+
+void ImpulseAt(Handle veh, float x, float y, float ox, float oy) {
+    Call(N_APPLY_FORCE, Args().h(veh).i(1).v3(x, y, 0).v3(ox, oy, 0).i(0).b(false).b(false).b(true).b(false).b(false));
+}
 
 void DriftStep(Handle ped) {
     if (!g_drift.load(std::memory_order_relaxed)) {
@@ -458,31 +474,67 @@ void DriftStep(Handle ped) {
         return;
     }
     const Handle veh = PlayerVehicle(ped);
-    V3 fw;
-    if (!veh || !N_FORWARD_VECTOR.n || !N_ENTITY_SPEED_VECTOR.n || !N_SET_VELOCITY.n || Is(N_IN_AIR, veh) ||
-        !CallV3(N_FORWARD_VECTOR, Args().h(veh), fw)) {
+    V3 fw, rot;
+    if (!veh || !N_FORWARD_VECTOR.n || !N_ENTITY_SPEED_VECTOR.n || !N_APPLY_FORCE.n || !N_ROTATION_VELOCITY.n ||
+        Is(N_IN_AIR, veh) || !CallV3(N_FORWARD_VECTOR, Args().h(veh), fw) || !CallV3(N_ROTATION_VELOCITY, Args().h(veh), rot) ||
+        !std::isfinite(rot.z)) {
         g_dr.have = false;
         return;
     }
+    if (!(g_dr.veh == veh)) {
+        g_dr = {};
+        g_dr.veh = veh;
+        g_dr.bike = N_IS_MODEL_A_BIKE.n && (CallInt(N_IS_MODEL_A_BIKE, Args().put(EntityModel(veh))) & 0xFF);
+    }
+    if (g_dr.bike)
+        return;
     const V3 v = SpeedVector(veh);
-    float rx = fw.y, ry = -fw.x;  // right, flat
-    const float rl = std::sqrt(rx * rx + ry * ry);
-    if (rl < 0.5f) {
+    float fx = fw.x, fy = fw.y;
+    const float fl = std::sqrt(fx * fx + fy * fy);
+    if (fl < 0.5f) {  // nose up or down: not driving
         g_dr.have = false;
         return;
     }
-    rx /= rl, ry /= rl;
-    const float lat = v.x * rx + v.y * ry, speed = std::sqrt(v.x * v.x + v.y * v.y);
-    float next = lat;
-    if (g_dr.have && g_dr.veh == veh && speed > 4.0f) {
-        const float before = g_dr.lat.x * rx + g_dr.lat.y * ry;  // last frame's slide along today's right
-        const float k = std::clamp(g_driftSlide.load(), 0, 95) / 100.0f;
-        if (std::fabs(before) > 1.0f && std::fabs(lat) < std::fabs(before) && lat * before >= 0) {
-            next = lat + (before - lat) * k;
-            Call(N_SET_VELOCITY, Args().h(veh).v3(v.x + rx * (next - lat), v.y + ry * (next - lat), v.z));
+    fx /= fl, fy /= fl;
+    const float rx = fy, ry = -fx;  // right
+    const float lat = v.x * rx + v.y * ry, along = v.x * fx + v.y * fy, speed = std::sqrt(v.x * v.x + v.y * v.y);
+    // rear axle = origin - kRearAxle * forward; the spin (degrees/s, + = turning left) swings it to the right
+    const float spin = rot.z * 0.01745329f;
+    float rear = lat + kRearAxle * spin;
+    const float slip = std::fabs(std::atan2(lat, std::fabs(along))) * 57.29578f;
+    const float thr = EngineThrottle(veh);
+    if (g_dr.have && speed > 5.0f) {
+        const float loose = 1.0f - std::clamp(g_driftGrip.load(), 0, 100) / 100.0f;
+        const float d = rear - g_dr.rear;
+        // the tyres pulled the rear towards straight (not a crash: < 3 m/s a frame); none below 0.5 m/s sideways, all from 2 m/s
+        if (loose > 0 && g_dr.rear * d < 0 && std::fabs(d) < 3.0f) {
+            const float fade = std::clamp((std::fabs(g_dr.rear) - 0.5f) / 1.5f, 0.0f, 1.0f);
+            const float give = -d * loose * fade;  // wanted change of the rear axle's sideways speed
+            if (give != 0) {
+                // a push u at the rear axle changes its sideways speed by about 2u (u itself + the turn it makes)
+                const float u = give * 0.5f;
+                ImpulseAt(veh, rx * u, ry * u, -fx * kRearAxle, -fy * kRearAxle);
+                rear += give;
+                g_dr.pushes++, g_dr.given += std::fabs(give);
+            }
         }
+        // speed lost while sliding on the gas: given back along the travel
+        const float lost = g_dr.speed - speed, power = std::clamp(g_driftPower.load(), 0, 100) / 100.0f;
+        if (power > 0 && thr > 0.2f && slip > 8.0f && lost > 0 && lost < 2.0f && speed > 0.1f) {
+            const float k = lost * power / speed;
+            ImpulseAt(veh, v.x * k, v.y * k, 0, 0);
+            g_dr.powered += lost * power;
+        }
+        g_dr.maxSlip = std::max(g_dr.maxSlip, slip);
+#if SKYLINE_DEV
+        if (const double now = core::Now(); now - g_dr.logAt > 2.0 && g_dr.maxSlip > 8.0f) {  // test lines while sliding
+            LOG_I("drift: slip up to %.0f deg, %d rear pushes (%.1f m/s), %.1f m/s speed given back, throttle %.2f, spin %.2f rad/s",
+                  g_dr.maxSlip, g_dr.pushes, g_dr.given, g_dr.powered, thr, spin);
+            g_dr.logAt = now, g_dr.pushes = 0, g_dr.given = g_dr.powered = g_dr.maxSlip = 0;
+        }
+#endif
     }
-    g_dr = {veh, {rx * next, ry * next, 0}, true};
+    g_dr.rear = rear, g_dr.speed = speed, g_dr.have = true;
 }
 
 // ------------------------------------------------------------------ density

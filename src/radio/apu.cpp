@@ -211,8 +211,6 @@ constexpr int64_t kRing = int64_t(1) << 19;  // frames (~10.9 s)
 static std::mutex g_ringMu;
 static std::vector<float> g_ring(size_t(kRing) * 2);
 static int64_t g_head = 0;  // music frames pulled so far (g_ringMu)
-static int64_t g_offset = 0;  // mixer frame - music frame (g_ringMu)
-static bool g_offsetSet = false;
 static int g_lineLogs = 0;
 struct Timeline {
     int64_t anchor = 0, count = 0;  // music frame of the stream's frame 0; frames given
@@ -446,7 +444,7 @@ size_t Scan(uint16_t ours, const std::vector<uint16_t>& stations) {
         std::string list;
         for (auto& c : found)
             list += (list.empty() ? "" : ", ") + std::to_string(c.stream) + " (x" + std::to_string(c.gain).substr(0, 4) + ")";
-        LOG_I("apu: Skyline Station streams: %s", list.empty() ? "none" : list.c_str());
+        LOG_I("apu: Skyline Station streams: %s (at %.1f s)", list.empty() ? "none" : list.c_str(), core::Now());
         g_carriers = std::move(found);
     }
     return g_carriers.size();

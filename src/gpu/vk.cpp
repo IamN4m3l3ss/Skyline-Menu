@@ -111,6 +111,12 @@ struct Fns {
     PFN_vkEndCommandBuffer endCb;
     PFN_vkCmdCopyImageToMemoryKHR copyImageToMemory;
     PFN_vkCreateBuffer createBuffer;
+    PFN_vkCreateImage createImage;
+    PFN_vkDestroyImage destroyImage;
+    PFN_vkGetImageMemoryRequirements imageRequirements;
+    PFN_vkBindImageMemory bindImageMemory;
+    PFN_vkCreateImageView createImageView;
+    PFN_vkDestroyImageView destroyImageView;
     PFN_vkDestroyBuffer destroyBuffer;
     PFN_vkGetBufferMemoryRequirements bufferRequirements;
     PFN_vkAllocateMemory allocateMemory;
@@ -179,6 +185,8 @@ bool LoadFns(std::string& why) {
     GET(writeMask, "CmdSetColorWriteMaskEXT"), GET(depthClamp, "CmdSetDepthClampEnableEXT");
     GET(depthClip, "CmdSetDepthClipEnableEXT"), GET(conservative, "CmdSetConservativeRasterizationModeEXT");
     GET(lineWidth, "CmdSetLineWidth");
+    GET(createImage, "CreateImage"), GET(destroyImage, "DestroyImage"), GET(imageRequirements, "GetImageMemoryRequirements");
+    GET(bindImageMemory, "BindImageMemory"), GET(createImageView, "CreateImageView"), GET(destroyImageView, "DestroyImageView");
 #undef GET
     if (!missing.empty())
         return why = "RADV lacks" + missing, false;
@@ -204,6 +212,77 @@ struct View {
     VkFormat format = VK_FORMAT_UNDEFINED;
     uint32_t w = 0, h = 0;
 };
+// The offsets above are checked once, on the running driver, before anything is read through them (LayoutOk): a command
+// buffer and its device must say what they are, and a view we make of a known image must read back as made. Any mesa
+// that lays them out differently leaves chams off.
+std::atomic<int> g_layout{0};  // 0 not checked, 1 checked, -1 differs
+std::mutex g_layoutMu;
+
+bool CheckLayout(VkCommandBuffer cb, std::string& why) {
+    if (At<uint32_t>(cb, kType) != VK_OBJECT_TYPE_COMMAND_BUFFER)
+        return why = "a command buffer doesn't read as one", false;
+    const VkDevice dev = At<VkDevice>(cb, kDevice);
+    if (!dev || At<uint32_t>(dev, kType) != VK_OBJECT_TYPE_DEVICE)
+        return why = "a command buffer's device doesn't read as one", false;
+    constexpr uint32_t kW = 37, kH = 23;  // odd sizes: nothing else reads as them by chance
+    VkImageCreateInfo ii{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    ii.imageType = VK_IMAGE_TYPE_2D, ii.format = VK_FORMAT_R8G8_UNORM, ii.extent = {kW, kH, 1};
+    ii.mipLevels = 1, ii.arrayLayers = 1, ii.samples = VK_SAMPLE_COUNT_1_BIT, ii.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ii.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, ii.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    VkImage image = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    VkImageView view = VK_NULL_HANDLE;
+    bool ok = false;
+    if (F.createImage(dev, &ii, nullptr, &image) != VK_SUCCESS) {
+        why = "CreateImage failed";
+    } else {
+        VkMemoryRequirements req{};
+        F.imageRequirements(dev, image, &req);
+        VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        ai.allocationSize = req.size;
+        ai.memoryTypeIndex = req.memoryTypeBits ? uint32_t(__builtin_ctz(req.memoryTypeBits)) : 0;
+        VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        vi.image = image, vi.viewType = VK_IMAGE_VIEW_TYPE_2D, vi.format = ii.format;
+        vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        if (F.allocateMemory(dev, &ai, nullptr, &memory) != VK_SUCCESS || F.bindImageMemory(dev, image, memory, 0) != VK_SUCCESS ||
+            F.createImageView(dev, &vi, nullptr, &view) != VK_SUCCESS) {
+            why = "making a test view failed";
+        } else if (At<uint32_t>(view, kType) != VK_OBJECT_TYPE_IMAGE_VIEW || At<VkDevice>(view, kDevice) != dev ||
+                   At<VkImage>(view, kViewImage) != image || At<VkFormat>(view, kViewFormat) != ii.format ||
+                   At<uint32_t>(view, kViewExtent) != kW || At<uint32_t>(view, kViewExtent + 4) != kH) {
+            why = "an image view doesn't read back as made (type " + std::to_string(At<uint32_t>(view, kType)) + ", format " +
+                  std::to_string(int(At<VkFormat>(view, kViewFormat))) + ", " + std::to_string(At<uint32_t>(view, kViewExtent)) + "x" +
+                  std::to_string(At<uint32_t>(view, kViewExtent + 4)) + ")";
+        } else {
+            ok = true;
+        }
+    }
+    if (view)
+        F.destroyImageView(dev, view, nullptr);
+    if (image)
+        F.destroyImage(dev, image, nullptr);
+    if (memory)
+        F.freeMemory(dev, memory, nullptr);
+    return ok;
+}
+// True once the layout is known to be right on this driver; checks it the first time (recording thread, any).
+bool LayoutOk(VkCommandBuffer cb) {
+    if (int l = g_layout.load(std::memory_order_acquire); l)
+        return l > 0;
+    std::lock_guard lk(g_layoutMu);
+    if (int l = g_layout.load(std::memory_order_relaxed); l)
+        return l > 0;
+    std::string why;
+    const bool ok = CheckLayout(cb, why);
+    g_layout.store(ok ? 1 : -1, std::memory_order_release);
+    if (ok)
+        LOG_I("vk: the driver's object layout checked (command buffer, device, image view)");
+    else
+        LOG_W("vk: chams UNAVAILABLE: the graphics driver lays out its objects differently than this Skyline knows: %s",
+              why.c_str());
+    return ok;
+}
+
 bool ReadView(VkImageView v, View& out) {
     if (!v || At<uint32_t>(v, kType) != VK_OBJECT_TYPE_IMAGE_VIEW)
         return false;
@@ -572,7 +651,7 @@ void Colour(VkCommandBuffer cb, const View& out) {
 void VKAPI_CALL BeginRendering(VkCommandBuffer cb, const VkRenderingInfo* info) {
     Inside in;
     const bool chams = g_on.load(std::memory_order_relaxed);
-    if (chams && info && info->colorAttachmentCount) {
+    if (chams && info && info->colorAttachmentCount && LayoutOk(cb)) {
         View a;
         if (ReadView(info->pColorAttachments[0].imageView, a)) {
             View b;

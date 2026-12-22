@@ -10,6 +10,18 @@ namespace glow {
 
 void Prepare();  // before ImGui::NewFrame (bakes what was asked for)
 
+// A look over all glow drawn while it is set (the speedometer's Glow / Glow Colour): alpha times amount (0 = no glow), and the
+// colour's RGB if rgb's alpha is set. Dark colours are shadows and are left alone. Plain: draws inside its scope without it.
+struct Tint {
+    float amount = 1;
+    ImU32 rgb = 0;
+};
+void SetTint(const Tint* t);  // nullptr: none
+struct Plain {
+    Plain();
+    ~Plain();
+};
+
 void Dot(ImDrawList* dl, ImVec2 c, float radius, ImU32 col);
 void Line(ImDrawList* dl, ImVec2 a, ImVec2 b, float radius, ImU32 col);
 void Path(ImDrawList* dl, const ImVec2* pts, int n, bool closed, float radius, ImU32 col);

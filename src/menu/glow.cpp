@@ -197,7 +197,33 @@ void Prepare() {
     g_want.clear();
 }
 
+namespace {
+const Tint* g_tint = nullptr;
+int g_plain = 0;
+// The colour with the tint on it (0 = draw nothing).
+ImU32 Tinted(ImU32 col) {
+    if (!g_tint || g_plain)
+        return col;
+    const int r = int(col >> IM_COL32_R_SHIFT & 0xFF), g = int(col >> IM_COL32_G_SHIFT & 0xFF), b = int(col >> IM_COL32_B_SHIFT & 0xFF);
+    if (r * 3 + g * 6 + b < 10 * 48)  // dark: a shadow, not light
+        return col;
+    const bool own = g_tint->rgb & IM_COL32_A_MASK;  // a picked colour, with its own opacity
+    const float a = float(col >> IM_COL32_A_SHIFT & 0xFF) * std::clamp(g_tint->amount, 0.0f, 1.0f) *
+                    (own ? float(g_tint->rgb >> IM_COL32_A_SHIFT & 0xFF) / 255.0f : 1.0f);
+    if (a < 1)
+        return 0;
+    const ImU32 rgb = own ? g_tint->rgb : col;
+    return (rgb & ~IM_COL32_A_MASK) | (ImU32(a) << IM_COL32_A_SHIFT);
+}
+}  // namespace
+
+void SetTint(const Tint* t) { g_tint = t; }
+Plain::Plain() { ++g_plain; }
+Plain::~Plain() { --g_plain; }
+
 void Dot(ImDrawList* dl, ImVec2 c, float r, ImU32 col) {
+    if (!(col = Tinted(col)))
+        return;
     ImVec2 d0, d1;
     if (r <= 0 || !Uv(g_dot, d0, d1))
         return;
@@ -207,6 +233,8 @@ void Dot(ImDrawList* dl, ImVec2 c, float r, ImU32 col) {
 }
 
 void Path(ImDrawList* dl, const ImVec2* pts, int n, bool closed, float r, ImU32 col) {
+    if (!(col = Tinted(col)))
+        return;
     ImVec2 p0, p1;
     if (n < 2 || r <= 0 || !Uv(g_profile, p0, p1))
         return;
@@ -269,6 +297,8 @@ void Rect(ImDrawList* dl, ImVec2 a, ImVec2 b, float rounding, float r, ImU32 col
 }
 
 void Text(ImDrawList* dl, ImFont* f, float size, ImVec2 pos, ImU32 col, const char* s, float shear) {
+    if (!(col = Tinted(col)))
+        return;
     if (!f || !s || g_failed)
         return;
     const float k = size / kBake, mid = pos.y + size * 0.5f;

@@ -4,6 +4,8 @@
 // The API is documented in LUA.md (keep the two in step).
 #include "lua/scripting.h"
 
+#include "lua/sandbox.h"
+
 #include "core/core.h"
 #include "features/speedo.h"
 #include "game/calls.h"
@@ -17,6 +19,8 @@
 #include "../../third_party/lua/lualib.h"
 
 #include <algorithm>
+#include <cctype>
+#include <cstdio>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -115,7 +119,7 @@ struct Script {
     lua_State* L = nullptr;
     std::vector<int> ticks;  // on_tick refs
     std::vector<Co> cos;
-    std::vector<void*> allocs;
+    std::vector<std::pair<void*, size_t>> allocs;  // mem.alloc: start, size
     bool stopped = false;
 };
 std::vector<std::unique_ptr<Script>> g_scripts;
@@ -204,6 +208,32 @@ float Field(lua_State* L, int i, const char* k) {
     return v;
 }
 
+// ------------------------------------------------------------------ what scripts may write (sandbox.cpp)
+bool MayWrite(Script* s, uintptr_t a, size_t n) {
+    if (a < 0x10000 || a + n < a)
+        return false;
+    if (s)
+        for (auto& [p, size] : s->allocs)
+            if (a >= uintptr_t(p) && a + n <= uintptr_t(p) + size)
+                return true;
+    const pengvin::Host& pv = core::Pv();
+    if (pengvin::Has16(&pv)) {  // the host says whose memory it is
+        pengvin::Region r{};
+        if (!pv.regions.query(pv.regions.ctx, a, &r) || r.state != pengvin::kMemCommit || a + n > r.base + r.regionSize)
+            return false;
+        const uint32_t prot = r.protect & 0xFF;  // PAGE_READWRITE / PAGE_WRITECOPY only: nothing executable, nothing read-only
+        const bool writable = prot == 0x04 || prot == 0x08;
+        const uintptr_t tlo = core::TitleBase(), thi = tlo + core::TitleSize();
+        return writable && (r.owner == pengvin::kRegionTitle || (r.owner == pengvin::kRegionImage && a >= tlo && a + n <= thi));
+    }
+    return sandbox::GameMemory(a, n, core::TitleBase(), core::TitleSize());
+}
+// A number a native gets that can only be an address (above 4 GiB, in user space) must point where a script may write:
+// natives write through such pointers.
+bool PointerArgOk(Script* s, uint64_t v) {
+    return v <= 0xFFFFFFFFull || v >= 0x800000000000ull || MayWrite(s, uintptr_t(v), 1);
+}
+
 // ------------------------------------------------------------------ natives
 // native.<kind>(name, args...): kind says how the result is read. Arguments: integers, floats (number with a
 // fraction or written 1.0), booleans, strings, handles (2 slots), vectors {x, y, z} (2 slots), nil (0).
@@ -229,8 +259,12 @@ int CallNative(lua_State* L, int kind) {
         case LUA_TNIL: put(0); break;
         case LUA_TBOOLEAN: put(lua_toboolean(L, i) ? 1 : 0); break;
         case LUA_TNUMBER:
-            if (lua_isinteger(L, i))
-                put(uint64_t(lua_tointeger(L, i)));
+            if (lua_isinteger(L, i)) {
+                const uint64_t v = uint64_t(lua_tointeger(L, i));
+                if (!PointerArgOk(Self(L), v))
+                    return luaL_argerror(L, i, "points outside the game's memory and the script's mem.alloc blocks");
+                put(v);
+            }
             else
                 put(std::bit_cast<uint32_t>(float(lua_tonumber(L, i))));
             break;
@@ -328,7 +362,10 @@ int MemWrite(lua_State* L) {
     if (t == "f32") v = std::bit_cast<uint32_t>(float(luaL_checknumber(L, 3)));
     else if (t == "f64") v = std::bit_cast<uint64_t>(double(luaL_checknumber(L, 3)));
     else v = uint64_t(luaL_checkinteger(L, 3));
-    lua_pushboolean(L, a >= 0x10000 && mem::Write(a, &v, n));
+    if (!MayWrite(Self(L), a, n))
+        return luaL_error(L, "mem.write: 0x%llx is outside the game's memory and the script's mem.alloc blocks",
+                          (unsigned long long)a);
+    lua_pushboolean(L, mem::Write(a, &v, n));
     return 1;
 }
 int MemString(lua_State* L) {
@@ -346,7 +383,9 @@ int MemString(lua_State* L) {
 int MemAlloc(lua_State* L) {
     const size_t n = size_t(std::clamp<lua_Integer>(luaL_checkinteger(L, 1), 1, 1 << 20));
     void* p = calloc(1, (n + 15) & ~size_t(15));
-    Self(L)->allocs.push_back(p);
+    if (!p)
+        return luaL_error(L, "out of memory");
+    Self(L)->allocs.emplace_back(p, n);
     lua_pushinteger(L, lua_Integer(reinterpret_cast<uintptr_t>(p)));
     return 1;
 }
@@ -757,7 +796,7 @@ void Unload(Script& s) {
     if (s.L)
         lua_close(s.L);
     s.L = nullptr;
-    for (void* p : s.allocs)
+    for (auto& [p, n] : s.allocs)
         free(p);
     s.allocs.clear(), s.ticks.clear(), s.cos.clear();
 }
@@ -773,16 +812,8 @@ bool Load(Script& s) {
     lua_State* L = s.L = luaL_newstate();
     if (!L)
         return false;
-    luaL_openlibs(L);
+    sandbox::Open(L, Folder());
     lua_pushlightuserdata(L, &s), lua_setfield(L, LUA_REGISTRYINDEX, kScriptKey);
-    // os.exit would end the game
-    lua_getglobal(L, "os");
-    lua_pushnil(L), lua_setfield(L, -2, "exit");
-    lua_pop(L, 1);
-    // require() finds the scripts folder's other files
-    lua_getglobal(L, "package");
-    lua_pushstring(L, (Folder() / "?.lua").string().c_str()), lua_setfield(L, -2, "path");
-    lua_pop(L, 1);
     luaL_newmetatable(L, kHandle);
     lua_pushcfunction(L, HandleEq), lua_setfield(L, -2, "__eq");
     lua_pushcfunction(L, HandleStr), lua_setfield(L, -2, "__tostring");
@@ -814,7 +845,7 @@ bool Load(Script& s) {
         g_dirty = true;
     }
     const std::string file = s.path.string();
-    if (luaL_loadfile(L, file.c_str()) != LUA_OK) {
+    if (luaL_loadfilex(L, file.c_str(), "t") != LUA_OK) {
         Fail(s, lua_tostring(L, -1) ? lua_tostring(L, -1) : "can't load");
         return false;
     }

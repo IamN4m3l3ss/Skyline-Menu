@@ -169,6 +169,8 @@ void RadioStep(Handle ped) {
             else
                 LOG_W("features: radio: old Skyline Station not removed: %s", why.c_str());
             g_nextStation = now + 0.5;
+        } else if (want && have) {
+            station::KeepOnWheel();  // a station unlocked after ours may have pushed it off the wheel
         } else if (!want && have) {
             if (station::Restore(why))
                 menu::Notify("Skyline Station removed, the game station is back");
@@ -290,7 +292,7 @@ void RadioStep(Handle ped) {
                  uint32_t(CallInt(N_RADIO_STATION, Args())) == key;
     if (tuned != g_stationTuned) {
         g_stationTuned = tuned;
-        LOG_I("features: radio: %s Skyline Station", tuned ? "tuned to" : "off");
+        LOG_I("features: radio: %s Skyline Station (at %.1f s)", tuned ? "tuned to" : "off", core::Now());
         if (tuned && !radio::Playing())
             radio::Play();
     }

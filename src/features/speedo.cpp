@@ -78,6 +78,15 @@ uint64_t Part(Handle veh, uint32_t column) {
 uint64_t Gearbox(Handle veh) { return Part(veh, 0x10); }
 }  // namespace
 
+float EngineThrottle(Handle veh) {  // the first engine entry's +0x44 (see SpeedoStep); -2 = not read
+    uint64_t np = Part(veh, 0x12), e = 0;
+    uint32_t n = 0;
+    float thr = 0;
+    if (np && Rd(np + 0xEC, n) && n >= 1 && n < 8 && Rd(np + 0xF0, e) && e && Rd(e + 0x44, thr) && std::isfinite(thr))
+        return std::clamp(thr, -1.0f, 1.0f);
+    return -2;
+}
+
 void LocateSpeedo() {
     std::string why;
     if (!addr::Need({&addr::vehicle_entity, &addr::vehicle_component_step, &addr::vehicle_component_slots,
@@ -328,6 +337,10 @@ struct Gauge {
     ImU32 FaceIn(float a = 1) const { return A(face, a); }
     ImU32 FaceOut(float a = 1) const { return A(Shade(face, 0.15f), a); }
     ImU32 A(ImU32 c, float a = 1) const { return Alpha(c, a * fade); }
+    // A soft drop shadow (text, needles, under the dial): the Shadow amount and colour of the menu. Drawn with glow::Plain.
+    float shadowAmt = 1;
+    ImU32 shadowRgb = IM_COL32(0, 0, 0, 255);
+    ImU32 Shadow(float a) const { return Alpha(shadowRgb, a * fade * shadowAmt); }
     const char* Unit() const { return kmh ? "KM/H" : "MPH"; }
     std::string Gear() const { return GearText(r->gear); }
     std::string GearOr() const { const std::string s = Gear(); return s.empty() ? "-" : s; }
@@ -381,7 +394,10 @@ void Txt(ImDrawList* dl, ImFont* f, float size, ImVec2 p, ImU32 col, const char*
 // small text with a soft dark shadow (readable on any background)
 void Label(const Gauge& g, float size, ImVec2 p, ImU32 col, const char* s, float ax = 0.5f, float ay = 0.5f, float shear = 0, float spacing = 0) {
     const ImVec2 sz = g.label->CalcTextSizeA(size, FLT_MAX, 0, s);
-    glow::Text(g.dl, g.label, size, {p.x - sz.x * ax + 1 * g.k, p.y - sz.y * ay + 1.5f * g.k}, g.A(kBlack, 0.75f), s, shear);
+    {
+        glow::Plain plain;
+        glow::Text(g.dl, g.label, size, {p.x - sz.x * ax + 1 * g.k, p.y - sz.y * ay + 1.5f * g.k}, g.Shadow(0.75f), s, shear);
+    }
     Txt(g.dl, g.label, size, p, col, s, ax, ay, shear, spacing);
 }
 // Big numbers: a vertical gradient (top -> bottom), a dark outline, and optionally a coloured glow behind.
@@ -391,7 +407,10 @@ void Fancy(const Gauge& g, ImFont* f, float size, ImVec2 p, const char* s, ImU32
     const ImVec2 sz = f->CalcTextSizeA(size, FLT_MAX, 0, s);
     const ImVec2 at(p.x - sz.x * ax, p.y - sz.y * ay);
     const float mid = at.y + sz.y * 0.5f;
-    glow::Text(dl, f, size, {at.x + size * 0.03f, at.y + size * 0.05f}, g.A(kBlack, 0.6f), s, shear);  // drop shadow
+    {
+        glow::Plain plain;
+        glow::Text(dl, f, size, {at.x + size * 0.03f, at.y + size * 0.05f}, g.Shadow(0.6f), s, shear);  // drop shadow
+    }
     if (glowCol & IM_COL32_A_MASK)
         glow::Text(dl, f, size, at, glowCol, s, shear);
     if (outline > 0)
@@ -480,7 +499,7 @@ void Needle(ImDrawList* dl, ImVec2 c, float a, float len, float tail, float w, I
 void Needle3D(const Gauge& g, ImVec2 c, float a, float len, float tail, float w, ImU32 col, float glowA = 0) {
     ImDrawList* dl = g.dl;
     const ImVec2 d = Dir(a), n(-d.y, d.x);
-    Needle(dl, {c.x + 2 * g.k, c.y + 4 * g.k}, a, len, tail, w, g.A(kBlack, 0.35f));
+    Needle(dl, {c.x + 2 * g.k, c.y + 4 * g.k}, a, len, tail, w, g.Shadow(0.35f));
     if (glowA > 0)
         glow::Line(dl, At(c, a, -tail), At(c, a, len), w * 1.4f, g.A(col, glowA));
     const ImVec2 back = {c.x - d.x * tail, c.y - d.y * tail}, tip = {c.x + d.x * len, c.y + d.y * len};
@@ -740,7 +759,10 @@ void DrawSport(const Gauge& g, ImVec2 c) {
     ImDrawList* dl = g.dl;
     const float k = g.k, R = 128 * k, a0 = 0.80f * kPi, sweep = 1.40f * kPi, red = g.RedAt(), f = g.Rf();
     const ImU32 hotc = g.red;
-    glow::Dot(dl, {c.x, c.y + 30 * k}, R * 1.45f, g.A(kBlack, 0.4f));
+    {
+        glow::Plain plain;
+        glow::Dot(dl, {c.x, c.y + 30 * k}, R * 1.45f, g.Shadow(0.4f));
+    }
     // the rev bar: its outer edge on R, widening a little toward the top; the colour runs into the redline colour
     auto width = [&](float s) { return (6 + 5 * s) * k; };
     auto sOf = [&](float a) { return (a - a0) / sweep; };
@@ -968,7 +990,7 @@ void SubDial(const Gauge& g, ImVec2 c, float R, float t, const char* lo, const c
     Txt(dl, g.label, 10 * k, At(c, -0.14f, R - 11 * k), g.A(ink, 0.85f), hi);
     Txt(dl, g.label, 8.5f * k, {c.x, c.y + R * 0.42f}, g.A(ink, 0.7f), label, 0.5f, 0.5f, 0, 1 * k);
     const float a = a0 + sweep * std::clamp(t, 0.0f, 1.0f);
-    Needle(dl, {c.x + 1 * k, c.y + 2 * k}, a, R - 3 * k, 3 * k, 2.5f * k, g.A(kBlack, 0.5f));
+    Needle(dl, {c.x + 1 * k, c.y + 2 * k}, a, R - 3 * k, 3 * k, 2.5f * k, g.Shadow(0.5f));
     Needle(dl, c, a, R - 3 * k, 3 * k, 2.5f * k, g.A(g.main));
     Cap(g, c, 3.5f * k);
 }
@@ -1025,7 +1047,7 @@ void DrawClassic(const Gauge& g, ImVec2 c) {
     }
     // needle, counterweight, cap
     const float a = a0 + sweep * std::clamp(g.speed / scaleTop, 0.0f, 1.0f);
-    Needle(dl, {c.x + 3 * k, c.y + 5 * k}, a, R - 10 * k, 28 * k, 5 * k, g.A(kBlack, 0.55f));
+    Needle(dl, {c.x + 3 * k, c.y + 5 * k}, a, R - 10 * k, 28 * k, 5 * k, g.Shadow(0.55f));
     Needle(dl, c, a, R - 10 * k, 28 * k, 5 * k, g.A(g.main));
     dl->AddLine(c, At(c, a, R - 14 * k), g.A(Shade(g.main, 1.4f), 0.7f), 1 * k);
     Cap(g, c, 14 * k);
@@ -1425,6 +1447,15 @@ void DrawStyle(ImDrawList* dl, float w, float h, int style, const Reading& r, fl
     const Colours pc = Palette(style);
     g.main = pc.main, g.second = pc.second, g.red = pc.red, g.text = pc.text, g.nos = pc.nos, g.fuelC = pc.fuel, g.boost = pc.boost,
     g.face = pc.face, g.revs = pc.revs;
+    g.shadowAmt = std::clamp(g_speedoShadow.load(std::memory_order_relaxed), 0, 100) / 100.0f;
+    const bool picked = g_speedoColours.load(std::memory_order_relaxed) == 2;
+    if (picked)
+        g.shadowRgb = g_speedoShadowC.get();
+    glow::Tint tint{std::clamp(g_speedoGlow.load(std::memory_order_relaxed), 0, 100) / 100.0f, picked ? g_speedoGlowC.get() : 0u};
+    glow::SetTint(&tint);
+    struct Untint {
+        ~Untint() { glow::SetTint(nullptr); }
+    } untint;
     const ImVec2 c(w * 0.5f, h * 0.5f);  // anywhere: PlaceSpeedo moves it
     switch (style) {
     case 0: DrawSport(g, c); break;
@@ -1441,7 +1472,10 @@ void SeedSpeedoColours() {
     for (menu::Colour* c : kSpeedoColourSlots)
         if (c->get() != c->def)
             return;
+    if (g_speedoGlowC.get() != g_speedoGlowC.def || g_speedoShadowC.get() != g_speedoShadowC.def)
+        return;
     const Colours sc = StyleColours(std::clamp(g_speedoStyle.load(), 0, int(kSpeedoStyles.size()) - 1));
+    g_speedoGlowC.v.store(sc.main);  // the glow takes the scale's colour; shadows stay black
     const ImU32 v[] = {sc.main, sc.second, sc.red, sc.text, sc.nos, sc.fuel, sc.boost, sc.face, sc.revs};
     for (int i = 0; i < 9; ++i)
         kSpeedoColourSlots[i]->v.store(v[i]);

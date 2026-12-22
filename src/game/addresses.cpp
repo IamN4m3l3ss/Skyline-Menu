@@ -31,6 +31,15 @@ bool Check(Address& a, uintptr_t at, const json& e) {
     }
     if (std::equal(live.begin(), live.end(), a.bytes.begin()) || (a.hook && core::L().hooked(at)))
         return true;
+    // Mod interface 1.6: other mods' hooks are links in a chain, so their jump may sit there. The title's own bytes (from its
+    // file) tell whether it is the expected function; calls and our hook then go through the chain.
+    const pengvin::Host& pv = core::Pv();
+    if (pengvin::Has16(&pv) && pv.detoursMore.originalBytes(pv.detoursMore.ctx, at, live.data(), must) &&
+        std::equal(live.begin(), live.end(), a.bytes.begin())) {
+        LOG_I("addresses: %s: another mod has changed its first bytes (a hook); the title's own code is the expected one",
+              a.name);
+        return true;
+    }
     a.why = std::string(a.name) + ": other code than expected at " + mem::Describe(at) + " (another game version, or another mod changed it)";
     return false;
 }

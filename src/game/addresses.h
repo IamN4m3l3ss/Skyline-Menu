@@ -78,6 +78,8 @@ inline Address station_construct{"station_construct"};
 inline Address station_init{"station_init"};
 inline Address task_pin{"task_pin"};  // script task: keep
 inline Address task_release{"task_release"};  // script task: let go
+inline Address file_index_find_locked{"file_index_find_locked"};  // (key) -> file record, with the lock (dev trace)
+inline Address image_size{"image_size"};  // (out float[2], picture key): its width and height if loaded, else 0
 inline Address image_resolve{"image_resolve"};  // (context, data, picture key, rectangle) -> image, for the game's menus
 inline Address image_wrap{"image_wrap"};  // (renderer, texture, 0, flags, 0x3fffff, key, rectangle) -> image
 inline Address texture_create{"texture_create"};  // a picture from pixels

@@ -1,7 +1,7 @@
 # Skyline Lua scripting
 
-Skyline runs Lua 5.4 scripts. A script can call any game native, read and write memory, add its own items and pages
-to the menu, and draw on the screen.
+Skyline runs Lua 5.4 scripts. A script can call any game native, read and write the game's memory, add its own items
+and pages to the menu, and draw on the screen. It can't reach the rest of your computer (see How scripts run).
 
 ## Getting started
 
@@ -35,8 +35,11 @@ end)
   (`logs/skyline.log`, lines starting with `lua`). Fix the file and save it to start it again.
 - A slow script slows the game down: everything runs inside the game's frame. Don't loop for long without
   `skyline.wait`.
-- All of Lua's standard libraries are there, except `os.exit`. `require("name")` loads `name.lua` from the scripts
-  folder.
+- Scripts reach the game, not your computer. Lua's standard libraries are there with these limits:
+  - `io.open` and `io.lines` open files inside the scripts folder only (relative names, no `..`).
+  - `require("name")` loads `name.lua` from the scripts folder (`require("lib.util")` loads `lib/util.lua`).
+  - `os` has only `time`, `clock`, `date` and `difftime`; `debug` only `traceback`.
+  - No running programs, no native libraries, no `dofile` / `loadfile`, and `load` takes text only (no bytecode).
 
 ## skyline
 
@@ -141,8 +144,9 @@ Addresses are integers.
 
 Types: `u8 i8 u16 i16 u32 i32 u64 i64 f32 f64 ptr`.
 
-Reads are safe: a bad address gives `nil`. Writes are not checked: writing to the wrong place can crash the game or
-break a save.
+Reads are safe: a bad address gives `nil`. Writes go only to the game's memory and the script's own `mem.alloc` blocks;
+anywhere else `mem.write` stops the script with an error. The same goes for an address passed to a native. Writing to
+the wrong place in the game can still crash it or break a save.
 
 ## menu
 

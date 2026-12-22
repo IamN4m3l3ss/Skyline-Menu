@@ -286,6 +286,9 @@ inline Nat N_SPRINTING{"TASK::IS_PED_SPRINTING"};
 inline Nat N_RUNNING{"TASK::IS_PED_RUNNING"};
 inline Nat N_WALKING{"TASK::IS_PED_WALKING"};
 inline Nat N_FORWARD_VECTOR{"ENTITY::GET_ENTITY_FORWARD_VECTOR"};
+// (entity) -> world angular velocity in DEGREES per second, z + = turning left (title+0x3C2FA50: entity + collider
+// null-checked, read offline; units measured live 2026-12-22: the sum of z over 8 s = the heading's change, 3.09 vs 3.1 deg)
+inline Nat N_ROTATION_VELOCITY{"ENTITY::GET_ENTITY_ROTATION_VELOCITY"};
 inline Nat N_CLEAR_TASKS_NOW{"TASK::CLEAR_PED_TASKS_IMMEDIATELY"};
 inline Nat N_JUMPING{"PED::IS_PED_JUMPING"};
 inline Nat N_SWIMMING{"PED::IS_PED_SWIMMING"};
@@ -469,6 +472,7 @@ inline Nat* kAll[] = {&N_PLAYER_PED_ID,
                &N_RESET_ENTITY_ALPHA,
                &N_SET_ENTITY_HEADING,
                &N_APPLY_FORCE,
+               &N_ROTATION_VELOCITY,
                &N_IN_AIR,
                &N_PED_FALLING,
                &N_ON_FOOT,
