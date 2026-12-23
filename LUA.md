@@ -1,7 +1,7 @@
 # Skyline Lua scripting
 
 Skyline runs Lua 5.4 scripts. A script can call any game native, read and write the game's memory, add its own items
-and pages to the menu, and draw on the screen. It can't reach the rest of your computer (see How scripts run).
+and pages to the menu, and draw on the screen. It gets no direct way to the rest of your computer (see How scripts run).
 
 ## Getting started
 
@@ -35,11 +35,16 @@ end)
   (`logs/skyline.log`, lines starting with `lua`). Fix the file and save it to start it again.
 - A slow script slows the game down: everything runs inside the game's frame. Don't loop for long without
   `skyline.wait`.
-- Scripts reach the game, not your computer. Lua's standard libraries are there with these limits:
+- A script is stopped with an error when one go (loading, a callback, a thread between two waits) takes longer than
+  1 second, or when it uses more than 256 MB, `mem.alloc` included. One long call into a library function, such as a heavy
+  `string.find` pattern, is only stopped once it returns.
+- Lua's standard libraries are there with these limits:
   - `io.open` and `io.lines` open files inside the scripts folder only (relative names, no `..`).
   - `require("name")` loads `name.lua` from the scripts folder (`require("lib.util")` loads `lib/util.lua`).
   - `os` has only `time`, `clock`, `date` and `difftime`; `debug` only `traceback`.
   - No running programs, no native libraries, no `dofile` / `loadfile`, and `load` takes text only (no bytecode).
+- These limits prevent accidents; they are not a security boundary. A script can write the game's memory, and with it
+  what the game runs. Only run scripts you trust.
 
 ## skyline
 
@@ -71,7 +76,7 @@ end)
 ## native
 
 Natives are called by name: `"ENTITY::GET_ENTITY_COORDS"`, just `"GET_ENTITY_COORDS"`, or the hash as a string
-(`"0x6C660BB25792A0F9"`). The list, with each native's argument count, is `db/natives-*.json`.
+(`"0x6C660BB25792A0F9"`). The list, with each native's argument count, is `db/natives.json`.
 
 The function you pick says how to read the result:
 
@@ -145,9 +150,9 @@ Addresses are integers.
 Types: `u8 i8 u16 i16 u32 i32 u64 i64 f32 f64 ptr`.
 
 Reads are safe: a bad address gives `nil`. Writes go only to the game's memory and the script's own `mem.alloc` blocks;
-anywhere else `mem.write` stops the script with an error. The same goes for an address passed to a native.
-Make the block at least as big as what the native writes there. Writing to
-the wrong place in the game can still crash it or break a save.
+anywhere else `mem.write` stops the script with an error. The same goes for an address passed to a native. Make the
+block at least as big as what the native writes there. Writing to the wrong place in the game can still crash it or break
+a save.
 
 ## menu
 

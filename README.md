@@ -38,9 +38,9 @@ Spawn any of 289 vehicles with a live preview. Your stored vehicles come back wi
 <img src="images/listing/scripts-themes.jpg" alt="A Lua script next to the menu in different colours" width="100%">
 
 **Lua scripts** go into the `scripts` folder and load by themselves. They can call natives, add items and pages to the
-Scripts tab, draw on screen and add speedometer styles. They reach the game, not the rest of your computer: files only
-inside the scripts folder, no programs, no native libraries. Still, only run scripts you trust. See [LUA.md](LUA.md)
-and `scripts/example.lua`.
+Scripts tab, draw on screen and add speedometer styles. Lua itself is limited to files inside the scripts folder, no
+programs and no native libraries, but a script can change the game's memory: only run scripts you trust. See
+[LUA.md](LUA.md) and `scripts/example.lua`.
 
 **Themes** go into the `themes` folder and are picked in Settings: colours, a banner picture, fonts and layout.
 See [THEMES.md](THEMES.md).
