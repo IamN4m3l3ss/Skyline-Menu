@@ -133,14 +133,17 @@ void SpeedoStep(Handle ped) {
     // Out of the way of what the game shows at the bottom right: its button prompts, text messages, tips and calls. Not for one's
     // own phone or a wheel (those show buttons there too, for a moment after it closed as well). Kept a moment, so a gap between
     // two of them doesn't make it jump.
-    static double clear = 0, seenAt = -10;
+    static double clear = 0, seenAt = -10, lookedAt = -10;
     static corner::Box last;
     const bool call = phone_call::Going();
     if (wheel)
         clear = now;
     corner::Box box;
-    if (veh && (!phone || call) && now - clear > 0.3 && corner::Shown(box))
-        last = box, seenAt = now;
+    if (veh && (!phone || call) && now - clear > 0.3 && now - lookedAt >= 0.05) {  // some 40 guarded reads: 20 times a second will do
+        lookedAt = now;
+        if (corner::Shown(box))
+            last = box, seenAt = now;
+    }
 #if SKYLINE_DEV
     static double worst = 0;
     if (const double took = core::Now() - now; took > worst * 1.5 + 20e-6)
