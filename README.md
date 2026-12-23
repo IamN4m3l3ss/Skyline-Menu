@@ -27,6 +27,12 @@ the other stations, and the wheel shows the song's name and cover. MP3, FLAC and
 Six styles. The rev needle uses the car's real rev limiter and shift points; turbo, nitro and fuel gauges show up when
 the car has them. Size, position, glow, shadows and every colour can be changed, and Lua scripts can add styles.
 
+## Car customization
+
+Parts, paint, wraps, finishes, rims, tyres, stances, neon and interior: what the game's own shops sell for the car you're
+in, plus any colour from a picker. On a car you own, changes go into the game's own record of that car. Any car can be
+saved to My Cars with all its parts and spawned whenever you like.
+
 ## Vehicles
 
 <img src="images/listing/in-game.jpg" alt="Stored vehicles with a live preview of the car" width="100%">
@@ -54,7 +60,7 @@ See [THEMES.md](THEMES.md).
 
 - **Player:** god mode, infinite stamina and Focus, no ragdoll, invisible, heal, armour, never wanted, wanted level,
   ignored by police or everyone, noclip, super jump, run and swim speed, fitness stats and levels, outfits
-- **Vehicle:** spawner with preview, stored vehicles, repair, refuel, flip upright, unlock, remove tracker, god mode,
+- **Vehicle:** customization, My Cars, spawner with preview, stored vehicles, repair, refuel, flip upright, unlock, remove tracker, god mode,
   bulletproof tyres, stay on bike, infinite fuel and nitro, speed, drift mode, horn boost, vehicle fly
 - **Combat:** weapon spawner, infinite ammo, no reload, silent aim with body part priority (also through walls),
   trigger bot, no spread, no recoil, rapid fire, one-hit kills, explosive rounds
@@ -120,7 +126,8 @@ get them from [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) a
 - [gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk) by KillianG (MIT) and
   [Worldsmith](https://git.gtahub.st/WorldSmith/WorldSmithTrainerVI) (GPL-3.0): how the wallet and payments work, through
   Kerosene's notes
-- [Save Garage](https://github.com/NotHGM/save-garage) by NotHGM (GPL-3.0): outfit and item ids, and how fitness levels are saved
+- [Save Garage](https://github.com/NotHGM/save-garage) by NotHGM (GPL-3.0): outfit and item ids, how fitness levels are saved, and
+  how bought car parts are stored
 - [Custom Radio](https://github.com/Atitla/pengvin-custom-radio) by Atitla (GPL-3.0),
   [Desktop Radio](https://github.com/Moosky73/desktop-radio) by Moosky73 (GPL-3.0) and Nubston Radio Manager: how a station
   gets onto the radio wheel

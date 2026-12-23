@@ -15,9 +15,12 @@ B=build M=build/zip/skyline
 cmake -S . -B $B -G Ninja -DCMAKE_BUILD_TYPE=Release -DSKYLINE_DEV=OFF >/dev/null
 cmake --build $B -j "$JOBS"
 rm -rf $B/zip $B/*.zip; mkdir -p $M/db $M/licenses
-# Loads on any glibc from 2.39 (Ubuntu 24.04) on: a newer symbol version fails the release (pin it in src/host/glibc.h).
-NEW=$(objdump -T $B/out/skyline.so | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -uV | awk -F'[_.]' '$2 > 2 || $3 > 39')
-[ -z "$NEW" ] || { echo "skyline.so needs a newer glibc than 2.39: $NEW" >&2; objdump -T $B/out/skyline.so | grep -E "$(echo $NEW | tr ' ' '|')" >&2; exit 1; }
+# Loads on any glibc from 2.38 on: a newer symbol version fails the release (pin it in src/host/glibc.h).
+NEW=$(objdump -T $B/out/skyline.so | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -uV | awk -F'[_.]' '$2 > 2 || $3 > 38')
+[ -z "$NEW" ] || { echo "skyline.so needs a newer glibc than 2.38: $NEW" >&2; objdump -T $B/out/skyline.so | grep -E "$(echo $NEW | tr ' ' '|')" >&2; exit 1; }
+# What the mod catalog asks for: one exported symbol, no library that could be missing.
+[ "$(nm -D --defined-only $B/out/skyline.so | awk '{print $3}')" = pengvin_mod_entry ] || { echo "skyline.so must export pengvin_mod_entry alone" >&2; exit 1; }
+if ldd $B/out/skyline.so | grep "not found" >&2; then exit 1; fi
 cp $B/out/skyline.so $M/
 sed "s/VERSION/$(sed -n 's/.*SKYLINE_VERSION "\(.*\)".*/\1/p' src/version.h)/" pkg/mod.toml.in > $M/mod.toml
 cp pkg/README.md $M/README.md  # PengVIn shows it on its Mods page
