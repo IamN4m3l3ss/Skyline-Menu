@@ -9,15 +9,23 @@
 
 #include <algorithm>
 #include <atomic>
+#include <charconv>
 #include <map>
 #include <cmath>
 #include <condition_variable>
 #include <deque>
 #include <filesystem>
+#include <format>
+#include <fstream>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <random>
 #include <thread>
+#include <utility>
+
+#include <sys/resource.h>
+#include <unistd.h>
 
 namespace radio {
 namespace {
@@ -55,29 +63,95 @@ bool g_deviceOk = false;   // worker thread
 std::mutex g_readMu;       // around every engine read, and the engine's init / uninit
 std::atomic<bool> g_toGame{false}, g_normalize{true};
 
-// Even loudness: one gain per song, from the whole file measured once when it starts. Loudness as ITU-R BS.1770 /
+// Even loudness: one gain per song, from the whole file. A new song plays at once, a little quieter than a loud one would,
+// while another thread measures it (seconds for a long file), then it fades to its own gain. Loudness as ITU-R BS.1770 /
 // EBU R128 measure it (2026-12-21; plain mean square made bass-heavy songs read loud): K-weighting (high shelf
 // +4 dB at 1.68 kHz, high-pass 38 Hz, at the file's rate), both channels, 400 ms blocks, gated at -70 LUFS and then
 // 10 LU under that mean. The gain brings it to the level chosen in the menu (LUFS), within -15..+9 dB, and never so
 // far that the song's highest sample goes past 0.95 of full scale (boosting quiet songs into the limiter clipped).
 struct Loudness {
-    double lufs = 0, peak = 0;  // 0 lufs = not measured
+    double lufs = 0, peak = 0;  // 0 lufs = silent
+    bool guess = false;         // not measured yet
+};
+constexpr Loudness kGuess{-9.0, 0.0, true};  // what most songs of today measure
+struct Measured {
+    int64_t size = -1, time = 0;  // of the file then: another one under the same name is measured again
+    Loudness l;
 };
 std::atomic<float> g_songGain{1.0f}, g_levelDb{-12.0f};
-std::mutex g_measureMu;
-Loudness g_song;                               // g_measureMu
-std::map<std::string, Loudness> g_measured;    // file -> measured (g_measureMu)
+std::atomic<float> g_gainNow{1.0f};  // on its way to g_songGain (Normalize)
+std::mutex g_measureMu;                      // the four below
+std::condition_variable g_measureCv;
+Loudness g_song;
+std::map<std::string, Measured> g_measured;  // file -> measured, also in settings/loudness.txt
+std::string g_measureWant;                   // the song to measure
+std::atomic<uint32_t> g_measureNo{0};        // counts up with every song: a result for an older one doesn't count
+std::thread g_measurer;                      // worker thread starts and joins it
 
-Loudness MeasureFile(const std::string& path) {
+bool FileNow(const std::string& path, Measured& m) {
+    std::error_code a, b;
+    m.size = int64_t(std::filesystem::file_size(path, a));
+    m.time = int64_t(std::filesystem::last_write_time(path, b).time_since_epoch().count());
+    return !a && !b;
+}
+
+std::optional<Loudness> Known(const std::string& path) {
+    Measured now;
+    if (!FileNow(path, now))
+        return {};
+    std::lock_guard lk(g_measureMu);
+    auto it = g_measured.find(path);
+    if (it == g_measured.end() || it->second.size != now.size || it->second.time != now.time)
+        return {};
+    return it->second.l;
+}
+
+// settings/loudness.txt: size, time, LUFS, peak and the path, with tabs between; a later line for a file counts.
+std::filesystem::path LoudnessFile() { return core::Home() / "settings" / "loudness.txt"; }
+std::string LoudnessLine(const std::string& path, const Measured& m) {
+    return std::format("{}\t{}\t{}\t{}\t{}\n", m.size, m.time, m.l.lufs, m.l.peak, path);
+}
+void LoadLoudness() {
+    std::map<std::string, Measured> all;
+    size_t lines = 0;
     {
-        std::lock_guard lk(g_measureMu);
-        if (auto it = g_measured.find(path); it != g_measured.end())
-            return it->second;
+        std::ifstream f(LoudnessFile(), std::ios::binary);
+        for (std::string s; std::getline(f, s); ++lines) {
+            Measured m;
+            const char *p = s.data(), *end = p + s.size();
+            auto field = [&](auto& v) {
+                auto [q, e] = std::from_chars(p, end, v);
+                const bool ok = e == std::errc() && q != end && *q == '\t';
+                p = ok ? q + 1 : end;
+                return ok;
+            };
+            if (field(m.size) && field(m.time) && field(m.l.lufs) && field(m.l.peak) && p != end && std::isfinite(m.l.lufs) && std::isfinite(m.l.peak))
+                all[std::string(p, end)] = m;
+        }
     }
+    if (lines > all.size() + 200 || all.size() > 20000) {  // written over many times: only what counts, of files still there
+        std::erase_if(all, [](const auto& e) { std::error_code ec; return !std::filesystem::exists(e.first, ec); });
+        const auto to = LoudnessFile(), part = std::filesystem::path(to.string() + ".new");
+        std::ofstream f(part, std::ios::binary);
+        for (const auto& [path, m] : all)
+            f << LoudnessLine(path, m);
+        f.close();
+        std::error_code ec;
+        if (f)
+            std::filesystem::rename(part, to, ec);
+    }
+    std::lock_guard lk(g_measureMu);
+    g_measured = std::move(all);
+}
+
+// The whole file; nothing if it can't be read, or once `stop` says so.
+template <class Stop>
+std::optional<Loudness> MeasureFile(const std::string& path, Stop stop) {
     ma_decoder_config dc = ma_decoder_config_init(ma_format_f32, 2, 0);
     ma_decoder dec;
     if (ma_decoder_init_file(path.c_str(), &dc, &dec) != MA_SUCCESS)
         return {};
+    bool stopped = false;
     const double rate = dec.outputSampleRate ? double(dec.outputSampleRate) : 48000.0;
     // K-weighting stages for this rate (the BS.1770 filters re-derived, as libebur128 does).
     struct Bq {
@@ -107,7 +181,7 @@ Loudness MeasureFile(const std::string& path) {
     std::vector<double> blocks;
     double sum = 0, peak = 0;
     size_t n = 0;
-    for (;;) {
+    while (!(stopped = stop())) {
         ma_uint64 got = 0;
         if (ma_decoder_read_pcm_frames(&dec, buf.data(), buf.size() / 2, &got) != MA_SUCCESS || !got)
             break;
@@ -123,6 +197,8 @@ Loudness MeasureFile(const std::string& path) {
         }
     }
     ma_decoder_uninit(&dec);
+    if (stopped)
+        return {};
     auto gated = [&](double floor) {
         double t = 0;
         size_t c = 0;
@@ -139,10 +215,7 @@ Loudness MeasureFile(const std::string& path) {
     Loudness l;
     if (ms > 0)
         l.lufs = lufs(ms), l.peak = peak;
-    std::lock_guard lk(g_measureMu);
-    if (g_measured.size() > 2000)
-        g_measured.clear();
-    return g_measured[path] = l;
+    return l;
 }
 
 float GainFor(const Loudness& l) {
@@ -151,18 +224,76 @@ float GainFor(const Loudness& l) {
     double db = std::clamp(double(g_levelDb.load()) - l.lufs, -15.0, 9.0);
     if (l.peak > 0)
         db = std::min(db, 20 * std::log10(0.95 / l.peak));
+    if (l.guess)
+        db -= 2;
     return float(std::pow(10.0, db / 20));
 }
 
-// The song's gain; the soft limiter only on our own device (through the game, apu.cpp limits after the EQ).
+void LogMeasured(const std::string& name, const Loudness& l) {
+    LOG_I("radio: %s measured %.1f LUFS, peak %.1f dBFS, even loudness %+.1f dB", name.c_str(), l.lufs,
+          l.peak > 0 ? 20 * std::log10(l.peak) : -99.0, 20 * std::log10(GainFor(l)));
+}
+
+// The measuring thread: one song at a time, the newest one asked for. Leaves the song it is in at the next one or at the end.
+void Measurer() {
+    setpriority(PRIO_PROCESS, id_t(gettid()), 10);  // the game comes first
+    std::unique_lock lk(g_measureMu);
+    while (!g_quit) {
+        if (g_measureWant.empty()) {
+            g_measureCv.wait(lk);
+            continue;
+        }
+        const std::string path = std::exchange(g_measureWant, {});
+        const uint32_t no = g_measureNo;
+        lk.unlock();
+        Measured m;
+        const bool there = FileNow(path, m);
+        const auto l = MeasureFile(path, [&] { return g_quit || g_measureNo != no; });
+        if (l)
+            LogMeasured(std::filesystem::path(path).stem().string(), *l);
+        lk.lock();
+        if (!l)
+            continue;
+        if (g_measureNo == no)
+            g_song = *l, g_songGain = GainFor(*l);
+        m.l = *l;
+        if (!there || path.find('\n') != std::string::npos)
+            continue;
+        g_measured[path] = m;
+        std::ofstream(LoudnessFile(), std::ios::binary | std::ios::app) << LoudnessLine(path, m);
+    }
+}
+
+// Worker: the gain of the song about to start (empty: none plays, nothing to measure).
+void SongGain(const std::string& path) {
+    const auto known = path.empty() ? std::optional<Loudness>(Loudness{}) : Known(path);
+    {
+        std::lock_guard lk(g_measureMu);
+        ++g_measureNo;
+        g_song = known.value_or(kGuess);
+        g_gainNow = g_songGain = GainFor(g_song);
+        g_measureWant = known ? std::string() : path;
+    }
+    if (!known)
+        g_measureCv.notify_one();
+}
+
+// The song's gain, half way to a new one in about half a second; the soft limiter only on our own device (through the game, apu.cpp limits after the EQ).
 void Normalize(float* s, size_t frames, bool limit) {
-    const double g = g_songGain.load(std::memory_order_relaxed);
+    const double to = g_songGain.load(std::memory_order_relaxed);
+    float was = g_gainNow.load(std::memory_order_relaxed);
+    double g = was;
     for (size_t i = 0; i < 2 * frames; i++) {
+        if (!(i & 1))
+            g += (to - g) * (1.0 / (0.7 * 48000));
         double y = s[i] * g, a = std::fabs(y);
         if (limit && a > 0.9)  // soft knee: never past 1.0
             y = std::copysign(0.9 + 0.1 * std::tanh((a - 0.9) / 0.1), y);
         s[i] = float(y);
     }
+    if (std::fabs(to - g) < 1e-4)
+        g = to;
+    g_gainNow.compare_exchange_strong(was, float(g), std::memory_order_relaxed);  // unless the next song began meanwhile
 }
 
 // Pulls `frames` stereo frames of our music (silence when nothing plays).
@@ -293,6 +424,7 @@ void CloseSound() {
         ma_sound_uninit(&g_sound);
         g_soundOk = false;
     }
+    SongGain({});  // what was being measured doesn't matter any more
 }
 
 size_t TrackCount() {
@@ -332,16 +464,7 @@ void Start(int i) {
             continue;
         }
         g_soundOk = true;
-        {
-            Loudness l = MeasureFile(file);
-            {
-                std::lock_guard lk(g_measureMu);
-                g_song = l;
-            }
-            g_songGain = GainFor(l);
-            LOG_I("radio: %s measured %.1f LUFS, peak %.1f dBFS, even loudness %+.1f dB", t.name.c_str(), l.lufs,
-                  l.peak > 0 ? 20 * std::log10(l.peak) : -99.0, 20 * std::log10(g_songGain.load()));
-        }
+        SongGain(file);
         g_stopped = g_autoPaused.load() || g_gamePaused;
         if (!g_stopped)
             ma_sound_start(&g_sound);
@@ -392,6 +515,8 @@ void ApplyPause() {
 }
 
 void Worker() {
+    LoadLoudness();
+    g_measurer = std::thread(Measurer);
     ScanNow();
     std::unique_lock lk(g_mu);
     while (!g_quit) {
@@ -414,6 +539,11 @@ void Worker() {
         lk.lock();
     }
     lk.unlock();
+    {
+        std::lock_guard mk(g_measureMu);  // it either waits or sees g_quit
+    }
+    g_measureCv.notify_one();
+    g_measurer.join();
     if (g_deviceOk) {
         ma_device_uninit(&g_device);  // stops its callback first
         g_deviceOk = false;
@@ -630,12 +760,8 @@ void SetShuffle(bool on) { g_shuffle = on; }
 void SetNormalize(bool on) { g_normalize = on; }
 void SetLevel(float db) {
     g_levelDb = std::clamp(db, -24.0f, -6.0f);
-    Loudness l;
-    {
-        std::lock_guard lk(g_measureMu);
-        l = g_song;
-    }
-    g_songGain = GainFor(l);
+    std::lock_guard lk(g_measureMu);
+    g_songGain = GainFor(g_song);
 }
 uint64_t ShortFrames() { return g_short.load(); }
 void SetToGame(bool on) {
