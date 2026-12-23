@@ -29,6 +29,7 @@ bool IsOpen();
 // Any thread: when a d-pad button was last held with the menu closed (host seconds; 0 = never). The game's
 // wheels (radio, character, camera mode) are open while one is held.
 double DpadAt();
+double DpadHeldAt();  // the same, whatever else is pressed with it
 
 void Inject(const std::vector<std::string>& keys);  // MCP menu_input, one per frame
 bool Injected();                                    // some are still waiting

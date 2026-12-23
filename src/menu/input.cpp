@@ -26,7 +26,7 @@ struct Pending {
 std::mutex g_inputMutex;
 Pending g_pending;
 std::atomic<bool> g_menuOpen{false};  // mirrored from the render thread
-std::atomic<double> g_dpadAt{0};
+std::atomic<double> g_dpadAt{0}, g_dpadHeldAt{0};
 Source g_source;
 std::atomic<bool> g_inputStop{false};
 std::thread g_inputThread;
@@ -91,6 +91,8 @@ void InputThread() {
             static double chordAt = 0;
             if (pad & ~kPad4)
                 chordAt = now;
+            if (!open && (pad & kPad4))
+                g_dpadHeldAt.store(now);
             if (!open && (pad & kPad4) && !(pad & ~kPad4) && now - chordAt > 0.3)
                 g_dpadAt.store(now);
         }
@@ -313,5 +315,6 @@ bool Injected() {
 }
 
 double DpadAt() { return g_dpadAt.load(); }
+double DpadHeldAt() { return g_dpadHeldAt.load(); }
 
 }  // namespace input
