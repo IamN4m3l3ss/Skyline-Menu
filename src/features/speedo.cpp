@@ -5,6 +5,7 @@
 #include "features/skyline_radio.h"
 #include "game/addresses.h"
 #include "game/native_list.h"
+#include "game/messages.h"
 #include "game/phone_call.h"
 #include "game/screens.h"
 #include "game/mem.h"
@@ -56,7 +57,7 @@ struct Reading {
 std::mutex g_mu;
 Reading g_now;
 bool g_fake = false;
-constexpr int kCallBanner = 1, kTextBanner = 2;
+constexpr int kCallBanner = 1, kTextBanner = 2, kButtons = 3;
 int g_fakeBanner = 0;          // dev preview
 std::atomic<int> g_banner{0};  // the game's banner at the bottom right of the screen
 
@@ -125,17 +126,21 @@ void SpeedoStep(Handle ped) {
     menu = state == 2 && held && !phone && (menu || before != 2);
     before = state;
     const bool wheel = screens::Shown(screens::kQuickSelect) || (known ? menu : now - input::DpadAt() < 0.5);
-    // out of the way of the call banner (up: subtitles are in the middle) and of a text message or button prompts (left).
+    // out of the way of the call banner (up: subtitles are in the middle) and of a text message or button prompts
+    // (left, a text message further: it is one of the game's messages with a picture, buttons are none).
     // The state outlives a wheel by some 70 ms, and some prompts only flash: it has to last a moment without a wheel first.
     static double clear = 0;
     if (state != 2 || wheel || phone)
         clear = now;
-    const int banner = phone_call::Going() ? kCallBanner : now - clear > 0.3 ? kTextBanner : 0;
+    uint32_t kinds = 0;
+    const bool text = !messages::Shown(kinds) || (kinds & (messages::kBanner | messages::kCard));
+    const int banner = phone_call::Going() ? kCallBanner : now - clear <= 0.3 ? 0 : text ? kTextBanner : kButtons;
     g_banner = banner ? banner : g_fakeBanner;
 #if SKYLINE_DEV
-    if (static uint32_t was = 0; (state | banner << 8 | wheel << 16) != was)
-        was = state | banner << 8 | wheel << 16,
-        LOG_I("speedo: hud state %u%s%s", state, wheel ? ", menu" : "", banner == kCallBanner ? ", call" : banner ? ", text" : "");
+    if (static uint64_t was = 0; (state | banner << 8 | wheel << 16 | uint64_t(kinds) << 32) != was)
+        was = state | banner << 8 | wheel << 16 | uint64_t(kinds) << 32,
+        LOG_I("speedo: hud state %u%s%s, message kinds %X", state, wheel ? ", menu" : "",
+              banner == kCallBanner ? ", call" : banner == kTextBanner ? ", text" : banner ? ", buttons" : "", kinds);
     screens::LogChanges();
 #endif
     if (veh && !cinematic && !wheel) {
@@ -1261,16 +1266,17 @@ void DrawStyle(ImDrawList* dl, float w, float h, int style, const Reading& r, fl
 // into the chosen corner, the same distance from the edges for all of them. The box only grows, so a moving needle or
 // a wider number never shifts the gauge.
 // The game's banners at the bottom right, sized with the screen's height: the call's measured on a 2560x1440 picture (520 x 106,
-// 40 from the right, 35 from the bottom), a text message's taken to be as wide and up to twice as high.
+// 40 from the right, 35 from the bottom), a text message's taken to be as wide and up to twice as high. Two buttons with short
+// words take 175 x 120 there; some room for longer ones.
 // How far a box has to go to be clear of one: not at all if it isn't in the way, else just out of it. Up for a call (subtitles are
-// in the middle), left for a text message, unless the other way is less than a third as far.
+// in the middle), left for the others, unless the other way is less than a third as far.
 static ImVec2 BannerShift(float x, float y, float bw, float bh, float w, float h, int banner) {
-    const float gap = h * 0.012f, left = w - h * 0.389f - gap, right = w - h * 0.028f + gap, bottom = h * 0.976f + gap;
-    const float top = h * (banner == kTextBanner ? 0.828f : 0.902f) - gap;
+    const float gap = h * 0.012f, left = w - h * (banner == kButtons ? 0.18f : 0.389f) - gap, right = w - h * 0.028f + gap, bottom = h * 0.976f + gap;
+    const float top = h * (banner == kTextBanner ? 0.828f : banner == kButtons ? 0.892f : 0.902f) - gap;
     if (x + bw <= left || x >= right || y + bh <= top || y >= bottom)
         return {};
     const float up = y + bh - top, aside = x + bw - left;
-    const bool goUp = banner == kTextBanner ? up * 3 < aside : up <= aside * 3;
+    const bool goUp = banner != kCallBanner ? up * 3 < aside : up <= aside * 3;
     return goUp ? ImVec2(0, -std::min(up, std::max(y, 0.0f))) : ImVec2(-std::min(aside, std::max(x, 0.0f)), 0);
 }
 
@@ -1284,11 +1290,12 @@ void PlaceSpeedo(ImDrawList* dl, int v0, float w, float h, int key, bool fit) {
     const double t = Now();
     if (key != lastKey || t - lastAt > 2 || dl->VtxBuffer.Size <= v0)
         x0 = y0 = 1e9f, x1 = y1 = -1e9f, lastKey = key;
-    static float call = 0, text = 0;  // 0 its own place, 1 out of that banner's way
+    static float call = 0, text = 0, buttons = 0;  // 0 its own place, 1 out of that banner's way
     const int banner = g_banner.load(std::memory_order_relaxed);
     const float step = float(std::clamp(t - lastAt, 0.0, 0.1)) * 4;
     call = std::clamp(call + (banner == kCallBanner ? step : -step), 0.0f, 1.0f);
     text = std::clamp(text + (banner == kTextBanner ? step : -step), 0.0f, 1.0f);
+    buttons = std::clamp(buttons + (banner == kButtons ? step : -step), 0.0f, 1.0f);
     lastAt = t;
     for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
         const ImVec2 p = dl->VtxBuffer[i].pos;
@@ -1307,9 +1314,10 @@ void PlaceSpeedo(ImDrawList* dl, int v0, float w, float h, int key, bool fit) {
     const float bw = (x1 - x0) * s, bh = (y1 - y0) * s;
     // pixels from the left / top edge, or (negative) from the right / bottom edge; at least half of it stays on screen
     float X = std::clamp(px >= 0 ? px : w + px - bw, -bw * 0.5f, w - bw * 0.5f), Y = std::clamp(py >= 0 ? py : h + py - bh, -bh * 0.5f, h - bh * 0.5f);
-    const ImVec2 c = BannerShift(X, Y, bw, bh, w, h, kCallBanner), m = BannerShift(X, Y, bw, bh, w, h, kTextBanner);
-    const float kc = call * call * (3 - 2 * call), km = text * text * (3 - 2 * text);
-    X += c.x * kc + m.x * km, Y += c.y * kc + m.y * km;
+    const ImVec2 c = BannerShift(X, Y, bw, bh, w, h, kCallBanner), m = BannerShift(X, Y, bw, bh, w, h, kTextBanner),
+                 b = BannerShift(X, Y, bw, bh, w, h, kButtons);
+    const float kc = call * call * (3 - 2 * call), km = text * text * (3 - 2 * text), kb = buttons * buttons * (3 - 2 * buttons);
+    X += c.x * kc + m.x * km + b.x * kb, Y += c.y * kc + m.y * km + b.y * kb;
     for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
         ImVec2& p = dl->VtxBuffer[i].pos;
         p = {X + (p.x - x0) * s, Y + (p.y - y0) * s};
