@@ -29,11 +29,25 @@ add_library(lualib STATIC ${LUA_SRC})
 target_compile_definitions(lualib PRIVATE LUA_USE_POSIX LUA_USE_DLOPEN)
 target_compile_options(lualib PRIVATE -w)
 
+# Only the headers: the functions are found in the running game. The type is new in 1.4.346.
+find_path(VULKAN_INCLUDE vulkan/vulkan_core.h HINTS ENV VULKAN_SDK PATH_SUFFIXES include)
+set(VULKAN_NEW)
+if(VULKAN_INCLUDE)
+  file(STRINGS ${VULKAN_INCLUDE}/vulkan/vulkan_core.h VULKAN_NEW REGEX "VkDeviceMemoryImageCopyKHR" LIMIT_COUNT 1)
+endif()
+if(NOT VULKAN_NEW)
+  set(found ${VULKAN_INCLUDE})
+  unset(VULKAN_INCLUDE CACHE)  # look again next time
+  message(FATAL_ERROR "Skyline needs the Vulkan headers, 1.4.346 or newer (found: ${found}). Newer ones: "
+    "https://github.com/KhronosGroup/Vulkan-Headers, then: export VULKAN_SDK=<folder>")
+endif()
+
 function(skyline_lib name)
   add_library(${name} MODULE ${ARGN})
   set_target_properties(${name} PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden C_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/out)
   target_include_directories(${name} PRIVATE ${S} ${TP} ${TP}/imgui)
+  target_include_directories(${name} SYSTEM PRIVATE ${VULKAN_INCLUDE})
   target_compile_definitions(${name} PRIVATE SKYLINE_DEV=$<BOOL:${SKYLINE_DEV}> IMGUI_DISABLE_DEMO_WINDOWS
     IMGUI_DISABLE_DEBUG_TOOLS MA_NO_ENCODING MA_ENABLE_ONLY_SPECIFIC_BACKENDS MA_ENABLE_PULSEAUDIO MA_ENABLE_ALSA)
   # glibc.h: older symbol versions of four maths functions, so we load on systems with an older glibc

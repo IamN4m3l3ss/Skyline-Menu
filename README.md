@@ -100,7 +100,9 @@ to the game's stations and next to stations other mods add, without replacing an
 
 ## Build
 
-Needs GCC 13+ (or Clang 17+), CMake and Ninja.
+Needs GCC 13+ (or Clang 17+), CMake, Ninja and the Vulkan headers, 1.4.346 or newer. If your system's package is older,
+get them from [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) and set
+`export VULKAN_SDK=<folder>` before building.
 
 ```sh
 ./build.sh        # build/Skyline-PengVIn.zip
