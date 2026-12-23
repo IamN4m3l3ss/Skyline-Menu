@@ -5,6 +5,7 @@
 #include "features/skyline_radio.h"
 #include "game/addresses.h"
 #include "game/native_list.h"
+#include "game/screens.h"
 #include "game/mem.h"
 #include "game/title.h"
 #include "menu/glow.h"
@@ -15,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -53,6 +55,8 @@ struct Reading {
 std::mutex g_mu;
 Reading g_now;
 bool g_fake = false;
+bool g_fakeCall = false;           // dev preview: as if a call were going
+std::atomic<bool> g_call{false};  // the call banner is on the screen
 
 double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -107,14 +111,19 @@ void SpeedoStep(Handle ped) {
     // not over the cinematic camera or a cutscene (owner, 2026-12-19; checked live: cinematic camera = true)
     const bool cinematic = (N_CINEMATIC_CAM.n && CallInt(N_CINEMATIC_CAM) & 0xFF) || (N_CUTSCENE_PLAYING.n && CallInt(N_CUTSCENE_PLAYING) & 0xFF);
     // nor over the game's d-pad menus (radio / car, character, missions, camera): the state the game's own HUD steps back on
-    // (0 and 2 seen); only if it isn't found on some game version: while the d-pad is held + 0.5 s
-    uint32_t menus = 0;
+    // (0 and 2 seen); only if it isn't found on some game version: while the d-pad is held + 0.5 s.
+    // It is 2 during a phone call too, but then the phone counts as shown (never with a menu; with the phone in the player's
+    // own use the state is 0): the speedometer makes room for the call's banner instead, and hides if a menu opens over it.
+    uint32_t state = 0;
     static std::string why;
-    const bool wheel = addr::Need({&addr::hud_wheel_state}, why) && Rd(addr::hud_wheel_state.at, menus)
-                           ? menus == 2 : core::Now() - input::DpadAt() < 0.5;
+    const bool known = addr::Need({&addr::hud_wheel_state}, why) && Rd(addr::hud_wheel_state.at, state);
+    const bool call = known && state == 2 && screens::Shown(screens::kCellphone);
+    const bool wheel = known && !call ? state == 2 : screens::Shown(screens::kQuickSelect) || core::Now() - input::DpadAt() < 0.5;
+    g_call = call || g_fakeCall;
 #if SKYLINE_DEV
-    if (static uint32_t was = 0; menus != was)
-        was = menus, LOG_I("speedo: d-pad menu state %u", menus);
+    if (static uint32_t was = 0; (state | call << 8) != was)
+        was = state | call << 8, LOG_I("speedo: menu state %u%s", state, call ? ", call" : "");
+    screens::LogChanges();
 #endif
     if (veh && !cinematic && !wheel) {
         static Handle last{};
@@ -1238,6 +1247,13 @@ void DrawStyle(ImDrawList* dl, float w, float h, int style, const Reading& r, fl
 // Every style is drawn somewhere, then moved: the box around all it ever drew (since the style or size changed) goes
 // into the chosen corner, the same distance from the edges for all of them. The box only grows, so a moving needle or
 // a wider number never shifts the gauge.
+// The game's call banner: bottom right, measured on a 2560x1440 picture (520 x 106, 40 from the right, 35 from the bottom).
+// How far up a box in its way has to go.
+static float BannerShift(float x, float y, float bw, float bh, float w, float h) {
+    const float gap = h * 0.012f, left = w - h * 0.389f - gap, top = h * 0.902f - gap;
+    return x + bw <= left || x >= w || y + bh <= top ? 0.0f : std::max(top - bh, 0.0f) - y;
+}
+
 void PlaceSpeedo(ImDrawList* dl, int v0, float w, float h, int key, bool fit) {
     static float x0, y0, x1, y1;
     static int lastKey = -1;
@@ -1248,6 +1264,8 @@ void PlaceSpeedo(ImDrawList* dl, int v0, float w, float h, int key, bool fit) {
     const double t = Now();
     if (key != lastKey || t - lastAt > 2 || dl->VtxBuffer.Size <= v0)
         x0 = y0 = 1e9f, x1 = y1 = -1e9f, lastKey = key;
+    static float aside = 0;  // 0 its own place, 1 above the call banner
+    aside = std::clamp(aside + float(std::clamp(t - lastAt, 0.0, 0.1)) * (g_call.load(std::memory_order_relaxed) ? 4.0f : -4.0f), 0.0f, 1.0f);
     lastAt = t;
     for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
         const ImVec2 p = dl->VtxBuffer[i].pos;
@@ -1265,8 +1283,10 @@ void PlaceSpeedo(ImDrawList* dl, int v0, float w, float h, int key, bool fit) {
     const float s = fit ? wt * std::min({320 * u / std::sqrt(bw0 * bh0), 380 * u / bh0, 560 * u / bw0}) : 1.0f;
     const float bw = (x1 - x0) * s, bh = (y1 - y0) * s;
     // pixels from the left / top edge, or (negative) from the right / bottom edge; at least half of it stays on screen
-    const float X = std::clamp(px >= 0 ? px : w + px - bw, -bw * 0.5f, w - bw * 0.5f),
-                Y = std::clamp(py >= 0 ? py : h + py - bh, -bh * 0.5f, h - bh * 0.5f);
+    const float X = std::clamp(px >= 0 ? px : w + px - bw, -bw * 0.5f, w - bw * 0.5f);
+    float Y = std::clamp(py >= 0 ? py : h + py - bh, -bh * 0.5f, h - bh * 0.5f);
+    if (aside > 0)
+        Y += BannerShift(X, Y, bw, bh, w, h) * aside * aside * (3 - 2 * aside);
     for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
         ImVec2& p = dl->VtxBuffer[i].pos;
         p = {X + (p.x - x0) * s, Y + (p.y - y0) * s};
@@ -1392,7 +1412,9 @@ void DrawSpeedo(ImDrawList* dl, float w, float h) {
             g_speedo = true, g_speedoStyle = int(v[0]), g_speedoUnits = int(v[1]);
             std::lock_guard lk(g_mu);
             g_now = Reading{v[2], v[3], v[4], int(v[5]), int(v[6]), 1e18, v[7], v[8], v[9] != 0, v[10], v[4], false, 0, 1};  // maxRpm = the limiter, a turbo
-            g_fake = true;
+            g_fake = true, g_fakeCall = getenv("SKYLINE_CALL") != nullptr;
+            if (g_fakeCall)
+                g_call = true;
         }
     }
     if (!g_speedo.load(std::memory_order_relaxed) || (!g_screenOk.load(std::memory_order_relaxed) && !g_fake))
