@@ -1003,7 +1003,7 @@ void Tick() {
             Protected(s, s.L, 0);
         }
         for (size_t i = 0; i < s.cos.size() && !s.stopped;) {
-            Co& c = s.cos[i];
+            const Co c = s.cos[i];  // a copy: the script may start threads while it runs, which moves the list
             if (now < c.wake) {
                 ++i;
                 continue;
@@ -1013,7 +1013,7 @@ void Tick() {
             if (st == LUA_YIELD) {
                 const double ms = nres > 0 && lua_isnumber(c.t, -1) ? lua_tonumber(c.t, -1) : 0;
                 lua_pop(c.t, nres);
-                c.wake = now + ms / 1000.0;
+                s.cos[i].wake = now + ms / 1000.0;
                 ++i;
                 continue;
             }
