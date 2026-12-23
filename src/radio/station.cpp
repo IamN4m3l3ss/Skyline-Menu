@@ -116,13 +116,13 @@ Block* BlockOf(uintptr_t st) {
 Block* OurBlock(uintptr_t m) {
     static std::atomic<uint32_t> hint{kSlot};
     uint32_t n = 0;
-    if (!m || !Rd(m + kCount, n) || !n || n > 255)
+    if (!m || !Rd(m + kCount, n) || !n || n > kTableMax)
         return nullptr;
     uintptr_t st = 0;
     if (uint32_t h = hint.load(std::memory_order_relaxed); h < n && Rd(m + kTable + h * 8, st))
         if (Block* b = BlockOf(st))
             return b;
-    uintptr_t table[256];
+    uintptr_t table[kTableMax];
     if (!mem::Read(m + kTable, table, n * 8))
         return nullptr;
     for (uint32_t i = 0; i < n; i++)
@@ -911,7 +911,7 @@ bool Publish(std::string& why) {
     if (!LayoutOk(m, why))
         return false;
     uint32_t count = 0, unlocked = 0;
-    uintptr_t table[256] = {};
+    uintptr_t table[kTableMax] = {};
     if (!Rd(m + kCount, count) || !Rd(m + kUnlocked, unlocked) || !mem::Read(m + kTable, table, count * 8)) {
         why = "station table unreadable";
         return false;
@@ -1033,7 +1033,7 @@ bool Publish(std::string& why) {
         addr::station_init.as<InitFn>()(st);
         b->ours = reinterpret_cast<uintptr_t>(st);
         uint32_t c2 = 0, u2 = 0;
-        uintptr_t now[256] = {};
+        uintptr_t now[kTableMax] = {};
         if (Manager() == m && Rd(m + kCount, c2) && c2 == count && Rd(m + kUnlocked, u2) && u2 == unlocked &&
             mem::Read(m + kTable, now, count * 8) && std::memcmp(now, table, count * 8) == 0) {
             if (!AddRow(m, label, icon, why)) {
@@ -1117,7 +1117,7 @@ bool Restore(std::string& why) {
             *reinterpret_cast<uintptr_t*>(m + kTable + b->slot * 8) = b->original;
             ok = true;
         }
-    } else if (Manager() == m && Rd(m + kCount, count) && count > 1 && count <= 256 && Rd(m + kUnlocked, unlocked)) {
+    } else if (Manager() == m && Rd(m + kCount, count) && count > 1 && count <= kTableMax && Rd(m + kUnlocked, unlocked)) {
         auto* t = reinterpret_cast<uintptr_t*>(m + kTable);
         uint32_t at = count;
         for (uint32_t i = 0; i < count; i++)

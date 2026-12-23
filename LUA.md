@@ -145,7 +145,8 @@ Addresses are integers.
 Types: `u8 i8 u16 i16 u32 i32 u64 i64 f32 f64 ptr`.
 
 Reads are safe: a bad address gives `nil`. Writes go only to the game's memory and the script's own `mem.alloc` blocks;
-anywhere else `mem.write` stops the script with an error. The same goes for an address passed to a native. Writing to
+anywhere else `mem.write` stops the script with an error. The same goes for an address passed to a native.
+Make the block at least as big as what the native writes there. Writing to
 the wrong place in the game can still crash it or break a save.
 
 ## menu

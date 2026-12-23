@@ -20,6 +20,7 @@
 #include "gpu/vk.h"
 
 #include "gpu/chams_spv.h"
+#include "game/mem.h"
 #include <vulkan/vulkan_core.h>
 #include <elf.h>
 #include <fcntl.h>
@@ -206,6 +207,12 @@ T At(const void* p, size_t off) {
     return v;
 }
 
+// The same through the host's guarded read, for objects whose layout isn't known to be right yet.
+template <class T>
+bool TryAt(const void* p, size_t off, T& v) {
+    return p && mem::Rd(reinterpret_cast<uintptr_t>(p) + off, v);
+}
+
 struct View {
     VkImageView view = VK_NULL_HANDLE;
     VkImage image = VK_NULL_HANDLE;
@@ -219,10 +226,11 @@ std::atomic<int> g_layout{0};  // 0 not checked, 1 checked, -1 differs
 std::mutex g_layoutMu;
 
 bool CheckLayout(VkCommandBuffer cb, std::string& why) {
-    if (At<uint32_t>(cb, kType) != VK_OBJECT_TYPE_COMMAND_BUFFER)
+    uint32_t type = 0;
+    if (!TryAt(cb, kType, type) || type != VK_OBJECT_TYPE_COMMAND_BUFFER)
         return why = "a command buffer doesn't read as one", false;
-    const VkDevice dev = At<VkDevice>(cb, kDevice);
-    if (!dev || At<uint32_t>(dev, kType) != VK_OBJECT_TYPE_DEVICE)
+    VkDevice dev = VK_NULL_HANDLE;
+    if (!TryAt(cb, kDevice, dev) || !TryAt(dev, kType, type) || type != VK_OBJECT_TYPE_DEVICE)
         return why = "a command buffer's device doesn't read as one", false;
     constexpr uint32_t kW = 37, kH = 23;  // odd sizes: nothing else reads as them by chance
     VkImageCreateInfo ii{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
@@ -247,14 +255,19 @@ bool CheckLayout(VkCommandBuffer cb, std::string& why) {
         if (F.allocateMemory(dev, &ai, nullptr, &memory) != VK_SUCCESS || F.bindImageMemory(dev, image, memory, 0) != VK_SUCCESS ||
             F.createImageView(dev, &vi, nullptr, &view) != VK_SUCCESS) {
             why = "making a test view failed";
-        } else if (At<uint32_t>(view, kType) != VK_OBJECT_TYPE_IMAGE_VIEW || At<VkDevice>(view, kDevice) != dev ||
-                   At<VkImage>(view, kViewImage) != image || At<VkFormat>(view, kViewFormat) != ii.format ||
-                   At<uint32_t>(view, kViewExtent) != kW || At<uint32_t>(view, kViewExtent + 4) != kH) {
-            why = "an image view doesn't read back as made (type " + std::to_string(At<uint32_t>(view, kType)) + ", format " +
-                  std::to_string(int(At<VkFormat>(view, kViewFormat))) + ", " + std::to_string(At<uint32_t>(view, kViewExtent)) + "x" +
-                  std::to_string(At<uint32_t>(view, kViewExtent + 4)) + ")";
         } else {
-            ok = true;
+            VkDevice viewDev = VK_NULL_HANDLE;
+            VkImage viewImage = VK_NULL_HANDLE;
+            VkFormat format = VK_FORMAT_UNDEFINED;
+            uint32_t w = 0, h = 0;
+            if (!TryAt(view, kType, type) || !TryAt(view, kDevice, viewDev) || !TryAt(view, kViewImage, viewImage) ||
+                !TryAt(view, kViewFormat, format) || !TryAt(view, kViewExtent, w) || !TryAt(view, kViewExtent + 4, h))
+                why = "an image view isn't readable";
+            else if (type != VK_OBJECT_TYPE_IMAGE_VIEW || viewDev != dev || viewImage != image || format != ii.format || w != kW || h != kH)
+                why = "an image view doesn't read back as made (type " + std::to_string(type) + ", format " +
+                      std::to_string(int(format)) + ", " + std::to_string(w) + "x" + std::to_string(h) + ")";
+            else
+                ok = true;
         }
     }
     if (view)

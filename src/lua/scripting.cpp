@@ -228,10 +228,16 @@ bool MayWrite(Script* s, uintptr_t a, size_t n) {
     }
     return sandbox::GameMemory(a, n, core::TitleBase(), core::TitleSize());
 }
-// A number a native gets that can only be an address (above 4 GiB, in user space) must point where a script may write:
-// natives write through such pointers.
+// An argument slot that can only be an address must point where a script may write, with room for what the native reads or
+// writes there: anywhere in a mem.alloc block (kArgReach more bytes follow its end), or kArgReach bytes of game memory.
 bool PointerArgOk(Script* s, uint64_t v) {
-    return v <= 0xFFFFFFFFull || v >= 0x800000000000ull || MayWrite(s, uintptr_t(v), 1);
+    if (!sandbox::LooksLikeAddress(v))
+        return true;
+    if (s)
+        for (auto& [p, size] : s->allocs)
+            if (v >= uintptr_t(p) && v < uintptr_t(p) + size)
+                return true;
+    return MayWrite(s, uintptr_t(v), sandbox::kArgReach);
 }
 
 // ------------------------------------------------------------------ natives
@@ -281,7 +287,11 @@ int CallNative(lua_State* L, int kind) {
         case LUA_TTABLE:
             if (lua_type(L, i) == LUA_TTABLE) {
                 const float x = Field(L, i, "x"), y = Field(L, i, "y"), z = Field(L, i, "z");
-                put(uint64_t(std::bit_cast<uint32_t>(x)) | uint64_t(std::bit_cast<uint32_t>(y)) << 32);
+                // x and y share a slot: chosen bits could spell an address (y would be a denormal, never a real coordinate)
+                const uint64_t xy = uint64_t(std::bit_cast<uint32_t>(x)) | uint64_t(std::bit_cast<uint32_t>(y)) << 32;
+                if (!PointerArgOk(Self(L), xy))
+                    return luaL_argerror(L, i, "this vector reads as an address outside the game's memory");
+                put(xy);
                 put(std::bit_cast<uint32_t>(z));
                 break;
             }
@@ -382,7 +392,7 @@ int MemString(lua_State* L) {
 }
 int MemAlloc(lua_State* L) {
     const size_t n = size_t(std::clamp<lua_Integer>(luaL_checkinteger(L, 1), 1, 1 << 20));
-    void* p = calloc(1, (n + 15) & ~size_t(15));
+    void* p = calloc(1, ((n + 15) & ~size_t(15)) + sandbox::kArgReach);  // see PointerArgOk
     if (!p)
         return luaL_error(L, "out of memory");
     Self(L)->allocs.emplace_back(p, n);
