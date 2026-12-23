@@ -44,14 +44,14 @@ inline VehEffect* const g_vehFx[] = {&g_vehGodFx, &g_vehSpeedFx, &g_fuelFx, &g_n
 
 void SyncVeh(VehEffect& e, int want, Handle veh, int frame);
 
-// Queue a tracker check/removal on a vehicle `delay` frames from now. loud: notify "no tracker" too.
-void QueueTrackerJob(Handle veh, const std::string& label, int delay, bool loud);
-void TrackerStep(int frame);
+// Queue a tracker check/removal on a vehicle `delay` seconds from now. loud: notify "no tracker" too.
+void QueueTrackerJob(Handle veh, const std::string& label, double delay, bool loud);
+void TrackerStep();
 void RemoveTracker();
 void RepairVehicle();
 void Refuel();
 void FlipVehicle();
-void FlipStep(int frame);
+void FlipStep();
 void UnlockVehicle();
 void SetVehicleSpeed(float add, bool stop);
 

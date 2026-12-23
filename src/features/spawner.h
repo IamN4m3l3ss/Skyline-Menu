@@ -25,6 +25,7 @@ inline struct Spawn {
     Handle ped;
     int air = 0;  // 1 helicopter, 2 plane: made in the air, flying
     uint32_t state = 0;  // personal vehicle: stored state to put on it (parts, paint, plate)
+    double since = g_playTime;  // of this stage
 } g_sp;
 
 uint64_t SpawningModel();

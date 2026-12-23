@@ -313,9 +313,8 @@ void DeleteObject(Handle obj) {
 
 static bool TaskObject(uint32_t handle, uint64_t q[8]);
 
-int PollGive(int slot, std::string& why, int timeoutFrames) {
+int PollGive(int slot, std::string& why, double timeout) {
     CreateTask& t = g_tasks[slot];
-    t.frames++;
     uint64_t q[8];
     if (TaskObject(uint32_t(t.holder[0]), q)) {
         uint32_t st = uint32_t((q[2] >> 16) & 0xFF);
@@ -329,8 +328,8 @@ int PollGive(int slot, std::string& why, int timeoutFrames) {
             return 1;
         }
     }
-    if (t.frames > timeoutFrames) {
-        LOG_W("features: %s still running after %d frames: left held", t.what.c_str(), t.frames);
+    if (g_playTime - t.since > timeout) {
+        LOG_W("features: %s still running after %.0f s: left held", t.what.c_str(), g_playTime - t.since);
         why = "not done in time";
         t.orphan = true;
         return -1;
@@ -353,9 +352,8 @@ static bool TaskObject(uint32_t handle, uint64_t q[8]) {
 
 // 0 still running, 1 done (out = the vehicle), -1 failed. A finished task is released; one that runs past the
 // timeout is left held (leaked) and the slot stays taken.
-int PollCreate(int slot, Handle& out, std::string& why, int timeoutFrames) {
+int PollCreate(int slot, Handle& out, std::string& why, double timeout) {
     CreateTask& t = g_tasks[slot];
-    t.frames++;
     uint64_t q[8];
     if (TaskObject(uint32_t(t.holder[0]), q)) {
         uint32_t st = uint32_t((q[2] >> 16) & 0xFF);
@@ -374,8 +372,8 @@ int PollCreate(int slot, Handle& out, std::string& why, int timeoutFrames) {
             return 1;
         }
     }
-    if (t.frames > timeoutFrames) {
-        LOG_W("features: create %s still running after %d frames: left held", t.what.c_str(), t.frames);
+    if (g_playTime - t.since > timeout) {
+        LOG_W("features: create %s still running after %.0f s: left held", t.what.c_str(), g_playTime - t.since);
         why = "not done in time";
         t.orphan = true;  // keeps the slot; OrphanStep keeps polling it
         return -1;
@@ -391,11 +389,11 @@ void OrphanStep() {
         Handle v;
         std::string why;
         if (t.give) {
-            if (PollGive(i, why, 1 << 30) != 0)
+            if (PollGive(i, why, 1e18) != 0)
                 LOG_I("features: late %s finished", t.what.c_str());
             continue;
         }
-        int r = PollCreate(i, v, why, 1 << 30);
+        int r = PollCreate(i, v, why, 1e18);
         if (r == 1 && t.object) {
             DeleteObject(v);
             LOG_I("features: late %s arrived: deleted", t.what.c_str());
@@ -476,7 +474,7 @@ void DeletePendingStep() {
         return;
     }
     if (PlayerVehicle(PlayerPed()) == d.veh) {
-        if (++d.frames > 600) {  // still in it after 10 s: the player kept it
+        if (g_playTime - d.since > 10) {  // still in it: the player kept it
             LOG_I("features: spawn: previous spawn kept (you are still in it)");
             d = PendingDelete{};
         }

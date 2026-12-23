@@ -18,6 +18,7 @@ inline struct Teleport {
     int stage = 0;  // 0 idle, 1 searching
     float x = 0, y = 0, wz = 0, heading = 0;
     int frames = 0, hits = 0;
+    double since = g_playTime;
     float lastZ = 0;
     bool inVehicle = false, known = false;  // known: the waypoint has a height of its own
     bool exact = false;                     // a saved place: put back at its own height

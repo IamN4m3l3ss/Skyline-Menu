@@ -164,6 +164,7 @@ void TeleportTo(Handle ped, float x, float y, float z, bool exact, const std::st
 void TeleportStep() {
     Teleport& t = g_tp;
     t.frames++;
+    const double held = g_playTime - t.since;
     if (!Exists(t.target)) {
         LOG_W("features: teleport target gone; stopped");
         t.stage = 0;
@@ -172,26 +173,26 @@ void TeleportStep() {
     Call(N_REQUEST_COLLISION_AT_COORD, Args().v3(t.x, t.y, t.known ? t.wz : 0.0f));
     float z = 0;
     // From just above the waypoint (not onto a roof or bridge over it); from the sky when that finds nothing for 2 s.
-    const bool high = !t.known || t.frames > 60;
+    const bool high = !t.known || held > 2;
     if (t.frames >= 10 && ((t.known && GroundAt(t.x, t.y, t.wz + 4.0f, z)) || (high && GroundAt(t.x, t.y, 1000.0f, z)))) {
         t.hits = (t.hits > 0 && std::fabs(z - t.lastZ) < 1.0f) ? t.hits + 1 : 1;
         t.lastZ = z;
     }
     bool found = t.hits >= 3;
-    const int most = t.known ? 180 : 600;
-    if (!found && t.frames <= most) {
+    const double most = t.known ? 6 : 20;
+    if (!found && held <= most) {
         SetCoords(t.target, t.x, t.y, t.Hold(), t.heading);
         Call(N_SET_VELOCITY, Args().h(t.target).v3(0, 0, 0));
         return;
     }
-    if (found || t.frames > most) {
+    {
         float dest = found ? z + (t.inVehicle ? 1.2f : 1.0f) : t.Hold();
         if (t.exact && (!found || std::fabs(z - t.wz) < 3.0f))
             dest = t.exactZ + (t.inVehicle ? 0.3f : 0.0f);  // the saved spot itself (an upper floor, a roof)
         SetCoords(t.target, t.x, t.y, dest, t.heading);
         Call(N_SET_VELOCITY, Args().h(t.target).v3(0, 0, 0));
-        LOG_I("features: teleported to (%.1f, %.1f, %.1f) after %d frames%s", double(t.x), double(t.y), double(dest),
-              t.frames, found ? "" : " (ground not found: waypoint height)");
+        LOG_I("features: teleported to (%.1f, %.1f, %.1f) after %.1f s%s", double(t.x), double(t.y), double(dest),
+              held, found ? "" : " (ground not found: waypoint height)");
         menu::Notify(found || t.exact ? "Teleported to " + t.what : "Teleported (ground not found yet)");
         t.stage = 0;
     }

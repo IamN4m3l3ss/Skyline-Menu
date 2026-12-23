@@ -113,6 +113,7 @@ void PreviewStep(Handle ped, int frame) {
         if (want < 0 || want == p.failedIdx || now - p.wantSince < kPreviewDelay || g_vehState[want].load() < 0)
             return;
         p.stage = 1;
+        p.since = g_playTime;
         p.idx = want;
         p.state = wantState;
         p.frames = 0;
@@ -131,7 +132,7 @@ void PreviewStep(Handle ped, int frame) {
             PreviewEnd(nullptr);
             return;
         }
-        if (p.frames > 900) {
+        if (g_playTime - p.since > 30) {
             p.failedIdx = p.idx;
             PreviewEnd("model did not load in time");
             return;

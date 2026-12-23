@@ -21,6 +21,7 @@ inline std::atomic<bool> g_previewOn{true};
 inline struct Preview {
     int stage = 0;  // 0 idle, 1 model loading, 2 waiting for the vehicle, 3 showing
     int idx = -1, frames = 0;
+    double since = 0;  // stage 1 began (g_playTime)
     bool cancel = false, hdLogged = false;
     float heading = 0, dist = 9;
     int task = -1;

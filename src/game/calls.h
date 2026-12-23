@@ -58,6 +58,8 @@ void Post(std::function<void()> fn);
 
 // The game frame the features run in.
 inline std::atomic<int> g_frame{-1};
+// Script thread: seconds the game has run. Stands still while it is paused or loading, so a timeout on it doesn't run out there.
+inline double g_playTime = 0;
 
 bool EntityPos(Handle e, float& x, float& y, float& z);
 uint64_t EntityModel(Handle e);

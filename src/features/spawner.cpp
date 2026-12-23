@@ -77,6 +77,7 @@ static std::atomic<bool> g_spawnInside{true}, g_deletePrev{true}, g_spawnAir{tru
 static struct AirJob {
     Handle veh;
     int kind = 0, frames = 0;
+    double since = g_playTime;
 } g_air;
 
 constexpr float kPlaneSpeed = 60.0f;  // m/s
@@ -93,9 +94,11 @@ void AirStep() {
     AirJob& a = g_air;
     if (!a.kind)
         return;
-    if (!Exists(a.veh) || ++a.frames > 120) {
-        if (a.frames > 120)
-            LOG_W("features: air spawn: you were not in the seat after 120 frames");
+    a.frames++;
+    const bool late = g_playTime - a.since > 4;
+    if (!Exists(a.veh) || late) {
+        if (late)
+            LOG_W("features: air spawn: you were not in the seat after 4 s");
         a = AirJob{};
         return;
     }
@@ -190,15 +193,15 @@ static void SpawnFound(Handle veh, bool releaseModel = true) {
         QueueEquip(veh, g_sp.state, "personal vehicle");
     }
     if (g_sp.air) {
-        g_air = AirJob{veh, g_sp.air, 0};
+        g_air = AirJob{veh, g_sp.air};
         AirApply(g_air);
     }
     if (g_autoTracker.load())
-        QueueTrackerJob(veh, v.name, 30, false);  // its parts are fitted during the first frames
+        QueueTrackerJob(veh, v.name, 1.0, false);  // its parts are fitted during the first frames
     // The warp is a task that completes a few frames later, so the previous spawn is deleted once the player is
     // out of it (DeletePendingStep), never while they still sit in it.
     if (g_deletePrev.load() && g_lastSpawned && !(g_lastSpawned == veh))
-        g_pendingDelete = {g_lastSpawned, 0};
+        g_pendingDelete = PendingDelete{g_lastSpawned};
     g_lastSpawned = veh;
     LOG_I("features: spawn: %s found after %d frames", v.name.c_str(), g_sp.frames);
     if (releaseModel)
@@ -216,7 +219,7 @@ void SpawnStep() {
         return;
     }
     if (s.stage == 1) {
-        if (s.frames > 900) {
+        if (g_playTime - s.since > 30) {
             SpawnAbort(v.name + " did not load in time");
             return;
         }
@@ -234,6 +237,7 @@ void SpawnStep() {
         s.task = task;
         s.stage = 2;
         s.frames = 0;
+        s.since = g_playTime;
         return;
     }
     if (s.stage == 2) {

@@ -19,7 +19,7 @@ bool ScriptSuits(uintptr_t ctx);
 struct CreateTask {
     uint64_t holder[4] = {};
     bool used = false, orphan = false, give = false, object = false;  // give: an item given to a ped, no vehicle comes back
-    int frames = 0;
+    double since = g_playTime;
     std::string what;
 };
 
@@ -32,7 +32,7 @@ inline CreateTask g_tasks[8];
 // which is removed (not dropped). -1: not started (why). -2: done at once (nothing to poll).
 int StartGive(Handle ped, uint32_t item, uint64_t fit, std::string& why);
 // 0 running, 1 done, -1 refused / not in time. Releases the task when done.
-int PollGive(int slot, std::string& why, int timeoutFrames = 120);
+int PollGive(int slot, std::string& why, double timeout = 4);  // seconds
 
 // WEAPON::_CREATE_WEAPON_OBJECT_ASYNC: the handler (title+0x4A803B0) copies a 0x90-byte request from the
 // arguments, then cancel (+0x90) and token (+0x98) to title+0x4AB7250, which returns a task like the vehicle create.
@@ -46,7 +46,7 @@ int StartCreate(uint64_t model, float x, float y, float z, float heading, const 
 
 // 0 still running, 1 done (out = the vehicle), -1 failed. A finished task is released; one that runs past the
 // timeout is left held (leaked) and the slot stays taken.
-int PollCreate(int slot, Handle& out, std::string& why, int timeoutFrames = 600);
+int PollCreate(int slot, Handle& out, std::string& why, double timeout = 20);  // seconds
 void OrphanStep();
 
 // Script thread. PED::GET_PED_NEARBY_VEHICLES writes a pointer to a game array into slot 0 of the buffer. Layout seen
@@ -58,7 +58,7 @@ void DeleteCheckStep(int frame);
 
 inline struct PendingDelete {
     Handle veh;
-    int frames = 0;
+    double since = g_playTime;
 } g_pendingDelete;
 
 void DeletePendingStep();

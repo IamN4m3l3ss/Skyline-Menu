@@ -219,7 +219,7 @@ static void MoneyHud() {
 }
 
 // Wallet: pay the player's own inventory through the game's transaction call; it books on its own time.
-static struct WalletJob { bool on = false; int64_t before = 0; int frames = 0; } g_wallet;
+static struct WalletJob { bool on = false; int64_t before = 0; double since = g_playTime; int frames = 0; } g_wallet;
 
 void FillWallet(Handle ped) {
     if (!g_money || g_wallet.on)
@@ -260,7 +260,7 @@ void FillWallet(Handle ped) {
         menu::Notify("The game didn't take the payment");
         return;
     }
-    g_wallet = WalletJob{true, before, 0};
+    g_wallet = WalletJob{true, before};
 }
 
 void WalletStep(Handle ped) {
@@ -276,7 +276,7 @@ void WalletStep(Handle ped) {
         MoneyHud();
         LOG_I("features: wallet %lld -> %lld after %d frames", (long long)g_wallet.before, (long long)now, g_wallet.frames);
         menu::Notify("Wallet: $" + std::to_string(now));
-    } else if (g_wallet.frames > 120) {
+    } else if (g_playTime - g_wallet.since > 4) {
         g_wallet.on = false;
         LOG_W("features: wallet payment made but cash stayed %lld", (long long)now);
         menu::Notify("The game took the payment, but the cash didn't go up");
@@ -396,7 +396,7 @@ static uint64_t PlayerInventory() {
     return g_m.entity(handle);
 }
 
-static struct BankCheck { bool on = false; int64_t before = 0, paid = 0; int frames = 0; } g_bankCheck;
+static struct BankCheck { bool on = false; int64_t before = 0, paid = 0; double since = g_playTime; } g_bankCheck;
 
 static std::string BankAdd(int64_t amount) {  // script thread
     using namespace addr;
@@ -458,7 +458,7 @@ static std::string BankAdd(int64_t amount) {  // script thread
           found ? "found" : "none", slots.count, (long long)fits, changes, transaction != none ? "made" : "none", (long long)before);
     if (transaction == none)
         return found && slots.count && !fits ? "Your bank account is full (the game's limit)" : "The game didn't take the payment";
-    g_bankCheck = BankCheck{true, before, fits, 0};
+    g_bankCheck = BankCheck{true, before, fits};
     return fits < amount ? "Adding $" + std::to_string(fits) + " (the account's limit)" : "Adding $" + std::to_string(fits) + "...";
 }
 
@@ -469,11 +469,11 @@ void BankStep() {  // the bank getter must rise by what was paid, within 3 s
     const int64_t now = g_m.bank();
     if (now >= c.before + c.paid) {
         c.on = false;
-        LOG_I("features: bank: booked after %d frames: %lld -> %lld", c.frames, (long long)c.before, (long long)now);
+        LOG_I("features: bank: booked after %.1f s: %lld -> %lld", g_playTime - c.since, (long long)c.before, (long long)now);
         menu::Notify("Bank: $" + std::to_string(now));
-    } else if (++c.frames > 90) {
+    } else if (g_playTime - c.since > 3) {
         c.on = false;
-        LOG_W("features: bank: payment of %lld not booked after 90 frames (%lld -> %lld)", (long long)c.paid, (long long)c.before,
+        LOG_W("features: bank: payment of %lld not booked after 3 s (%lld -> %lld)", (long long)c.paid, (long long)c.before,
               (long long)now);
         menu::Notify("The game took the payment, but the bank didn't go up");
     }

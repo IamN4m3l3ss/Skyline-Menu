@@ -125,7 +125,8 @@ static bool Carried(Handle ped, uint32_t w) { return CallInt(N_CARRYING_WEAPON, 
 // (2 long guns, 2 handguns, 1 melee, 1 throwable), again taking the place of one of that kind, which is removed.
 static struct Give {
     int stage = 0;  // 0 idle, 1 task running, 2 waiting until it is on the body
-    int idx = -1, slot = -1, frames = 0;
+    int idx = -1, slot = -1;
+    double since = 0;  // stage 2 began (g_playTime)
     bool swapped = false;
     std::string why;
 } g_give;
@@ -147,7 +148,7 @@ static void GiveEnd(Handle ped, bool ok) {
 static void GiveStart(Handle ped, uint64_t fit) {
     const WeaponInfo& w = g_weapons[size_t(g_give.idx)];
     g_give.slot = StartGive(ped, w.hash, fit, g_give.why);
-    g_give.frames = 0;
+    g_give.since = g_playTime;
     g_give.stage = g_give.slot == -1 ? 0 : g_give.slot == -2 ? 2 : 1;
     if (g_give.stage == 0)
         GiveEnd(ped, false);
@@ -180,11 +181,11 @@ void WeaponGiveStep(Handle ped) {
         if (r == 0)
             return;
         g.stage = 2;
-        g.frames = 0;
+        g.since = g_playTime;
     }
     if (Carried(ped, g_weapons[size_t(g.idx)].hash))
         return GiveEnd(ped, true);
-    if (++g.frames < 30)
+    if (g_playTime - g.since < 1)
         return;
     if (!g.swapped) {
         g.swapped = true;

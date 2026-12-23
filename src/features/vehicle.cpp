@@ -92,7 +92,8 @@ struct TrackerJob {
     Handle veh;
     std::string label;
     uint32_t item = 0;
-    int due = -1, tries = 0;
+    double due = -1;  // g_playTime; -1 = free
+    int tries = 0;
     bool loud = false, removing = false;
 };
 
@@ -108,22 +109,22 @@ static void TrackerRemoveCalls(Handle veh, uint32_t item) {
     Call(N_REMOVE_MOD_ITEM, Args().h(veh).i(kTrackerSlot));
 }
 
-// Queue a tracker check/removal on a vehicle `delay` frames from now. loud: notify "no tracker" too.
-void QueueTrackerJob(Handle veh, const std::string& label, int delay, bool loud) {
+// Queue a tracker check/removal on a vehicle `delay` seconds from now. loud: notify "no tracker" too.
+void QueueTrackerJob(Handle veh, const std::string& label, double delay, bool loud) {
     for (TrackerJob& j : g_trackerJobs)
         if (j.due >= 0 && j.veh == veh)
             return;  // already on it
     for (TrackerJob& j : g_trackerJobs)
         if (j.due < 0) {
-            j = TrackerJob{veh, label, 0, g_frame.load() + delay, 0, loud, false};
+            j = TrackerJob{veh, label, 0, g_playTime + delay, 0, loud, false};
             return;
         }
     LOG_W("features: tracker: too many checks at once, %s skipped", label.c_str());
 }
 
-void TrackerStep(int frame) {
+void TrackerStep() {
     for (TrackerJob& j : g_trackerJobs) {
-        if (j.due < 0 || frame < j.due)
+        if (j.due < 0 || g_playTime < j.due)
             continue;
         if (!Exists(j.veh)) {
             j = TrackerJob{};
@@ -151,7 +152,7 @@ void TrackerStep(int frame) {
             j.removing = true;
             TrackerRemoveCalls(j.veh, now);
             LOG_I("features: tracker 0x%08X on %s: removal queued", now, j.label.c_str());
-            j.due = frame + 60;
+            j.due = g_playTime + 1;
             continue;
         }
         if (!tracker) {
@@ -170,7 +171,7 @@ void TrackerStep(int frame) {
             continue;
         }
         TrackerRemoveCalls(j.veh, now);
-        j.due = frame + 60;
+        j.due = g_playTime + 1;
     }
 }
 
@@ -219,7 +220,7 @@ void Refuel() {
 
 // Puts the vehicle back on its wheels, facing the same way: the one you're in, or on foot the last one you used.
 static Handle g_flipVeh;
-static int g_flipDue = -1;
+static double g_flipDue = -1;
 
 void FlipVehicle() {
     Handle ped = PlayerPed(), veh = PlayerVehicle(ped);
@@ -239,11 +240,11 @@ void FlipVehicle() {
     bool placed = CallInt(N_VEHICLE_ON_GROUND, Args().h(veh).b(false).i(0).b(false)) & 0xFF;
     LOG_I("features: flip: upright %.2f, heading %.2f, on ground %d", double(up), double(heading), placed);
     g_flipVeh = veh;
-    g_flipDue = g_frame.load() + 30;
+    g_flipDue = g_playTime + 1;
 }
 
-void FlipStep(int frame) {  // a second later: did it work?
-    if (g_flipDue < 0 || frame < g_flipDue)
+void FlipStep() {  // a second later: did it work?
+    if (g_flipDue < 0 || g_playTime < g_flipDue)
         return;
     g_flipDue = -1;
     if (!Exists(g_flipVeh))

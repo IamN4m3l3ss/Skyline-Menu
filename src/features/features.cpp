@@ -109,8 +109,8 @@ static void OnFrame(int frame) {
         SpawnStep();
     }
     PreviewStep(ped, frame);
-    TrackerStep(frame);
-    FlipStep(frame);
+    TrackerStep();
+    FlipStep();
     SpeedoStep(ped);
     AirStep();
     EquipStep();
@@ -193,6 +193,9 @@ static void Tick() {
     int prev = g_frame.load(std::memory_order_relaxed);
     if (frame == prev || frame < 0 || !g_frame.compare_exchange_strong(prev, frame))
         return;
+    static double last = now;
+    g_playTime += std::min(now - last, 0.25);
+    last = now;
     OnFrame(frame);
 }
 
