@@ -4,7 +4,7 @@
 
 namespace features {
 
-// Slot conventions (checked in game, see CLAUDE.md): handles 2 slots, vectors 2 slots (x, y | z), bools/ints 1 slot,
+// Slot conventions (checked in game): handles 2 slots, vectors 2 slots (x, y | z), bools/ints 1 slot,
 // floats as f32 bits in a slot. Each native's slot count is checked against the database before it is called.
 // Every native used here is called the same way by VISE on this build, and the handlers of the ones that index or
 // dereference vehicle parts were read in the pristine image (2026-12-12). Not used, on purpose:

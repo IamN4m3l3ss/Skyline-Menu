@@ -1,7 +1,7 @@
 #pragma once
 // Every place in the game Skyline uses, by name. Where each one is, and the bytes that must be there, is in
-// db/addresses.json (dev/tools/addresses.py fills it in); Init checks them all once at start. A feature asks with Need()
-// and is unavailable, with the reason, when one is missing.
+// db/addresses.json (filled in by a tool that is not in this repository); Init checks them all once at start. A feature
+// asks with Need() and is unavailable, with the reason, when one is missing.
 #include <cstdint>
 #include <initializer_list>
 #include <string>
