@@ -59,6 +59,7 @@ void DeleteCheckStep(int frame);
 inline struct PendingDelete {
     Handle veh;
     double since = g_playTime;
+    uint32_t state = 0;  // the stored vehicle it is a copy of
 } g_pendingDelete;
 
 void DeletePendingStep();

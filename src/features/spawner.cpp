@@ -203,8 +203,9 @@ static void SpawnFound(Handle veh, bool releaseModel = true) {
     // The warp is a task that completes a few frames later, so the previous spawn is deleted once the player is
     // out of it (DeletePendingStep), never while they still sit in it.
     if (g_deletePrev.load() && g_lastSpawned && !(g_lastSpawned == veh))
-        g_pendingDelete = PendingDelete{g_lastSpawned};
+        g_pendingDelete = PendingDelete{g_lastSpawned, g_playTime, g_lastState};
     g_lastSpawned = veh;
+    g_lastState = g_sp.state;
     LOG_I("features: spawn: %s found after %d frames", v.name.c_str(), g_sp.frames);
     if (releaseModel)
         ReleaseModel(v.hash);
