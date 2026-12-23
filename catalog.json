@@ -4,7 +4,7 @@
     {
       "id": "skyline",
       "name": "Skyline",
-      "version": "0.4.1",
+      "version": "0.5.0",
       "author": "IamN4m3l3ss",
       "category": "Gameplay",
       "summary": "Mod menu: car customization, chams, your own music on the radio wheel, six speedometers.",
@@ -16,10 +16,10 @@
       "upstream": "https://github.com/IamN4m3l3ss/Skyline-Menu",
       "prebuilt": {
         "repo": "IamN4m3l3ss/Skyline-Menu",
-        "tag": "v0.4.1",
+        "tag": "v0.5.0",
         "asset": "Skyline-PengVIn.zip",
-        "sha256": "a8946475ed0c23600588332d064a9bf0e732c6b70380ce4a00a7c6694caa185e",
-        "size": 2748528
+        "sha256": "c2c5df7e6390569cc5b097bcf010f1fc142f010a9d414d914f9a37bc9051a681",
+        "size": 3340728
       }
     }
   ]
