@@ -30,7 +30,6 @@ static uint16_t g_carrierId = 0;                // script thread: our station's 
 static std::vector<uint16_t> g_stationIds;      // script thread: every other station's sound id
 static size_t g_carrierCount = 0;               // script thread: our station's streams right now
 static bool g_stationTuned = false;             // script thread
-static std::string g_nameWhy;                    // script thread: last reason the name isn't swapped
 static double g_nextStation = 0;                // script thread: next publish/restore attempt
 static double g_worldReadySince = -1;           // script thread: since when no loading screen and the screen faded in
 static std::string g_stationWhy;
@@ -204,13 +203,6 @@ void RadioStep(Handle ped) {
         }
         if (pub && g_label.empty())
             station::SetLabel(g_label = StationLabel());
-        if (pub) {
-            std::string nwhy;
-            bool ok = station::SwapName(g_stationName.load(), nwhy);
-            if (!ok && nwhy != g_nameWhy)
-                LOG_I("features: radio: station name not yet: %s", nwhy.c_str());
-            g_nameWhy = ok ? "" : nwhy;
-        }
         uint64_t lookups = 0, served = 0;
         station::TextStats(lookups, served);
         if (lookups != g_lastLookups) {  // does the wheel ask the text lookup for our key? (VISE: unverified)
@@ -237,11 +229,8 @@ void RadioStep(Handle ped) {
             LOG_I("features: radio: the wheel took our song line (\"%s\" / \"%s\")", g_lineTitle.c_str(), g_lineArtist.c_str()), asked = n;
     }
     if (!g_label.empty() && station::Published())
-        if (std::string l = StationLabel(); l != g_label) {  // another name chosen
+        if (std::string l = StationLabel(); l != g_label)  // another name chosen
             station::SetLabel(g_label = l);
-            std::string nwhy;
-            station::SwapName(g_stationName.load(), nwhy);
-        }
     if (uint32_t no = g_coverNo; station::Published()) {
         std::vector<uint8_t> px;
         if (radio::Cover(no, px) && station::SetCover(px)) {
@@ -301,13 +290,11 @@ void RadioStep(Handle ped) {
     radio::SetToGame(heard && apu::Ready());
     radio::SetPaused(!heard);
     g_radioOn = radio::Playing();
-    if (static uint64_t last = 0, lastShort = 0, lastRep = 0; tuned && now - g_lastWrittenLog > 10) {  // is ours reaching the game?
-        uint64_t w = apu::Written(), sh = radio::ShortFrames(), rep = apu::Repeats();
-        LOG_I("features: radio: %.2f s of music given to the game in %.2f s; %.2f s silence (decoder behind), %.2f s "
-              "packets decoded again",
-              (w - last) / 48000.0, g_lastWrittenLog ? now - g_lastWrittenLog : 0.0, (sh - lastShort) / 48000.0,
-              (rep - lastRep) / 48000.0);
-        last = w, lastShort = sh, lastRep = rep, g_lastWrittenLog = now;
+    if (static uint64_t last = 0, lastShort = 0; tuned && now - g_lastWrittenLog > 10) {  // is ours reaching the game?
+        uint64_t w = apu::Written(), sh = radio::ShortFrames();
+        LOG_I("features: radio: %.2f s of music given to the game in %.2f s; %.2f s silence (decoder behind)",
+              (w - last) / 48000.0, g_lastWrittenLog ? now - g_lastWrittenLog : 0.0, (sh - lastShort) / 48000.0);
+        last = w, lastShort = sh, g_lastWrittenLog = now;
     }
 }
 

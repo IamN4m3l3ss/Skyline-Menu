@@ -283,7 +283,8 @@ void WalletStep(Handle ped) {
     }
 }
 
-// Bank: find the cash items in the player's bank container with the game's own walk.
+#if SKYLINE_DEV
+// Cash items in one of the player's containers, found with the game's own walk.
 struct CashScan {
     ItemLookupFn lookup;
     uint32_t count;
@@ -313,7 +314,6 @@ static uint32_t GAMECALL CollectCash(void* payload, uint64_t element, uint32_t v
     return 1;  // keep going
 }
 
-#if SKYLINE_DEV
 // The player's inventory (the object the wallet code pays into): header and its slots 0-12 (+0x70 + slot * 8; the game's
 // _INVENTORY_FIND_GUID_AT_SLOT reads the slot's GUID at +0x20 / +0x28). Read only.
 std::string MoneyInvDump() {  // script thread

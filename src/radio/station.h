@@ -24,8 +24,6 @@ uint32_t Key();                  // our station's name hash (what _GET_PLAYER_RA
 // pointer the game keeps stays valid past a core unload. Any thread.
 bool HookText(std::string& why);           // once per core; false = UNAVAILABLE (reason in why)
 void SetLabel(const std::string& utf8);    // shown from the next lookup on (<= 255 bytes, control chars dropped)
-bool SwapName(bool on, std::string& why);  // script thread: WKTT's name entry shows our label (on) or its own
-void SetNameOn(bool on);                   // off: lookups of our key run the game's own (test: blank vs WKTT)
 void TextStats(uint64_t& lookups, uint64_t& served);  // lookups of our key so far, and how many we answered
 // Our picture instead of the slot's in the wheel, while the station is published. Script thread, again and again:
 // cheap once done. False = UNAVAILABLE (reason in why).

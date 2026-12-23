@@ -73,13 +73,10 @@ static_assert(kTextBufs + 8 * kTextBufSize <= kCode && sizeof(Block) <= kTextEnt
 const uint8_t kGetCode[] = {0x48, 0x8B, 0x41, 0x08, 0x48, 0x85, 0xC0, 0x74, 0x0C, 0x4D, 0x85, 0xC0, 0x74, 0x07,
                             0x49, 0x89, 0x40, 0x18, 0xB0, 0x01, 0xC3, 0x31, 0xC0, 0xC3};
 const uint8_t kFalseCode[] = {0x31, 0xC0, 0xC3};  // the other slots: xor eax,eax; ret
-// Name by swapping (2026-12-14 22:1x): answering the lookup with our own entry left the wheel's label blank (owner),
-// though the game's own name entries are the same simple class (vtable title+0x6501A20: +8 text pointer; WKTT's two
-// entries found live). The real lookup also stores the pack handle the entry came from in its 4th argument, which the
-// label object keeps and checks; ours didn't. So the real lookup runs, and the WKTT entry it finds (through the
-// game's locked wrapper title+0xC3F5D0(handle*, hash, out) with the pack handle the wheel passed) gets our text
-// pointer; the original goes back when the station comes out. Record in the block: entry, original text.
-constexpr size_t kSwapEntry = 0x2040, kSwapOriginal = 0x2048, kIconAt = 0x2050;  // kIconAt: our texture
+// Answering the name lookup with an entry of our own alone left the wheel's label blank (2026-12-14): the real lookup also
+// stores the pack handle the entry came from in its 4th argument, which the label object keeps and checks. So the real
+// lookup runs too (OnTextLookup). Its locked wrapper is title+0xC3F5D0(handle*, hash, out).
+constexpr size_t kIconAt = 0x2050;  // our texture (0x2040 and 0x2048: used by older cores)
 using LookupFn = uintptr_t(GAMECALL*)(uint64_t* handle, uint32_t hash, void* out);
 using AllocFn = void*(GAMECALL*)(size_t);
 using CtorFn = void(GAMECALL*)(void*, void*);
@@ -151,16 +148,12 @@ bool LayoutOk(uintptr_t m, std::string& why) {
 
 // Hot path state for the hook handler (set on the script thread by Key()).
 std::atomic<uint32_t> g_watchKey{0};      // our station's key (also while not published, for the lookup count)
-std::atomic<uintptr_t> g_serveEntry{0};   // our text entry while published, else 0
 std::atomic<uintptr_t> g_nameEntry{0};    // v4: our name entry while published and named, else 0
 constexpr uint32_t kWkttLabel = 0x8AA15692;  // WKTT's label key: its lookup runs in place of ours
-std::atomic<bool> g_nameOn{true};         // menu "Station Name"
 std::atomic<uint64_t> g_lookups{0}, g_served{0};
-std::atomic<uint64_t> g_packHandle{0};  // the pack handle the last lookup of our key came with
 int32_t g_textSlot = -1;
 bool g_textHooked = false;
 
-// The game's own lookup always runs (see SwapName); this only notes which pack the wheel asks.
 // ---- the song and artist lines (2026-12-20). The wheel script asks _FIND_ENTITY_RADIO_SONG_TEXT / _ARTIST_TEXT for the
 // player's vehicle and looks the keys up through title+0x375D280 (entry->vtable[1] gives the text; no pack handle is
 // handed back there). Our station has no track, so both answered 0 (text trace: key 0 from the wheel). While the
@@ -256,9 +249,6 @@ void OnTextLookup(void*, host::Regs* r) {
     if (!k || uint32_t(r->rdx) != k)
         return;
     g_lookups.fetch_add(1, std::memory_order_relaxed);
-    uint64_t h = 0;
-    if (r->rcx && mem::Read(r->rcx, &h, sizeof h) && h)
-        g_packHandle.store(h, std::memory_order_relaxed);
     // v4: our own label. The real lookup runs for WKTT's label with the same arguments, so it writes what it writes (the
     // pack handle the wheel's label object keeps and checks: answering alone left the name blank, 2026-12-14); the wheel
     // then gets our entry of the same simple class. (Nubston Radio Manager hands over its name the same way.)
@@ -275,17 +265,9 @@ void OnTextLookup(void*, host::Regs* r) {
     r->skip = 1;
 }
 
-uintptr_t TextEntryOf(Block* b) {
-    if (!b || b->version != kBlockVersion)
-        return 0;
-    uintptr_t e = reinterpret_cast<uintptr_t>(b) + kTextEntry;
-    return reinterpret_cast<std::atomic<uintptr_t>*>(e + 8)->load(std::memory_order_acquire) ? e : 0;
-}
-
 void UpdateServe(Block* b) {
     if (b)
         g_watchKey.store(b->key == kOurKey ? b->label : b->key, std::memory_order_relaxed);
-    g_serveEntry.store(TextEntryOf(b), std::memory_order_release);
     uintptr_t name = 0, text = 0;
     if (b && b->version == kBlockVersion && addr::simple_text_vtable.at) {
         name = reinterpret_cast<uintptr_t>(b) + kNameEntry;
@@ -328,95 +310,6 @@ size_t RecordSize(uintptr_t meta) {
         return 0;
     uintptr_t end = n3 ? align4(q + 4) + uintptr_t(n3) * 12 : q + 4;
     return end - meta;
-}
-
-void SetNameOn(bool on) { g_nameOn = on; }
-
-namespace {
-bool WriteU64(uintptr_t a, uint64_t v) {
-    uint64_t back = 0;
-    return mem::Write(a, &v, 8) && mem::Read(a, &back, 8) && back == v;
-}
-bool InBlock(Block* b, uintptr_t p) {
-    auto base = reinterpret_cast<uintptr_t>(b);
-    return p >= base + kTextBufs && p < base + kTextBufs + kTextBufCount * kTextBufSize;
-}
-// Put WKTT's own text back if the entry still holds one of our strings. Script thread.
-void Unswap(Block* b) {
-    if (!b || b->version != kBlockVersion)
-        return;
-    auto base = reinterpret_cast<uintptr_t>(b);
-    auto& entry = *reinterpret_cast<uintptr_t*>(base + kSwapEntry);
-    auto& original = *reinterpret_cast<uintptr_t*>(base + kSwapOriginal);
-    if (!entry)
-        return;
-    uintptr_t vt = 0, text = 0;
-    if (mem::Read(entry, &vt, 8) && vt == addr::simple_text_vtable.at && mem::Read(entry + 8, &text, 8) &&
-        InBlock(b, text)) {
-        if (WriteU64(entry + 8, original))
-            LOG_I("station: name entry %p back to the game's text", reinterpret_cast<void*>(entry));
-        else
-            LOG_W("station: name entry %p: write back failed", reinterpret_cast<void*>(entry));
-    }
-    entry = original = 0;
-}
-}  // namespace
-
-bool SwapName(bool on, std::string& why) {
-    Block* b = OurBlock(Manager());
-    if (!b || b->version != kBlockVersion) {
-        why = "not published";
-        return false;
-    }
-    if (!on || !g_nameOn.load() || b->row == 0) {  // v4 (no lent row): the name is served, nothing of the game's swapped
-        Unswap(b);
-        return true;
-    }
-    auto base = reinterpret_cast<uintptr_t>(b);
-    uintptr_t ours = 0;
-    mem::Read(base + kTextEntry + 8, &ours, 8);
-    if (!InBlock(b, ours)) {
-        why = "no label set";
-        return false;
-    }
-    auto& entry = *reinterpret_cast<uintptr_t*>(base + kSwapEntry);
-    auto& original = *reinterpret_cast<uintptr_t*>(base + kSwapOriginal);
-    uintptr_t vt = 0, text = 0;
-    if (entry) {  // already swapped: keep it current (a new label, or the game wrote its own back)
-        if (mem::Read(entry, &vt, 8) && vt == addr::simple_text_vtable.at && mem::Read(entry + 8, &text, 8)) {
-            if (text == ours)
-                return true;
-            if (InBlock(b, text) || text == original)
-                return WriteU64(entry + 8, ours) || (why = "write failed", false);
-        }
-        entry = original = 0;  // the entry is gone or reused: find it again
-    }
-    uint64_t handle = g_packHandle.load();
-    if (!handle) {
-        why = "the wheel hasn't asked for the name yet";
-        return false;
-    }
-    if (!addr::Need({&addr::text_lookup_locked, &addr::simple_text_vtable}, why))
-        return false;
-    uint64_t h = handle;
-    uintptr_t e = addr::text_lookup_locked.as<LookupFn>()(&h, b->key == kOurKey ? b->label : b->key, nullptr);
-    if (!e || !mem::Read(e, &vt, 8) || vt != addr::simple_text_vtable.at || !mem::Read(e + 8, &text, 8) || !text) {
-        why = "the game's name entry isn't the simple kind";
-        LOG_W("station: name entry %p vtable %p text %p", reinterpret_cast<void*>(e), reinterpret_cast<void*>(vt),
-              reinterpret_cast<void*>(text));
-        return false;
-    }
-    char old[32] = {};
-    mem::Read(text, old, sizeof old - 1);
-    entry = e;
-    original = text;
-    if (!WriteU64(e + 8, ours)) {
-        entry = original = 0;
-        why = "write failed";
-        return false;
-    }
-    LOG_I("station: name entry %p (was \"%s\") now shows our label", reinterpret_cast<void*>(e), old);
-    return true;
 }
 
 bool Published() { return OurBlock(Manager()); }
@@ -529,7 +422,7 @@ void OnImageSize(void*, host::Regs* r);
 // ---- the picture. The wheel asks the game for a picture by its key (title+0x4037A10 looks the texture up and wraps it
 // for the menu renderer); for WKTT's we wrap our own texture, made once with the game's own routine and never released.
 // After VISE (MIT) core/src/game_ui.cpp, which showed both in the running game; WKTT's picture key read from the
-// station list in memory (tools/re/stationlist.py).
+// station list in memory.
 namespace {
 constexpr uint32_t kWktt = 0x8AA15692;
 constexpr uint64_t kWkttIcon = 0x1F5A153C36033D58, kOurIcon = 0x534B594C494E4531;  // ours: only so that caches can't mix them up
@@ -822,11 +715,9 @@ void Shutdown() {
     g_iconShown.store(0, std::memory_order_release);
     core::Unhook(g_iconSlot);  // waits until the handler isn't running
     core::Unhook(g_sizeSlot);
-    // The name swap stays across a core unload, as the station does: our text lives in the never-freed block, and
-    // the next core finds the swap record there.
+    // The station itself stays across a core unload: its text lives in the never-freed block, where the next core finds it.
     core::Unhook(g_textSlot);
     g_textHooked = false;
-    g_serveEntry = 0;
 }
 
 // WKTT's picture key, from its row in the name table.
@@ -1107,7 +998,6 @@ bool Restore(std::string& why) {
         why = "not published";
         return true;
     }
-    Unswap(b);
     bool ok = false;
     Lock();
     uint32_t count = 0, unlocked = 0;
@@ -1140,8 +1030,7 @@ bool Restore(std::string& why) {
         }
     }
     if (ok) {
-        g_serveEntry.store(0, std::memory_order_release);  // the stock station's name and picture again
-        g_nameEntry.store(0, std::memory_order_release);
+        g_nameEntry.store(0, std::memory_order_release);  // the stock station's name and picture again
         g_lineBlock.store(0, std::memory_order_release);
         g_iconShown.store(0, std::memory_order_release);
     }

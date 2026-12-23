@@ -228,7 +228,6 @@ void Init() {
         LOG_I("features: weapon list: %zu weapons", g_weapons.size());
     BuildMenu();
     menu::LoadValues(core::Home() / "settings" / "menu.ini");
-    station::SetNameOn(g_stationName.load());
     radio::SetGamePausedProbe(&GamePausedProbe);
     {  // a core reload keeps Skyline Station if it is in the wheel (the toggle is never saved, so it would start off
        // and the step would take the station out)

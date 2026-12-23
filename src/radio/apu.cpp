@@ -48,13 +48,12 @@ static uint64_t g_handle = 0;
 // the primary, gets our music; others of the station (a song starting while the last one ends) get silence.
 struct Carrier {
     uint32_t stream;
-    uint32_t start;  // the mixer tick its song started at (voice +0xD0; 256 frames a tick)
     float gain;  // the song's headroom, which the game takes off later (voice +0xEC, dB; desktop-radio's finding)
 };
 static std::mutex g_carrierMu;
 static std::vector<Carrier> g_carriers;
 static std::atomic<double> g_statsUntil{0};
-static std::atomic<uint64_t> g_written{0}, g_repeats{0};
+static std::atomic<uint64_t> g_written{0};
 
 // EQ (2026-12-22): any number of biquads (RBJ cookbook) and a preamp: the 10-band graphic EQ and an AutoEQ preset
 // (radio/eq.h), on our music and, if chosen, on every station's streams. Then a soft limiter. Filter memory per stream
@@ -203,10 +202,9 @@ static uint32_t Finish(uint32_t stream, uint16_t channels, float* s, size_t fram
 }
 
 // Our music on one timeline (2026-12-22). At song changes the station plays several streams at once (old song fading out,
-// the DJ, the new song fading in; up to 4 seen): giving only one of them our music cut it out with the old song's fade.
-// Now every stream of ours gets the same music: each is anchored, when it starts, to where the most advanced running
-// stream of ours is, and reads its frames from a ring of the music pulled so far. The game's fades then add up to our
-// music again. A stream starting when none runs continues where the music stopped. Anchors use the clock (see Carry).
+// the DJ, the new song fading in; up to 4 seen). One stream at a time carries our music, the newest running one; the
+// others get silence (see Carry). It reads its frames from a ring of the music pulled so far and goes on where the music
+// is; a stream starting when none runs continues where the music stopped.
 constexpr int64_t kRing = int64_t(1) << 19;  // frames (~10.9 s)
 static std::mutex g_ringMu;
 static std::vector<float> g_ring(size_t(kRing) * 2);
@@ -221,7 +219,6 @@ static std::unordered_map<uint32_t, Timeline> g_lines;  // g_ringMu
 
 // Returns true if the stream is one of ours (then it now holds our music, or silence); `gain` = its headroom.
 static bool Carry(uint32_t stream, uint16_t channels, float* s, size_t frames, bool& radio, float& gain) {
-    uint32_t start = 0;
     {
         std::lock_guard lk(g_carrierMu);
         radio = std::binary_search(g_radio.begin(), g_radio.end(), stream);
@@ -229,7 +226,6 @@ static bool Carry(uint32_t stream, uint16_t channels, float* s, size_t frames, b
         if (it == g_carriers.end())
             return false;
         gain = it->gain;
-        start = it->start;
     }
     const double now = core::Now();
     thread_local std::vector<float> pulled;
@@ -395,7 +391,6 @@ void Stop() {
 bool Ready() { return g_handle != 0; }
 
 uint64_t Written() { return g_written.load(); }
-uint64_t Repeats() { return g_repeats.load(); }
 
 // Script thread, every frame. Voices: +0x34 u16 = their station's sound id (station +0x8), +0x60 decoder (its +0x5B58 =
 // the stream id the tap sees), +0xEC headroom in dB. Ours (sound id `ours`, 0 = none) get our music; those of `stations`
@@ -433,9 +428,7 @@ size_t Scan(uint16_t ours, const std::vector<uint16_t>& stations) {
                     continue;
                 if (!std::isfinite(headroom) || headroom < -24 || headroom > 24)
                     headroom = 0;
-                uint32_t start;
-                std::memcpy(&start, v + 0xD0, 4);
-                found.push_back({stream, start, std::pow(10.0f, headroom / 20.0f)});
+                found.push_back({stream, std::pow(10.0f, headroom / 20.0f)});
             }
     }
     std::sort(radio.begin(), radio.end());
@@ -443,7 +436,7 @@ size_t Scan(uint16_t ours, const std::vector<uint16_t>& stations) {
     g_radio = std::move(radio);
     bool same = found.size() == g_carriers.size() &&
                 std::equal(found.begin(), found.end(), g_carriers.begin(),
-                           [](const Carrier& a, const Carrier& b) { return a.stream == b.stream && a.gain == b.gain && a.start == b.start; });
+                           [](const Carrier& a, const Carrier& b) { return a.stream == b.stream && a.gain == b.gain; });
     if (!same) {
         std::string list;
         for (auto& c : found)
