@@ -229,6 +229,14 @@ struct Fit {
 std::mutex g_fitMu;
 std::vector<Fit> g_fits;   // chosen in the menu
 std::vector<Fit> g_queue;  // script thread: every change of a car, one at a time
+struct Asked {
+    int what = 0, car = 0;
+};
+std::vector<Asked> g_asked;  // g_fitMu: what was pressed in My Cars, in order
+void Request(int what, int car = 0) {
+    std::lock_guard lock(g_fitMu);
+    g_asked.push_back({what, car});
+}
 
 // Paint colours, one per paint slot; the picker changes them, the step fits the nearest of the game's paints.
 struct PaintSlot {
@@ -339,8 +347,6 @@ std::vector<SavedCar> g_saved;
 bool g_savedUnread = false;  // the file is there but couldn't be read: never written over
 std::atomic<int> g_savedSel{0};
 enum { kReqNone, kReqSave, kReqSpawn, kReqPutOn, kReqReplace, kReqDelete };
-std::atomic<uint64_t> g_savedReq{0};  // what << 32 | the car
-void Request(int what, int car = 0) { g_savedReq = uint64_t(what) << 32 | uint32_t(car); }
 
 std::filesystem::path CarsFile() { return core::Home() / "settings" / "cars.ini"; }
 
@@ -398,6 +404,7 @@ struct Known {
     int saved = 0;        // its My Cars entry
     uint32_t record = 0;  // the game's record of it
     double saveAt = 0;    // changed: when to keep it
+    bool partial = false; // a restore left it without some of its parts: not kept until one works out
 };
 std::vector<Known> g_known;
 
@@ -614,21 +621,27 @@ struct Restore {
     Why why = Why::Change;
     double at = 0, limit = 0;  // limit: no longer waiting for parts under way
     int pass = 0;
+    bool owed = false;  // a change before it wasn't kept yet
 };
 std::vector<Restore> g_restores;
 
 void QueueRestore(Handle veh, std::vector<uint32_t> want, Sets sets, const std::string& what, Why why, double wait) {
-    std::erase_if(g_restores, [&](const Restore& r) { return r.veh == veh; });
+    bool owed = false;
+    std::erase_if(g_restores, [&](const Restore& r) {
+        owed |= r.veh == veh && r.why != Why::Preview && (r.pass > 0 || r.owed);
+        return r.veh == veh;
+    });
     if (why != Why::Preview) {
         std::erase_if(g_queue, [&](const Fit& f) { return f.veh == veh; });
         if (g_check && g_check->veh == veh)
             g_check.reset();
         Known& k = Knows(veh);
         k.sets.clear();
+        owed |= k.saveAt > 0;
         k.saveAt = 0;  // not while it is half done
     }
     if (!want.empty())
-        g_restores.push_back({veh, std::move(want), std::move(sets), what, why, g_playTime + wait, g_playTime + wait + 1.5});
+        g_restores.push_back({veh, std::move(want), std::move(sets), what, why, g_playTime + wait, g_playTime + wait + 1.5, 0, owed});
 }
 
 bool Restoring() {
@@ -655,8 +668,9 @@ bool FitPart(Handle veh, uint32_t slot, uint32_t part, int batch) {
         return false;
     Check c{veh, slot, part, g_playTime + 0.15, g_playTime + 3, batch, false, {}, {}, {}, {}, k.sets};
     Fitted f;
-    if (ReadFitted(veh, f))
-        c.before = c.was = f.parts;
+    if (!ReadFitted(veh, f) || f.parts.empty())
+        return false;  // nothing to go back to
+    c.before = c.was = f.parts;
     std::vector<uint32_t> waited, back;
     Set old;
     if (it != k.sets.end()) {
@@ -739,7 +753,9 @@ void CheckStep(double now) {
                     s.off.push_back(p);
             LOG_I("features: customize: %s: a set of %zu parts, %zu made way", SlotLabel(c.slot).c_str(), s.on.size(), s.off.size());
             Knows(c.veh).sets[c.slot] = std::move(s);
-        }
+        } else
+            for (auto& [_, set] : Knows(c.veh).sets)  // chosen over a set's part: no longer of that set
+                std::erase_if(set.on, [&](uint32_t p) { return In(c.was, p) && !In(f.parts, p) && SlotOf(p) == c.slot; });
         Changed(c.veh, 1);
         std::lock_guard lock(g_mu);
         if (g_car.veh == c.veh)
@@ -751,7 +767,7 @@ void CheckStep(double now) {
               mem::Hex(c.part).c_str(), c.brings.size(), mem::Hex(cur).c_str());
         g_restores.push_back({c.veh, c.was, c.sets, SlotLabel(c.slot), Why::Refused, now, now + 1.5});
         if (!c.batch)
-            menu::Notify("This car doesn't take it");
+            menu::Notify(c.brings.empty() && !cur && f.parts == c.was ? "Already on, or not for this car" : "This car doesn't take it");
     }
     BatchCount(c.batch, ok);
     menu::Refresh();
@@ -840,12 +856,19 @@ void RestoreStep(double now) {
                 Known& k = Knows(r.veh);
                 k.sets = ValidSets(r.veh, f, r.sets);
                 if (!done) {
-                    k.saveAt = 0;  // never keep a car that is missing parts
+                    k.saveAt = 0;
+                    k.partial = true;
+                    if (r.why == Why::Spawn)
+                        k.first = r.want, k.firstSets = r.sets;  // Undo tries again
+                    std::erase_if(g_queue, [&](const Fit& q) { return q.veh == r.veh; });
                     menu::Notify(r.what + ": " + std::to_string(off + on) + " parts differ, not saved");
                 } else if (r.why != Why::Refused)
                     menu::Notify(r.what + ": done");
-                if (done && r.pass && r.why == Why::Change)
-                    Changed(r.veh, 0.5);
+                if (done && r.why == Why::Change) {
+                    if (r.pass || r.owed || k.partial)
+                        Changed(r.veh, 0.5);
+                    k.partial = false;
+                }
                 g_read = true;
             }
         }
@@ -916,6 +939,10 @@ void KeepStep(double now) {
         k.saveAt = 0;
         if (!here)
             continue;
+        if (k.partial && (k.record || k.saved)) {
+            menu::Notify("Not saved: parts are missing");
+            continue;
+        }
         std::string where, bad;
         if (k.record) {
             if (const std::string why = SaveOwned(k.veh, k.record); why.empty()) {
@@ -943,10 +970,16 @@ void KeepStep(double now) {
 }
 
 void SavedStep(Handle ped) {
-    uint64_t asked = g_savedReq;
-    const int req = int(asked >> 32), id = int(uint32_t(asked));
-    if (req == kReqNone || (req != kReqSpawn && req != kReqDelete && Busy()) || !g_savedReq.compare_exchange_strong(asked, 0))
-        return;
+    int req = kReqNone, id = 0;
+    {
+        std::lock_guard lock(g_fitMu);
+        // Spawn and Delete don't wait for a car that is being changed
+        const auto next = std::find_if(g_asked.begin(), g_asked.end(), [](const Asked& a) { return !Busy() || a.what == kReqSpawn || a.what == kReqDelete; });
+        if (next == g_asked.end())
+            return;
+        req = next->what, id = next->car;
+        g_asked.erase(next);
+    }
     SavedCar car;
     {
         std::lock_guard lock(g_mu);
