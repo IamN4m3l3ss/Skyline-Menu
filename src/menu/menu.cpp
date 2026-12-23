@@ -1010,7 +1010,7 @@ void DrawBanner(ImDrawList* dl, float x, float y, float w, float h, float s, flo
             uv0.x = (1 - ba / pa) * 0.5f, uv1.x = 1 - uv0.x;
         else
             uv0.y = (1 - pa / ba) * 0.5f, uv1.y = 1 - uv0.y;
-        dl->AddImageRounded(ImTextureRef(g_banner->tex), {x, y}, {x + w, y + h}, uv0, uv1, Fade(IM_COL32_WHITE, a), r,
+        dl->AddImageRounded(g_banner->tex->GetTexRef(), {x, y}, {x + w, y + h}, uv0, uv1, Fade(IM_COL32_WHITE, a), r,
                             ImDrawFlags_RoundCornersTop);
     }
     if (!g_bannerSky) {
