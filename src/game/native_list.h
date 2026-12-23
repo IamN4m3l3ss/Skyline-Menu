@@ -317,7 +317,9 @@ inline Nat N_DISCHARGE{"WEAPON::_DISCHARGE_PED_WEAPON"};  // starts the ped's ow
 inline Nat N_CREATE_WEAPON_OBJECT{"WEAPON::_CREATE_WEAPON_OBJECT_ASYNC"};  // 0x90-byte request + cancel + task token (StartWeaponObject)
 inline Nat N_DELETE_OBJECT{"OBJECT::DELETE_OBJECT"};  // (Object*): title+0x19BAF90 resolves it, clears the handle when gone
 inline Nat N_MOD_SLOTS{"VEHICLE::_GET_MOD_SLOTS_FOR_VEHICLE"};  // (veh, &array): title+0x4AAFF30 -> title+0x3816DB0, both null-checked; writes a new game array of slot hashes
-inline Nat N_MOD_ITEMS_IN_SLOT{"VEHICLE::_GET_MOD_ITEMS_IN_SLOT_ON_VEHICLE"};  // (veh, slot, &array): title+0x4AB0620 -> title+0x3817190, null-checked; the parts the car takes in that slot
+// (veh, slot, &array of shop types, &array): what those shops sell for the vehicle in that slot. title+0x4AB0790 -> title+0x3817A10 ->
+// title+0x32ECB40, null-checked: a part has 44 bits (which shops sell it) and is listed when it shares one with the wanted ones.
+inline Nat N_MOD_ITEMS_FOR_SLOT{"VEHICLE::_GET_MOD_ITEMS_FOR_SLOT"};
 inline Nat N_MOD_ITEM_SLOT{"VEHICLE::_GET_VEHICLE_MOD_ITEM_SLOT"};  // (part) -> its slot, -1 = not a part (title+0x4AAADF0, catalog lookup only)
 inline Nat N_PAINT_RGB{"VEHICLE::_GET_PURCHASABLE_PAINT_RGB"};  // (part, &r, &g, &b) -> it is a paint (title+0x4AADA80, null-checked)
 // A car you own is a record in the game's list of stored vehicles, and the save holds that list. The second makes the
@@ -518,7 +520,7 @@ inline Nat* kAll[] = {&N_PLAYER_PED_ID,
                &N_CREATE_WEAPON_OBJECT,
                &N_DELETE_OBJECT,
                &N_MOD_SLOTS,
-               &N_MOD_ITEMS_IN_SLOT,
+               &N_MOD_ITEMS_FOR_SLOT,
                &N_MOD_ITEM_SLOT,
                &N_PAINT_RGB,
                &N_STATE_DETAILED,

@@ -117,6 +117,29 @@ bool ReadFitted(Handle veh, Fitted& out) {
     return true;
 }
 
+// The add (title+0x3D1E560) turns a part into the parts it stands for on this vehicle and queues those: component +0x288,
+// count +0x0C, definitions from +0x10. 0 while nothing waits.
+bool ReadWaiting(Handle veh, std::vector<uint32_t>& out) {
+    out.clear();
+    const uint64_t comp = VehMods(veh);
+    uint64_t queue = 0;
+    uint32_t n = 0;
+    if (!comp || !Rd(comp + 0x288, queue))
+        return false;
+    if (!queue)
+        return true;
+    if (!Rd(queue + 0x0C, n) || n > 256)
+        return false;
+    for (uint32_t i = 0; i < n; ++i) {
+        uint64_t def = 0;
+        uint32_t h = 0;
+        if (!Rd(queue + 0x10 + i * 8ull, def) || !def || !Rd(def + 0x20, h))
+            return false;
+        out.push_back(h);
+    }
+    return true;
+}
+
 // The number plate, found the way the capture finds it (title+0x1C72A9A). Empty: none, or it can't be read.
 std::string PlateOf(Handle veh) {
     std::string why, text;

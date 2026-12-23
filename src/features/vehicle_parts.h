@@ -19,6 +19,8 @@ struct Fitted {
     std::vector<uint32_t> parts;
 };
 bool ReadFitted(Handle veh, Fitted& out);
+// The parts waiting to go on. A shop's set (a suspension setup, tires, paint) is here as the parts it is made of.
+bool ReadWaiting(Handle veh, std::vector<uint32_t>& out);
 std::string PlateOf(Handle veh);  // script thread
 std::vector<uint32_t> StoredParts(uint32_t stateId);  // the parts in a stored vehicle's record
 
