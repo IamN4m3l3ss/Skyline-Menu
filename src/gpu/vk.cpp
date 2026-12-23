@@ -340,12 +340,38 @@ struct Res {
     uint32_t w = 0, h = 0;
     VkPipelineLayout layout = VK_NULL_HANDLE;
     VkShaderEXT shaders[2] = {};
-    bool ok = false, failed = false;
+    bool ok = false;
+    bool scene = false;    // used in the scene's command buffers too (modes 0-3), which PengVIn may submit again
+    uint32_t gen = 0;      // which one this is: what was steadied for another one doesn't count
+    int64_t usedMs = 0;    // last recorded into a command buffer
+    int64_t copiedMs = 0;  // last mask copied into it; 0: none yet, nothing to draw
 } g_res;
-std::mutex g_resMu;
+std::vector<Res> g_oldRes;           // of earlier mask sizes, until nothing recorded can use them any more
+Res g_noRes;                         // the size that could not be made: not tried again
+std::mutex g_resMu;                  // the three above
+std::atomic<int> g_sinceShown{0};    // copies since the last shown frame
 
-bool MakeRes(VkDevice dev, uint32_t w, uint32_t h, std::string& why) {
-    Res r;
+int64_t NowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void FreeRes(Res& r) {
+    for (VkShaderEXT s : {r.shaders[0], r.shaders[1], r.spot[0], r.spot[1], r.resolve})
+        if (s)
+            F.destroyShader(r.dev, s, nullptr);
+    for (VkPipelineLayout l : {r.layout, r.resolveLayout})
+        if (l)
+            F.destroyLayout(r.dev, l, nullptr);
+    for (int k = 0; k <= kBufs; ++k) {
+        if (r.buf[k])
+            F.destroyBuffer(r.dev, r.buf[k], nullptr);
+        if (r.mem[k])
+            F.freeMemory(r.dev, r.mem[k], nullptr);
+    }
+    r = Res{};
+}
+
+bool MakeRes(Res& r, VkDevice dev, uint32_t w, uint32_t h, std::string& why) {
     r.dev = dev, r.w = w, r.h = h;
     VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bi.size = VkDeviceSize(w) * h * 4;
@@ -353,7 +379,7 @@ bool MakeRes(VkDevice dev, uint32_t w, uint32_t h, std::string& why) {
     for (int k = 0; k <= kBufs; ++k) {
         bi.size = k == kSpotBuf ? kMaxSpots * 16 : VkDeviceSize(w) * h * 4;
         if (F.createBuffer(dev, &bi, nullptr, &r.buf[k]) != VK_SUCCESS)
-            return why = "CreateBuffer failed", false;  // (made ones are left: freeing is never done, see Stop)
+            return why = "CreateBuffer failed", false;
         VkMemoryRequirements req{};
         F.bufferRequirements(dev, r.buf[k], &req);
         VkMemoryAllocateFlagsInfo flags{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO};
@@ -410,26 +436,49 @@ bool MakeRes(VkDevice dev, uint32_t w, uint32_t h, std::string& why) {
     }
     if (vr != VK_SUCCESS || sr != VK_SUCCESS)
         return why = "pipeline layout / shaders failed (" + std::to_string(int(vr)) + ", " + std::to_string(int(sr)) + ")", false;
-    r.ok = true;
-    g_res = r;
     LOG_I("vk: chams buffers %d x %ux%u, shaders made", kRing, w, h);
-    return true;
+    return r.ok = true;
 }
 
-[[maybe_unused]] void FreeRes() {
-    std::lock_guard lk(g_resMu);
-    if (!g_res.ok)
-        return;
-    for (VkShaderEXT s : g_res.shaders)
-        F.destroyShader(g_res.dev, s, nullptr);
-    F.destroyLayout(g_res.dev, g_res.layout, nullptr);
-    F.destroyShader(g_res.dev, g_res.resolve, nullptr);
-    for (VkShaderEXT s : g_res.spot)
-        F.destroyShader(g_res.dev, s, nullptr);
-    F.destroyLayout(g_res.dev, g_res.resolveLayout, nullptr);
-    for (int k = 0; k <= kBufs; ++k)
-        F.destroyBuffer(g_res.dev, g_res.buf[k], nullptr), F.freeMemory(g_res.dev, g_res.mem[k], nullptr);
-    g_res = Res{};
+// g_res fits masks of this size, made or changed if needed (g_resMu held). The game's resolution can change while it runs;
+// a mask of another size that only turns up in between doesn't count, so the size in use must have been gone for a moment.
+bool UseRes(VkDevice dev, uint32_t w, uint32_t h, bool scene, bool make) {
+    constexpr int64_t kGoneMs = 300, kFreeMs = 5000;
+    const int64_t now = NowMs();
+    // The output's command buffer is recorded anew for every frame, so 5 s later the card is long done with the old ones.
+    std::erase_if(g_oldRes, [&](Res& o) {
+        if (o.scene || now - o.usedMs < kFreeMs)
+            return false;
+        if (o.dev == dev)  // of a device that is gone: nothing left to free
+            LOG_I("vk: chams buffers of %ux%u freed", o.w, o.h), FreeRes(o);
+        return true;
+    });
+    auto fits = [&](const Res& r) { return r.dev == dev && r.w == w && r.h == h; };
+    if (!g_res.ok || !fits(g_res)) {
+        if (!make || fits(g_noRes) || (g_res.ok && now - g_res.usedMs < kGoneMs))
+            return false;
+        auto back = std::find_if(g_oldRes.begin(), g_oldRes.end(), fits);
+        if (back == g_oldRes.end() && g_oldRes.size() >= 2)
+            return false;  // changed again and again: wait until an old one is freed (~90 MB each at 2560x1440)
+        Res next;
+        std::string why;
+        if (back != g_oldRes.end()) {
+            next = *back;
+            g_oldRes.erase(back);
+        } else if (!MakeRes(next, dev, w, h, why)) {
+            LOG_W("vk: chams UNAVAILABLE at %ux%u: %s", w, h, why.c_str());
+            FreeRes(next);
+            g_noRes.dev = dev, g_noRes.w = w, g_noRes.h = h;
+            return false;
+        }
+        if (g_res.ok)
+            g_oldRes.push_back(g_res);
+        static uint32_t gen = 0;
+        g_res = next, g_res.gen = ++gen, g_res.copiedMs = 0;
+        g_sinceShown.store(0, std::memory_order_relaxed);
+    }
+    g_res.usedMs = now, g_res.scene |= scene;
+    return true;
 }
 
 void FullBarrier(VkCommandBuffer cb) {
@@ -485,7 +534,7 @@ struct Inside {
 // output, the slot read had not been written yet on the card (a mask 4 copies old: jumps, lag; owner 2026-12-19 21:xx).
 std::atomic<int> g_mode{4};
 std::atomic<uint64_t> g_kindCopies[3], g_lastKind[3], g_perShown[6];
-std::atomic<int> g_sinceShown{0}, g_kindNow{-1};
+std::atomic<int> g_kindNow{-1};
 
 struct CbState {
     int kind = -1;                    // of the last pass into it
@@ -504,12 +553,9 @@ std::atomic<int> g_frames{1};       // raw masks averaged (pv_chams avg; trails 
 std::atomic<int> g_keep{60};        // resolve: history weight in percent (pv_chams keep; 0 = off)
 uint32_t g_resolves = 0;            // resolved masks made (output command buffer thread only)
 uint32_t g_resolvedFrom = ~0u;      // g_newest of the last resolve
+uint32_t g_resolvedGen = 0;         // Res::gen the two above are of
 int64_t g_resolveMs = 0;
 std::atomic<uint64_t> g_copies{0}, g_draws{0};
-
-int64_t NowMs() {
-    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-}
 
 // Mode 4: the scene only names the image; Colour copies it.
 struct Late {
@@ -521,31 +567,20 @@ struct Late {
 std::mutex g_lateMu;
 Late g_late;
 
-void CopyNow(VkCommandBuffer cb, VkImage image, uint32_t w, uint32_t h, int kind);
+void CopyNow(VkCommandBuffer cb, VkImage image, uint32_t w, uint32_t h, int kind, bool scene);
 void Copy(VkCommandBuffer cb, VkImage image, uint32_t w, uint32_t h, int kind) {
     if (g_mode.load(std::memory_order_relaxed) == 4) {
         std::lock_guard lk(g_lateMu);
         g_late = Late{image, w, h, kind, NowMs()};
-        g_lastCopyMs.store(g_late.ms, std::memory_order_relaxed);
         return;
     }
-    CopyNow(cb, image, w, h, kind);
+    CopyNow(cb, image, w, h, kind, true);
 }
 
-void CopyNow(VkCommandBuffer cb, VkImage image, uint32_t w, uint32_t h, int kind) {
-    VkDevice dev = At<VkDevice>(cb, kDevice);
-    {
-        std::lock_guard lk(g_resMu);
-        if (!g_res.ok && !g_res.failed && g_on.load(std::memory_order_relaxed)) {
-            std::string why;
-            if (!MakeRes(dev, w, h, why)) {
-                g_res.failed = true;
-                LOG_W("vk: chams UNAVAILABLE: %s", why.c_str());
-            }
-        }
-        if (!g_res.ok || g_res.dev != dev || g_res.w != w || g_res.h != h)
-            return;
-    }
+void CopyNow(VkCommandBuffer cb, VkImage image, uint32_t w, uint32_t h, int kind, bool scene) {
+    std::lock_guard lk(g_resMu);  // to the end: the copy goes into the resources it was made for
+    if (!UseRes(At<VkDevice>(cb, kDevice), w, h, scene, g_on.load(std::memory_order_relaxed)))
+        return;
     FullBarrier(cb);  // the bodies' writes before our read
     const uint32_t slot = g_newest.fetch_add(1, std::memory_order_relaxed) + 1;  // newest = slot % kRing
     VkDeviceMemoryImageCopyKHR region{VK_STRUCTURE_TYPE_DEVICE_MEMORY_IMAGE_COPY_KHR};
@@ -557,7 +592,8 @@ void CopyNow(VkCommandBuffer cb, VkImage image, uint32_t w, uint32_t h, int kind
     info.image = image, info.regionCount = 1, info.pRegions = &region;
     F.copyImageToMemory(cb, &info);
     FullBarrier(cb);  // and our read before whatever the game writes there next
-    g_lastCopyMs.store(NowMs(), std::memory_order_relaxed);
+    g_res.copiedMs = NowMs();
+    g_lastCopyMs.store(g_res.copiedMs, std::memory_order_relaxed);
     if (kind >= 0 && kind < 3)
         g_kindCopies[kind].fetch_add(1, std::memory_order_relaxed);
     g_kindNow.store(kind, std::memory_order_relaxed);
@@ -572,7 +608,8 @@ uint32_t Pack(const float c[3]) {
 }
 
 void Colour(VkCommandBuffer cb, const View& out) {
-    if (g_mode.load(std::memory_order_relaxed) == 4) {
+    const bool late4 = g_mode.load(std::memory_order_relaxed) == 4;
+    if (late4) {
         Late late;
         {
             std::lock_guard lk(g_lateMu);
@@ -582,15 +619,19 @@ void Colour(VkCommandBuffer cb, const View& out) {
         if (!late.image || NowMs() - late.ms > 250)
             return;
         g_sinceShown.store(0, std::memory_order_relaxed);
-        CopyNow(cb, late.image, late.w, late.h, late.kind);
+        CopyNow(cb, late.image, late.w, late.h, late.kind, false);
     }
     Res r;
     {
         std::lock_guard lk(g_resMu);
+        // Only a mask that was copied just now: after a size change there may be none for a moment (UseRes)
+        if (!g_res.ok || g_res.dev != At<VkDevice>(cb, kDevice) || NowMs() - g_res.copiedMs > (late4 ? 250 : 1000))
+            return;
+        g_res.usedMs = NowMs();
         r = g_res;
     }
-    if (!r.ok || r.dev != At<VkDevice>(cb, kDevice) || NowMs() - g_lastCopyMs.load(std::memory_order_relaxed) > 1000)
-        return;
+    if (r.gen != g_resolvedGen)
+        g_resolvedGen = r.gen, g_resolves = 0, g_resolvedFrom = ~0u;
     const features::ChamLook l = features::GetChamLook();
     // Weak spots of the camera the picture is from (features::g_spotCam; pv_chams cam), into our buffer
     static features::ChamSpot spots[kMaxSpots];
@@ -914,7 +955,7 @@ void Stop() {
     std::lock_guard lk(g_hookMu);
     g_stopped = true;
     Unhook();
-    // Our buffers and shaders are not freed: command buffers PengVIn recorded with our copy and pass may still be
+    // Our buffers and shaders are not freed here: command buffers PengVIn recorded with our copy and pass may still be
     // submitted later (it can reuse batches; not seen to happen, a precaution). ~56 MB of card memory per core reload.
     if (g_res.ok)
         LOG_I("vk: chams buffer and shaders kept (still referenced by recorded frames)");
