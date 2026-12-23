@@ -35,8 +35,8 @@ end)
   (`logs/skyline.log`, lines starting with `lua`). Fix the file and save it to start it again.
 - A slow script slows the game down: everything runs inside the game's frame. Don't loop for long without
   `skyline.wait`.
-- A script is stopped with an error when one go (loading, a callback, a thread between two waits) takes longer than
-  1 second, or when it uses more than 256 MB, `mem.alloc` included. One long call into a library function, such as a heavy
+- A script is stopped with an error when loading, a menu callback, or all its work in one frame (tick callbacks and
+  threads) takes longer than 1 second, or when it uses more than 256 MB, `mem.alloc` included. One long call into a library function, such as a heavy
   `string.find` pattern, is only stopped once it returns.
 - Lua's standard libraries are there with these limits:
   - `io.open` and `io.lines` open files inside the scripts folder only (relative names, no `..`).

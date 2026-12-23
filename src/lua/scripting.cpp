@@ -150,7 +150,7 @@ void Fail(Script& s, const std::string& what) {
 }
 
 // ------------------------------------------------------------------ limits
-constexpr double kMaxRun = 1.0, kMaxClose = 0.25;  // seconds in one go; while closing (features::Shutdown waits 1 s)
+constexpr double kMaxRun = 1.0, kMaxClose = 0.25;  // seconds in one frame; while closing (features::Shutdown waits 1 s)
 constexpr size_t kMaxBytes = 256u << 20;           // per script
 constexpr int kCheckEvery = 10000;                 // Lua instructions between looks at the clock
 // Script thread, or whoever closes the scripts.
@@ -169,8 +169,8 @@ void OnCount(lua_State* L, lua_Debug*) {
 // While it lives L may run script code: with a time limit (new coroutines inherit the hook) and the memory limit. The
 // memory limit only holds here: Lua ends the process when it runs out of memory outside a protected call.
 struct Limits {
-    Limits(lua_State* L, double seconds) {
-        g_deadline = Now() + seconds, g_limitMemory = true;
+    Limits(lua_State* L, double until) {
+        g_deadline = until, g_limitMemory = true;
         lua_sethook(L, OnCount, LUA_MASKCOUNT, kCheckEvery);
     }
     ~Limits() { g_limitMemory = false; }
@@ -198,13 +198,13 @@ int Traceback(lua_State* L) {
 }
 
 // Calls the function on the stack top with n args; false + Fail on an error.
-bool Protected(Script& s, lua_State* L, int nargs) {
+bool Protected(Script& s, lua_State* L, int nargs, double until = Now() + kMaxRun) {
     lua_pushcfunction(L, Traceback);
     lua_insert(L, -nargs - 2);
     const int base = lua_gettop(L) - nargs - 1;
     int st;
     {
-        Limits limits(L, kMaxRun);
+        Limits limits(L, until);
         st = lua_pcall(L, nargs, 0, base);
     }
     if (st != LUA_OK) {
@@ -850,7 +850,7 @@ void PushPage(lua_State* L, int slot) {
 // ------------------------------------------------------------------ loading
 void Unload(Script& s) {
     if (s.L) {
-        Limits limits(s.L, kMaxClose);
+        Limits limits(s.L, Now() + kMaxClose);
         lua_close(s.L);  // first: its finalizers can still add menu items, styles and mem.alloc blocks
     }
     s.L = nullptr;
@@ -1059,11 +1059,20 @@ void Tick() {
         Script& s = *sp;
         if (!s.L || s.stopped)
             continue;
-        for (size_t i = 0; i < s.ticks.size() && !s.stopped; ++i) {
+        // One time limit for all of a script's work in a frame; what it adds meanwhile starts in the next one.
+        const double until = Now() + kMaxRun;
+        const auto inTime = [&] {
+            if (!s.stopped && Now() >= until)
+                Fail(s, "ran too long in one frame");
+            return !s.stopped;
+        };
+        const size_t ticks = s.ticks.size();
+        size_t threads = s.cos.size();
+        for (size_t i = 0; i < ticks && inTime(); ++i) {
             lua_rawgeti(s.L, LUA_REGISTRYINDEX, s.ticks[i]);
-            Protected(s, s.L, 0);
+            Protected(s, s.L, 0, until);
         }
-        for (size_t i = 0; i < s.cos.size() && !s.stopped;) {
+        for (size_t i = 0; i < threads && inTime();) {
             const Co c = s.cos[i];  // a copy: the script may start threads while it runs, which moves the list
             if (now < c.wake) {
                 ++i;
@@ -1072,7 +1081,7 @@ void Tick() {
             int nres = 0;
             int st;
             {
-                Limits limits(c.t, kMaxRun);
+                Limits limits(c.t, until);
                 st = lua_resume(c.t, s.L, 0, &nres);
             }
             if (st == LUA_YIELD) {
@@ -1089,7 +1098,7 @@ void Tick() {
                 break;
             }
             luaL_unref(s.L, LUA_REGISTRYINDEX, c.ref);  // finished
-            s.cos.erase(s.cos.begin() + ptrdiff_t(i));
+            s.cos.erase(s.cos.begin() + ptrdiff_t(i)), --threads;
         }
     }
     if (g_stylesDirty) {
