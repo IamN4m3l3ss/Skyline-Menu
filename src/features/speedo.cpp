@@ -5,8 +5,8 @@
 #include "features/skyline_radio.h"
 #include "game/addresses.h"
 #include "game/native_list.h"
-#include "game/messages.h"
 #include "game/phone_call.h"
+#include "game/prompts.h"
 #include "game/screens.h"
 #include "game/mem.h"
 #include "game/title.h"
@@ -28,6 +28,7 @@
 #include <fstream>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace features {
 
@@ -127,20 +128,38 @@ void SpeedoStep(Handle ped) {
     before = state;
     const bool wheel = screens::Shown(screens::kQuickSelect) || (known ? menu : now - input::DpadAt() < 0.5);
     // out of the way of the call banner (up: subtitles are in the middle) and of a text message or button prompts
-    // (left, a text message further: it is one of the game's messages with a picture, buttons are none).
+    // (left, a text message further: only when A / B / X / Y is asked for and the phone's button isn't, it is just buttons).
     // The state outlives a wheel by some 70 ms, and some prompts only flash: it has to last a moment without a wheel first.
     static double clear = 0;
+    static bool pads = false, notification = false;  // asked for since then (a single look can miss some)
+    static std::vector<uint16_t> asked, all;
     if (state != 2 || wheel || phone)
-        clear = now;
-    uint32_t kinds = 0;
-    const bool text = !messages::Shown(kinds) || (kinds & (messages::kBanner | messages::kCard));
-    const int banner = phone_call::Going() ? kCallBanner : now - clear <= 0.3 ? 0 : text ? kTextBanner : kButtons;
+        clear = now, pads = notification = false, all.clear();
+    else if (prompts::Actions(asked)) {
+        static uint16_t phoneId = 0, padIds[4]{};
+        if (!phoneId) {
+            phoneId = prompts::ActionId("INPUT_PHONE_NOTIFICATION_ACCEPT");
+            for (int i = 0; const char* name : {"INPUT_CONTEXT_A", "INPUT_CONTEXT_B", "INPUT_CONTEXT_X", "INPUT_CONTEXT_Y"})
+                padIds[i++] = prompts::ActionId(name);
+        }
+        for (uint16_t id : asked) {
+            notification |= id && id == phoneId;
+            pads |= id && phoneId && std::find(std::begin(padIds), std::end(padIds), id) != std::end(padIds);
+            if (std::find(all.begin(), all.end(), id) == all.end())
+                all.push_back(id);
+        }
+    }
+    const int banner = phone_call::Going() ? kCallBanner : now - clear <= 0.3 ? 0 : pads && !notification ? kButtons : kTextBanner;
     g_banner = banner ? banner : g_fakeBanner;
 #if SKYLINE_DEV
-    if (static uint64_t was = 0; (state | banner << 8 | wheel << 16 | uint64_t(kinds) << 32) != was)
-        was = state | banner << 8 | wheel << 16 | uint64_t(kinds) << 32,
-        LOG_I("speedo: hud state %u%s%s, message kinds %X", state, wheel ? ", menu" : "",
-              banner == kCallBanner ? ", call" : banner == kTextBanner ? ", text" : banner ? ", buttons" : "", kinds);
+    if (static uint32_t was = 0; (state | banner << 8 | wheel << 16 | uint32_t(all.size()) << 20) != was) {
+        was = state | banner << 8 | wheel << 16 | uint32_t(all.size()) << 20;
+        std::string ids;
+        for (uint16_t id : all)
+            ids += " " + std::to_string(id);
+        LOG_I("speedo: hud state %u%s%s, actions%s", state, wheel ? ", menu" : "",
+              banner == kCallBanner ? ", call" : banner == kTextBanner ? ", text" : banner ? ", buttons" : "", ids.c_str());
+    }
     screens::LogChanges();
 #endif
     if (veh && !cinematic && !wheel) {
@@ -1266,17 +1285,18 @@ void DrawStyle(ImDrawList* dl, float w, float h, int style, const Reading& r, fl
 // into the chosen corner, the same distance from the edges for all of them. The box only grows, so a moving needle or
 // a wider number never shifts the gauge.
 // The game's banners at the bottom right, sized with the screen's height: the call's measured on a 2560x1440 picture (520 x 106,
-// 40 from the right, 35 from the bottom), a text message's taken to be as wide and up to twice as high. Two buttons with short
+// 40 from the right, 35 from the bottom), a tip's or text message's 520 x 142 with two lines, and its button
+// 60 further left; room for a line more. Two buttons with short
 // words take 175 x 120 there; some room for longer ones.
 // How far a box has to go to be clear of one: not at all if it isn't in the way, else just out of it. Up for a call (subtitles are
-// in the middle), left for the others, unless the other way is less than a third as far.
+// in the middle), left for the others, unless the other way is a lot shorter.
 static ImVec2 BannerShift(float x, float y, float bw, float bh, float w, float h, int banner) {
-    const float gap = h * 0.012f, left = w - h * (banner == kButtons ? 0.18f : 0.389f) - gap, right = w - h * 0.028f + gap, bottom = h * 0.976f + gap;
-    const float top = h * (banner == kTextBanner ? 0.828f : banner == kButtons ? 0.892f : 0.902f) - gap;
+    const float gap = h * 0.012f, left = w - h * (banner == kButtons ? 0.18f : banner == kTextBanner ? 0.435f : 0.389f) - gap, right = w - h * 0.028f + gap, bottom = h * 0.976f + gap;
+    const float top = h * (banner == kTextBanner ? 0.85f : banner == kButtons ? 0.892f : 0.902f) - gap;
     if (x + bw <= left || x >= right || y + bh <= top || y >= bottom)
         return {};
     const float up = y + bh - top, aside = x + bw - left;
-    const bool goUp = banner != kCallBanner ? up * 3 < aside : up <= aside * 3;
+    const bool goUp = banner != kCallBanner ? up * (banner == kTextBanner ? 4 : 3) < aside : up <= aside * 3;
     return goUp ? ImVec2(0, -std::min(up, std::max(y, 0.0f))) : ImVec2(-std::min(aside, std::max(x, 0.0f)), 0);
 }
 
