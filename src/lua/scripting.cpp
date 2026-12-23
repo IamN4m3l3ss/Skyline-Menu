@@ -121,6 +121,7 @@ struct Script {
     std::vector<Co> cos;
     std::vector<std::pair<void*, size_t>> allocs;  // mem.alloc: start, size
     bool stopped = false;
+    size_t bytes = 0;  // Lua's memory and the mem.alloc blocks, see Alloc
 };
 std::vector<std::unique_ptr<Script>> g_scripts;
 int g_nextId = 1;
@@ -147,6 +148,48 @@ void Fail(Script& s, const std::string& what) {
     g_dirty = true;
 }
 
+// ------------------------------------------------------------------ limits
+constexpr double kMaxRun = 1.0, kMaxClose = 0.25;  // seconds in one go; while closing (features::Shutdown waits 1 s)
+constexpr size_t kMaxBytes = 256u << 20;           // per script
+constexpr int kCheckEvery = 10000;                 // Lua instructions between looks at the clock
+// Script thread, or whoever closes the scripts.
+double g_deadline = 0;
+bool g_limitMemory = false;
+
+void OnCount(lua_State* L, lua_Debug*) {
+    if (Now() < g_deadline) {
+        if (lua_gethookcount(L) != kCheckEvery)
+            lua_sethook(L, OnCount, LUA_MASKCOUNT, kCheckEvery);  // stopped before, and kept by a pcall
+        return;
+    }
+    lua_sethook(L, OnCount, LUA_MASKCOUNT, 1);  // so a pcall around it doesn't get far
+    luaL_error(L, "ran too long without skyline.wait");
+}
+// While it lives L may run script code: with a time limit (new coroutines inherit the hook) and the memory limit. The
+// memory limit only holds here: Lua ends the process when it runs out of memory outside a protected call.
+struct Limits {
+    Limits(lua_State* L, double seconds) {
+        g_deadline = Now() + seconds, g_limitMemory = true;
+        lua_sethook(L, OnCount, LUA_MASKCOUNT, kCheckEvery);
+    }
+    ~Limits() { g_limitMemory = false; }
+    Limits(const Limits&) = delete;
+};
+void* Alloc(void* ud, void* p, size_t osize, size_t nsize) {  // osize is a type tag when p is null
+    size_t& used = static_cast<Script*>(ud)->bytes;
+    const size_t old = p ? osize : 0;
+    if (!nsize) {
+        free(p), used -= old;
+        return nullptr;
+    }
+    if (g_limitMemory && nsize > old && used + (nsize - old) > kMaxBytes)
+        return nullptr;
+    void* q = realloc(p, nsize);
+    if (q)
+        used = used - old + nsize;
+    return q;
+}
+
 int Traceback(lua_State* L) {
     const char* m = lua_tostring(L, 1);
     luaL_traceback(L, L, m ? m : "(error object)", 1);
@@ -158,7 +201,12 @@ bool Protected(Script& s, lua_State* L, int nargs) {
     lua_pushcfunction(L, Traceback);
     lua_insert(L, -nargs - 2);
     const int base = lua_gettop(L) - nargs - 1;
-    if (lua_pcall(L, nargs, 0, base) != LUA_OK) {
+    int st;
+    {
+        Limits limits(L, kMaxRun);
+        st = lua_pcall(L, nargs, 0, base);
+    }
+    if (st != LUA_OK) {
         Fail(s, lua_tostring(L, -1) ? lua_tostring(L, -1) : "error");
         lua_settop(L, base - 1);
         return false;
@@ -392,10 +440,13 @@ int MemString(lua_State* L) {
 }
 int MemAlloc(lua_State* L) {
     const size_t n = size_t(std::clamp<lua_Integer>(luaL_checkinteger(L, 1), 1, 1 << 20));
-    void* p = calloc(1, ((n + 15) & ~size_t(15)) + sandbox::kArgReach);  // see PointerArgOk
+    Script* s = Self(L);
+    const size_t room = ((n + 15) & ~size_t(15)) + sandbox::kArgReach;  // see PointerArgOk
+    void* p = s->bytes + room <= kMaxBytes ? calloc(1, room) : nullptr;
     if (!p)
         return luaL_error(L, "out of memory");
-    Self(L)->allocs.emplace_back(p, n);
+    s->bytes += room;
+    s->allocs.emplace_back(p, n);
     lua_pushinteger(L, lua_Integer(reinterpret_cast<uintptr_t>(p)));
     return 1;
 }
@@ -532,6 +583,7 @@ void RunStyle() {
     if (!s)
         return;
     lua_State* L = s->L;
+    g_deadline = Now() + kMaxRun;  // building the table can already run a finalizer
     const bool kmh = features::g_speedoUnits.load() == 1;
     lua_rawgeti(L, LUA_REGISTRYINDEX, st.ref);
     lua_createtable(L, 0, 12);
@@ -796,8 +848,10 @@ void PushPage(lua_State* L, int slot) {
 
 // ------------------------------------------------------------------ loading
 void Unload(Script& s) {
-    if (s.L)
+    if (s.L) {
+        Limits limits(s.L, kMaxClose);
         lua_close(s.L);  // first: its finalizers can still add menu items, styles and mem.alloc blocks
+    }
     s.L = nullptr;
     {
         std::lock_guard lk(g_menuMu);
@@ -813,6 +867,7 @@ void Unload(Script& s) {
     for (auto& [p, n] : s.allocs)
         free(p);
     s.allocs.clear(), s.ticks.clear(), s.cos.clear();
+    s.bytes = 0;
 }
 
 void Lib(lua_State* L, const char* name, const luaL_Reg* fns) {
@@ -826,6 +881,8 @@ bool Load(Script& s) {
     lua_State* L = s.L = luaL_newstate();
     if (!L)
         return false;
+    lua_setallocf(L, Alloc, &s);  // luaL_newstate used realloc / free too
+    s.bytes = size_t(lua_gc(L, LUA_GCCOUNT)) * 1024 + size_t(lua_gc(L, LUA_GCCOUNTB));
     sandbox::Open(L, Folder());
     lua_pushlightuserdata(L, &s), lua_setfield(L, LUA_REGISTRYINDEX, kScriptKey);
     luaL_newmetatable(L, kHandle);
@@ -1009,7 +1066,11 @@ void Tick() {
                 continue;
             }
             int nres = 0;
-            const int st = lua_resume(c.t, s.L, 0, &nres);
+            int st;
+            {
+                Limits limits(c.t, kMaxRun);
+                st = lua_resume(c.t, s.L, 0, &nres);
+            }
             if (st == LUA_YIELD) {
                 const double ms = nres > 0 && lua_isnumber(c.t, -1) ? lua_tonumber(c.t, -1) : 0;
                 lua_pop(c.t, nres);
