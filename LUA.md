@@ -172,7 +172,7 @@ value and `item:set(value)` changes it.
 
 Items are on the Scripts tab only; scripts can't add items to the other tabs.
 
-Everything after the label (or after the options) can be left out. The callback and description can be `nil`.
+Everything after the label (after the options for `list`, after `max` for `number` and `slider`) can be left out. The callback and description can be `nil`.
 
 A page has the same functions, called with a colon:
 

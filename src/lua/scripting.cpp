@@ -325,6 +325,7 @@ int CallNative(lua_State* L, int kind) {
             break;
         case LUA_TSTRING:
             keep.emplace_back(lua_tostring(L, i));
+            keep.back().reserve(keep.back().size() + sandbox::kArgReach);  // a native may take it for a buffer
             put(reinterpret_cast<uint64_t>(keep.back().c_str()));
             break;
         case LUA_TUSERDATA:
