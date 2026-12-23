@@ -93,10 +93,10 @@ static void MaskPass(bool on) {
 
 constexpr int kByHealth = 1;
 
-// code: who or how healthy, read back by chams.hlsl as the share of channel 3 in channels 1 + 3: 0 other, 0.08 threat,
+// code: who or how healthy, read back by chams.glsl as the share of channel 3 in channels 1 + 3: 0 other, 0.08 threat,
 // 0.16 fighting the player, 0.24 downed, 0.32..1 health from none to full; below 0 = not marked. The larger of the two is
 // always full, so the mask's value itself says what is in sight: parts behind something hold 1 - weight of it (measured
-// 2026-12-15, tools/re/weighttest.py), and nothing at weight 0.
+// 2026-12-15), and nothing at weight 0.
 constexpr float kCodeOther = 0, kCodeThreat = 0.08f, kCodeHostile = 0.16f, kCodeDowned = 0.24f, kCodeHealth = 0.32f;
 
 
@@ -130,7 +130,7 @@ void GlowClear() {
 }
 
 // The game's entity mask (what Focus glows with) for the peds the ESP shows (threats only with Threats Only): the mask
-// pass and the through-wall weight. gpu.cpp copies it, the overlay colours it; Focus's own effect is not used (it tints
+// pass and the through-wall weight. gpu/vk.cpp copies it and chams.glsl colours it; Focus's own effect is not used (it tints
 // the whole picture and its glow is faint and trails, owner 2026-12-15).
 void GlowUpdate() {
     const bool people = g_esp.load(), animals = g_espAnimals.load();

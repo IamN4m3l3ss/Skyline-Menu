@@ -1,5 +1,5 @@
 #pragma once
-// The station's picture for the radio wheel, made by tools/station-icon.py: 256x256, runs of (count, colour).
+// The station's picture for the radio wheel, 256x256, runs of (count, colour).
 #include <cstdint>
 
 namespace station {

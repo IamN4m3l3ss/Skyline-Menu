@@ -2,7 +2,7 @@
 #include "radio/cover.h"
 // Skyline Radio: plays the owner's own music files (MP3, FLAC, WAV) from <home>music\ through miniaudio, outside the
 // game's audio engine. All miniaudio calls run on one worker thread; Shutdown joins it (no code of ours keeps running
-// after a core unload). The game side (muting the car radio) is in features.cpp.
+// after a core unload). The game side (muting the car radio) is in features/skyline_radio.cpp.
 #include <cstdint>
 #include <string>
 #include <vector>

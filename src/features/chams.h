@@ -25,7 +25,7 @@ struct ChamLook {
 // The same spots placed for several moments: set = camera (one older, the named one, one newer) * kSpotShifts + how old the
 // people are. Which camera made the picture is the same for a long time, then shifts by one (2026-12-16): the overlay counts
 // the spots' pixels on bodies for each camera and changes g_spotCam only when another one is better for a while. Choosing
-// every frame, or per person, made the spots jump. The people's ages are only for tools/re/spotcheck.py.
+// every frame, or per person, made the spots jump. The people's ages are only for checking.
 inline constexpr int kSpotShifts = 1, kSpotUsual = 0;
 inline constexpr int kSpotCams = 3, kSpotSets = kSpotCams * kSpotShifts;
 inline std::atomic<int> g_spotCam{1};
@@ -54,7 +54,7 @@ inline std::atomic<int> g_chamBy{0};  // 0 who they are, 1 health, 2 in sight or
 void GlowClear();
 
 // The game's entity mask (what Focus glows with) for the peds the ESP shows (threats only with Threats Only): the mask
-// pass and the through-wall weight. gpu.cpp copies it, the overlay colours it; Focus's own effect is not used (it tints
+// pass and the through-wall weight. gpu/vk.cpp copies it and chams.glsl colours it; Focus's own effect is not used (it tints
 // the whole picture and its glow is faint and trails, owner 2026-12-15).
 void GlowUpdate();
 

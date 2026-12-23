@@ -120,7 +120,7 @@ void SpeedoStep(Handle ped) {
             maxRpm = r.rpm;
         r.maxRpm = maxRpm, r.bike = bike;
         if (uint64_t gb = Gearbox(veh)) {
-            // Shift points (recorded 2026-12-21 at 20 Hz while the owner drove, dev/tools/gearwatch.py): +0xC8 = upshift rpm
+            // Shift points (recorded 2026-12-21 at 20 Hz while the owner drove): +0xC8 = upshift rpm
             // (6615 at full throttle, lower when gentle: 5949-6247), +0xCC = downshift rpm, higher per gear (4710 in 3rd ..
             // 5662 in 8th); every shift followed its crossing. Kept: the highest +0xC8 seen in this vehicle (full throttle).
             static uint64_t shiftOf = 0;
@@ -193,7 +193,7 @@ void SpeedoStep(Handle ped) {
             if (Rd(np + 0xA4, level) && Rd(np + 0xA8, cap) && cap > 0 && std::isfinite(level))
                 r.nitro = std::clamp(level / cap, 0.0f, 1.0f), r.nitroOn = Rd(np + 0xAC, on) && on;
 #if SKYLINE_DEV
-            // Rev limit research (2026-12-21): the engine part of each vehicle, for reading it live (dev/tools/skymem.py).
+            // Rev limit research (2026-12-21): the engine part of each vehicle, for reading it live.
             // The rpm native sums entry +0x34 (rad/s) x a constant over the entries at [part+0xF0] (count +0xEC, 0x120 each).
             static uint64_t loggedPart = 0;
             if (np != loggedPart) {
@@ -1365,7 +1365,7 @@ void SpeedoFake(float speedMs, float rpm, float maxRpm, int gear, int gears) {
 
 void DrawSpeedo(ImDrawList* dl, float w, float h) {
 #if SKYLINE_DEV
-    // Offline pictures (dev/tests/standin): SKYLINE_SPEEDO="style:kmh:m/s:rpm:limiter:gear:gears:fuel:nitro:nitroOn:boost"
+    // Offline pictures (a stand-in for PengVIn): SKYLINE_SPEEDO="style:kmh:m/s:rpm:limiter:gear:gears:fuel:nitro:nitroOn:boost"
     if (static const char* custom = getenv("SKYLINE_SPEEDO_CUSTOM"); custom) {  // preview the colour pickers
         static bool once = false;
         if (!once) {

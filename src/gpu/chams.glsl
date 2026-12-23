@@ -1,7 +1,7 @@
 // PengVIn chams: the game's entity mask, copied into a buffer of ours (vk.cpp), coloured over the output picture.
-// The same colouring as render/chams.hlsl (green and alpha are ours, alpha's share is the code; the larger is ~1 in
+// The marks (features/chams.cpp): green and alpha are ours, alpha's share is the code; the larger is ~1 in
 // sight, 0.5 behind cover). Weak spots: SPOT_VERTEX / SPOT_FRAGMENT, one quad each, drawn only on the bodies.
-// Build: tools/build-shaders.sh (glslc, -DVERTEX / -DFRAGMENT / -DSPOT_VERTEX / -DSPOT_FRAGMENT).
+// chams_spv.h is this file compiled (glslc, -DVERTEX / -DFRAGMENT / -DSPOT_VERTEX / -DSPOT_FRAGMENT).
 #version 460
 #extension GL_EXT_buffer_reference : require
 #extension GL_EXT_shader_explicit_arithmetic_types_int64 : require

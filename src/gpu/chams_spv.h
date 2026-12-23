@@ -1,6 +1,6 @@
 #pragma once
 #include <cstdint>
-// Made by dev/tools/build-shaders.sh from src/gpu/chams.glsl and resolve.glsl.
+// Made from src/gpu/chams.glsl and resolve.glsl with glslc.
 inline constexpr uint32_t kPvChamsVs[] = {
     0x07230203, 0x00010600, 0x000d000b, 0x00000032, 0x00000000, 0x00020011, 0x00000001, 0x00020011,
     0x0000000b, 0x00020011, 0x000014e3, 0x0006000b, 0x00000001, 0x4c534c47, 0x6474732e, 0x3035342e,

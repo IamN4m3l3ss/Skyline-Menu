@@ -295,7 +295,7 @@ static bool ShownView(const V3& at, float aspect, Projection& p) {
         return false;
     g_presentLead.store(int(now - seq), std::memory_order_relaxed);
     g_presentThread.store(core::ThreadId(), std::memory_order_relaxed);
-    return SetView(seq - uint64_t(g_viewDelay.load(std::memory_order_relaxed)), at, aspect, p);
+    return SetView(seq, at, aspect, p);
 }
 
 // The people at a frame number (g_spotShift counted in by the caller). Not every frame has positions: between the two
@@ -380,7 +380,7 @@ void DrawEspBoxes(ImDrawList* dl, float w, float h, double now) {
                 if (((b.have >> i) & 1) && fits(b.w[i], b.px[i], b.py[i]))
                     b.ok |= 1u << i;
         }
-    const bool bodies = g_espStyle.load() == kStyleChams && gpu::MaskAge() < 4;  // spots go on the bodies (chams.hlsl)
+    const bool bodies = g_espStyle.load() == kStyleChams && gpu::MaskAge() < 4;  // spots go on the bodies (chams.glsl)
     // The people at every moment the shader may choose from: half frames, from the oldest camera's to the newest one's.
     std::vector<EspBox> moments[(kSpotCams - 1) * 2 + kSpotShifts];
     if (bodies && placed && g_espWeak.load())

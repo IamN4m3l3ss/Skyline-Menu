@@ -16,8 +16,8 @@
 
 namespace features {
 
-// Every native here was read offline before use (handler and worker null-check the ped / vehicle; see
-// dev/tools/nullcheck.sh). On foot GTA VI moves a ped by its animation, so speed and jumps are shaped with
+// Every native here was read offline before use (handler and worker null-check the ped / vehicle).
+// On foot GTA VI moves a ped by its animation, so speed and jumps are shaped with
 // APPLY_FORCE_TO_ENTITY, after Kerosene's in-game measurements (MIT, src/player.cpp: Run Speed, Super Jump):
 //  - SET_PED_MOVE_RATE_OVERRIDE is clamped to 1.15 by the game (read: title+0x4BE35C0 against [title+0x616264C]);
 //  - on the ground SET_ENTITY_VELOCITY is overwritten by the animation the next frame; a relative force of type 1

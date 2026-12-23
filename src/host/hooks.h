@@ -1,5 +1,5 @@
 #pragma once
-// Hook slots: the loader's half of Loader::hook / setHandler. Kept apart from PengVIn so dev/tests/hook can run them
+// Hook slots: the loader's half of Loader::hook / setHandler. Kept apart from PengVIn so a test can run them
 // without the game.
 #include "host/loader.h"
 

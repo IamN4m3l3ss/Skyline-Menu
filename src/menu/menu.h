@@ -1,7 +1,7 @@
 #pragma once
 // The in-game menu: banner, a row of tab icons, the page path with a counter, rows, footer with the controls, and a
 // description below. Each tab is a page; pages open on top of it.
-// Driven by keyboard or pad. Pages and items are built once (features.cpp) and used only on
+// Driven by keyboard or pad. Pages and items are built once (pages.cpp) and used only on
 // the render thread; actions that touch the game go to the script thread themselves (script::Post).
 #include <atomic>
 #include <functional>

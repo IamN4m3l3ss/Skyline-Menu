@@ -2,7 +2,7 @@
 // jitter) and dithered edges; plain averaging of frames trailed behind moving people (owner, 2026-12-19). So the history
 // is clamped to the range of the current mask's 3x3 neighbourhood first: where a body was and is no more, the history
 // drops out; where an edge only shakes by a pixel, it is kept and blended.
-// Build: tools/build-shaders.sh (glslc, compute).
+// chams_spv.h holds it compiled (glslc, compute).
 #version 460
 #extension GL_EXT_buffer_reference : require
 #extension GL_EXT_shader_explicit_arithmetic_types_int64 : require

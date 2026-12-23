@@ -51,7 +51,7 @@ void OrphanStep();
 
 // Script thread. PED::GET_PED_NEARBY_VEHICLES writes a pointer to a game array into slot 0 of the buffer. Layout seen
 // in game (2026-12-12): +0x08 low dword = count, +0x10 = capacity, 16-byte handles from +0x28 (VISE reads the
-// capacity as the count). The array is a reused game buffer: read it right away, with probe::Read only.
+// capacity as the count). The array is a reused game buffer: read it right away, with mem::Read only.
 std::vector<Handle> NearbyVehicles(Handle ped, uint64_t* arrOut = nullptr, uint64_t* countOut = nullptr);
 bool DeleteVehicle(Handle v);
 void DeleteCheckStep(int frame);

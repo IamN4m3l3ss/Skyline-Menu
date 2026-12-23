@@ -32,10 +32,9 @@ inline std::vector<Tracked> g_tracked;  // script thread
 
 void EspStep(Handle me);
 
-// Camera frames from a picture to the people in it, usually (2026-12-16, tools/re/spotcheck.py on drawn frames). It differs from
-// frame to frame, so the weak spots on chams choose it themselves (chams.hlsl); everything else uses this.
+// Camera frames from a picture to the people in it, usually (2026-12-16, measured on drawn frames). It differs from
+// frame to frame, so the weak spots on chams choose it themselves (gpu/chams.glsl); everything else uses this.
 inline std::atomic<float> g_spotShift{-1};
-inline std::atomic<int> g_viewDelay{0};  // test: camera frames back from the one gpu.cpp names
 
 // Render thread: boxes from the last script frame.
 void DrawEspBoxes(ImDrawList* dl, float w, float h, double now);

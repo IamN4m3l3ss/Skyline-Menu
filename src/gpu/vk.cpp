@@ -1,11 +1,11 @@
 // Chams: the game's entity mask, copied on the card and coloured over the output picture.
 //
 // PengVIn draws the title through function tables in its own writable data (pengvin-gpu d3d12x/backend.rs VkFns in the
-// static BACKEND; tools/re/pv_vktable.py). Its RADV build keeps its symbols, so each entry is found by the RADV function
+// static BACKEND). Its RADV build keeps its symbols, so each entry is found by the RADV function
 // it holds, not by an offset, and RADV's other functions are called the same way PengVIn calls them: directly. Three
 // entries are swapped while chams are on and put back when they go off or the core unloads.
 //
-// What the census found (2026-12-19, docs/experiments/pengvin-census): the bodies are drawn into a 2560x1440 RGBA8 + RG8
+// What the census found (2026-12-19): the bodies are drawn into a 2560x1440 RGBA8 + RG8
 // pair (+ depth) a few times a frame, all in the GENERAL layout; when they are done the game's barrier on the RGBA8 image
 // turns colour writes into shader reads. PengVIn's last command buffer of a frame draws the output (BGRA8, no depth) in
 // one pass, then turns that image to PRESENT_SRC and ends. So:
