@@ -15,7 +15,7 @@
 namespace lua::sandbox {
 namespace {
 
-thread_local fs::path g_folder;  // the scripts folder (scripts run on one thread; tests set it per state)
+fs::path g_folder;  // the scripts folder. Not per thread: the game's script, and with it ours, moves between threads
 
 // Scripts reach the game, not the computer: they write only the game's memory and their own mem.alloc blocks, never the
 // code or data of the native libraries (PengVIn's function tables, a GOT, ours) nor the C heap or stacks. Game memory =
@@ -76,7 +76,7 @@ fs::path SafePath(const char* name) {
             return {};
     std::error_code ec;
     const fs::path root = fs::weakly_canonical(g_folder, ec);
-    if (ec)
+    if (ec || root.empty())
         return {};
     const fs::path full = fs::weakly_canonical(root / rel, ec);
     if (ec)
