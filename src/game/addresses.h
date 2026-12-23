@@ -96,9 +96,8 @@ inline Address camera_final_frame{"camera_final_frame"};  // matrix, position +0
 inline Address camera_gameplay{"camera_gameplay"};  // pointer
 inline Address camera_vtable{"camera_vtable"};  // the on-foot camera component
 inline Address entity_mask_bits{"entity_mask_bits"};  // who switched the mask pass on
-inline Address button_prompts{"button_prompts"};  // pointer to the button prompt manager
-inline Address input_actions{"input_actions"};    // hash map: action name hash -> id
 inline Address hud_screens{"hud_screens"};  // pointer to the table of HUD screens
+inline Address hud_layers{"hud_layers"};  // the HUD's layers of elements (game/corner.cpp)
 inline Address hud_wheel_state{"hud_wheel_state"};  // u32: 2 while a d-pad menu is open, a text message shows or a number is dialled, 0 without
 inline Address native_lock{"native_lock"};  // taken by every native
 inline Address no_transaction{"no_transaction"};  // u32

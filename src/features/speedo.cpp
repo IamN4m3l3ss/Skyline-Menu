@@ -4,9 +4,9 @@
 #include "core/core.h"
 #include "features/skyline_radio.h"
 #include "game/addresses.h"
+#include "game/corner.h"
 #include "game/native_list.h"
 #include "game/phone_call.h"
-#include "game/prompts.h"
 #include "game/screens.h"
 #include "game/mem.h"
 #include "game/title.h"
@@ -58,9 +58,12 @@ struct Reading {
 std::mutex g_mu;
 Reading g_now;
 bool g_fake = false;
-constexpr int kCallBanner = 1, kTextBanner = 2, kButtons = 3;
-int g_fakeBanner = 0;          // dev preview
-std::atomic<int> g_banner{0};  // the game's banner at the bottom right of the screen
+// What the game shows at the bottom right (0..1 of the picture; nothing: x1 = 0), and whether a call is on.
+struct InTheWay {
+    corner::Box box;
+    bool call = false;
+};
+InTheWay g_inTheWay, g_fakeInTheWay;  // under g_mu; the second: dev preview
 
 double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -127,38 +130,35 @@ void SpeedoStep(Handle ped) {
     menu = state == 2 && held && !phone && (menu || before != 2);
     before = state;
     const bool wheel = screens::Shown(screens::kQuickSelect) || (known ? menu : now - input::DpadAt() < 0.5);
-    // out of the way of the call banner (up: subtitles are in the middle) and of a text message or button prompts
-    // (left, a text message further: only when A / B / X / Y is asked for and the phone's button isn't, it is just buttons).
-    // The state outlives a wheel by some 70 ms, and some prompts only flash: it has to last a moment without a wheel first.
-    static double clear = 0;
-    static bool pads = false, notification = false;  // asked for since then (a single look can miss some)
-    static std::vector<uint16_t> asked, all;
-    if (state != 2 || wheel || phone)
-        clear = now, pads = notification = false, all.clear();
-    else if (prompts::Actions(asked)) {
-        static uint16_t phoneId = 0, padIds[4]{};
-        if (!phoneId) {
-            phoneId = prompts::ActionId("INPUT_PHONE_NOTIFICATION_ACCEPT");
-            for (int i = 0; const char* name : {"INPUT_CONTEXT_A", "INPUT_CONTEXT_B", "INPUT_CONTEXT_X", "INPUT_CONTEXT_Y"})
-                padIds[i++] = prompts::ActionId(name);
-        }
-        for (uint16_t id : asked) {
-            notification |= id && id == phoneId;
-            pads |= id && phoneId && std::find(std::begin(padIds), std::end(padIds), id) != std::end(padIds);
-            if (std::find(all.begin(), all.end(), id) == all.end())
-                all.push_back(id);
-        }
-    }
-    const int banner = phone_call::Going() ? kCallBanner : now - clear <= 0.3 ? 0 : pads && !notification ? kButtons : kTextBanner;
-    g_banner = banner ? banner : g_fakeBanner;
+    // Out of the way of what the game shows at the bottom right: its button prompts, text messages, tips and calls. Not for one's
+    // own phone or a wheel (those show buttons there too, for a moment after it closed as well). Kept a moment, so a gap between
+    // two of them doesn't make it jump.
+    static double clear = 0, seenAt = -10;
+    static corner::Box last;
+    const bool call = phone_call::Going();
+    if (wheel)
+        clear = now;
+    corner::Box box;
+    if (veh && (!phone || call) && now - clear > 0.3 && corner::Shown(box))
+        last = box, seenAt = now;
 #if SKYLINE_DEV
-    if (static uint32_t was = 0; (state | banner << 8 | wheel << 16 | uint32_t(all.size()) << 20) != was) {
-        was = state | banner << 8 | wheel << 16 | uint32_t(all.size()) << 20;
-        std::string ids;
-        for (uint16_t id : all)
-            ids += " " + std::to_string(id);
-        LOG_I("speedo: hud state %u%s%s, actions%s", state, wheel ? ", menu" : "",
-              banner == kCallBanner ? ", call" : banner == kTextBanner ? ", text" : banner ? ", buttons" : "", ids.c_str());
+    static double worst = 0;
+    if (const double took = core::Now() - now; took > worst * 1.5 + 20e-6)
+        worst = took, LOG_I("speedo: a look at the corner took %.0f us (HUD %s)", took * 1e6, corner::Ready() ? "found" : "not found");
+#endif
+    const bool any = now - seenAt < 0.25 && now - clear > 0.3 && (!phone || call);
+    {
+        std::lock_guard lk(g_mu);
+        g_inTheWay = any ? InTheWay{last, call} : g_fakeInTheWay;
+    }
+#if SKYLINE_DEV
+    static corner::Box logged;
+    static uint32_t was = ~0u;
+    if (const uint32_t is = any | call << 1 | wheel << 2 | phone << 3; is != was || (any && !(last == logged))) {
+        was = is, logged = last;
+        LOG_I("speedo: %s%s%s%s", any ? "in the way" : "way clear", call ? ", call" : "", wheel ? ", menu" : "", phone ? ", phone" : "");
+        if (any)
+            LOG_I("speedo: at %.0f,%.0f to %.0f,%.0f of 3840 x 2160", last.x0 * 3840, last.y0 * 2160, last.x1 * 3840, last.y1 * 2160);
     }
     screens::LogChanges();
 #endif
@@ -1284,19 +1284,14 @@ void DrawStyle(ImDrawList* dl, float w, float h, int style, const Reading& r, fl
 // Every style is drawn somewhere, then moved: the box around all it ever drew (since the style or size changed) goes
 // into the chosen corner, the same distance from the edges for all of them. The box only grows, so a moving needle or
 // a wider number never shifts the gauge.
-// The game's banners at the bottom right, sized with the screen's height: the call's measured on a 2560x1440 picture (520 x 106,
-// 40 from the right, 35 from the bottom), a tip's or text message's 520 x 142 with two lines, and its button
-// 60 further left; room for a line more. Two buttons with short
-// words take 175 x 120 there; some room for longer ones.
-// How far a box has to go to be clear of one: not at all if it isn't in the way, else just out of it. Up for a call (subtitles are
-// in the middle), left for the others, unless the other way is a lot shorter.
-static ImVec2 BannerShift(float x, float y, float bw, float bh, float w, float h, int banner) {
-    const float gap = h * 0.012f, left = w - h * (banner == kButtons ? 0.18f : banner == kTextBanner ? 0.435f : 0.389f) - gap, right = w - h * 0.028f + gap, bottom = h * 0.976f + gap;
-    const float top = h * (banner == kTextBanner ? 0.85f : banner == kButtons ? 0.892f : 0.902f) - gap;
-    if (x + bw <= left || x >= right || y + bh <= top || y >= bottom)
+// How far a box has to go to be clear of what the game shows: not at all if it isn't in the way, else just out of it. Up for a call
+// (subtitles are in the middle), left for the rest, unless the other way is a lot shorter.
+static ImVec2 ShiftFor(float x, float y, float bw, float bh, float w, float h, const InTheWay& o) {
+    const float gap = h * 0.012f, left = o.box.x0 * w - gap, right = o.box.x1 * w + gap, top = o.box.y0 * h - gap, bottom = o.box.y1 * h + gap;
+    if (o.box.x1 <= 0 || x + bw <= left || x >= right || y + bh <= top || y >= bottom)
         return {};
     const float up = y + bh - top, aside = x + bw - left;
-    const bool goUp = banner != kCallBanner ? up * (banner == kTextBanner ? 4 : 3) < aside : up <= aside * 3;
+    const bool goUp = o.call ? up <= aside * 3 : up * 4 < aside;
     return goUp ? ImVec2(0, -std::min(up, std::max(y, 0.0f))) : ImVec2(-std::min(aside, std::max(x, 0.0f)), 0);
 }
 
@@ -1310,12 +1305,13 @@ void PlaceSpeedo(ImDrawList* dl, int v0, float w, float h, int key, bool fit) {
     const double t = Now();
     if (key != lastKey || t - lastAt > 2 || dl->VtxBuffer.Size <= v0)
         x0 = y0 = 1e9f, x1 = y1 = -1e9f, lastKey = key;
-    static float call = 0, text = 0, buttons = 0;  // 0 its own place, 1 out of that banner's way
-    const int banner = g_banner.load(std::memory_order_relaxed);
-    const float step = float(std::clamp(t - lastAt, 0.0, 0.1)) * 4;
-    call = std::clamp(call + (banner == kCallBanner ? step : -step), 0.0f, 1.0f);
-    text = std::clamp(text + (banner == kTextBanner ? step : -step), 0.0f, 1.0f);
-    buttons = std::clamp(buttons + (banner == kButtons ? step : -step), 0.0f, 1.0f);
+    static ImVec2 shift;  // out of the way, eased
+    const float dt = float(t - lastAt);
+    InTheWay other;
+    {
+        std::lock_guard lk(g_mu);
+        other = g_inTheWay;
+    }
     lastAt = t;
     for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
         const ImVec2 p = dl->VtxBuffer[i].pos;
@@ -1334,10 +1330,10 @@ void PlaceSpeedo(ImDrawList* dl, int v0, float w, float h, int key, bool fit) {
     const float bw = (x1 - x0) * s, bh = (y1 - y0) * s;
     // pixels from the left / top edge, or (negative) from the right / bottom edge; at least half of it stays on screen
     float X = std::clamp(px >= 0 ? px : w + px - bw, -bw * 0.5f, w - bw * 0.5f), Y = std::clamp(py >= 0 ? py : h + py - bh, -bh * 0.5f, h - bh * 0.5f);
-    const ImVec2 c = BannerShift(X, Y, bw, bh, w, h, kCallBanner), m = BannerShift(X, Y, bw, bh, w, h, kTextBanner),
-                 b = BannerShift(X, Y, bw, bh, w, h, kButtons);
-    const float kc = call * call * (3 - 2 * call), km = text * text * (3 - 2 * text), kb = buttons * buttons * (3 - 2 * buttons);
-    X += c.x * kc + m.x * km + b.x * kb, Y += c.y * kc + m.y * km + b.y * kb;
+    const ImVec2 to = ShiftFor(X, Y, bw, bh, w, h, other);
+    const float part = dt > 0.3f ? 1 : 1 - std::exp(-std::max(dt, 0.0f) * 12);  // wasn't drawn until now: straight there
+    shift.x += (to.x - shift.x) * part, shift.y += (to.y - shift.y) * part;
+    X += shift.x, Y += shift.y;
     for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
         ImVec2& p = dl->VtxBuffer[i].pos;
         p = {X + (p.x - x0) * s, Y + (p.y - y0) * s};
@@ -1463,9 +1459,12 @@ void DrawSpeedo(ImDrawList* dl, float w, float h) {
             g_speedo = true, g_speedoStyle = int(v[0]), g_speedoUnits = int(v[1]);
             std::lock_guard lk(g_mu);
             g_now = Reading{v[2], v[3], v[4], int(v[5]), int(v[6]), 1e18, v[7], v[8], v[9] != 0, v[10], v[4], false, 0, 1};  // maxRpm = the limiter, a turbo
-            g_fake = true, g_fakeBanner = getenv("SKYLINE_BANNER") ? atoi(getenv("SKYLINE_BANNER")) : 0;
-            if (g_fakeBanner)
-                g_banner = g_fakeBanner;
+            g_fake = true;
+            if (const char* o = getenv("SKYLINE_IN_THE_WAY")) {  // "x0,y0,x1,y1,call" on the game's 3840 x 2160 canvas
+                float q[5]{};
+                std::sscanf(o, "%f,%f,%f,%f,%f", &q[0], &q[1], &q[2], &q[3], &q[4]);
+                g_inTheWay = g_fakeInTheWay = {{q[0] / 3840, q[1] / 2160, q[2] / 3840, q[3] / 2160}, q[4] != 0};
+            }
         }
     }
     if (!g_speedo.load(std::memory_order_relaxed) || (!g_screenOk.load(std::memory_order_relaxed) && !g_fake))
