@@ -185,17 +185,7 @@ void FillPvPage(menu::Page& p, int actionsPage) {
         int veh = e.veh;
         it.action = [id] { g_pvSel = id; };
         if (veh >= 0)
-            it.onHover = [id, veh](bool on) {
-                if (on) {
-                    g_previewPrev = -1;
-                    g_previewNext = -1;
-                    g_previewState = id;
-                    g_previewWant = veh;
-                } else {
-                    int e2 = veh;
-                    g_previewWant.compare_exchange_strong(e2, -1);
-                }
-            };
+            it.onHover = HoverPreview(veh, -1, -1, id);
         p.items.push_back(std::move(it));
     }
     if (l.empty()) {

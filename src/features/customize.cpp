@@ -3,6 +3,7 @@
 #include "core/core.h"
 #include "features/garage.h"
 #include "features/owned_cars.h"
+#include "features/preview.h"
 #include "features/spawner.h"
 #include "features/vehicle_list.h"
 #include "features/vehicle_parts.h"
@@ -616,6 +617,7 @@ struct Restore {
     std::string what;
     double at = 0;
     int pass = 0;
+    bool preview = false;  // no message, nothing kept
 };
 std::vector<Restore> g_restores;
 
@@ -660,10 +662,12 @@ void RestoreStep(double now) {
         if (here) {
             LOG_I("features: customize: %s: %zu parts wanted, %zu too many, %zu missing after %d rounds",
                   r.what.c_str(), r.want.size(), off, on, r.pass);
-            menu::Notify(off || on ? r.what + ": " + std::to_string(off + on) + " parts differ" : r.what + ": done");
-            if (r.pass)
+            if (!r.preview)
+                menu::Notify(off || on ? r.what + ": " + std::to_string(off + on) + " parts differ" : r.what + ": done");
+            if (r.pass && !r.preview)
                 Changed(r.veh, 0.5);
-            g_read = true;
+            if (!r.preview)
+                g_read = true;
         }
         g_restores.erase(g_restores.begin() + long(i));
     }
@@ -946,6 +950,8 @@ void FillMyCars(menu::Page& p, int carPage) {
         menu::Item it = Row(c.name, [id = c.id] { g_savedSel = id; });
         it.kind = menu::Kind::Submenu;
         it.page = carPage;
+        if (const int idx = VehByJoaat(c.model); idx >= 0)
+            it.onHover = HoverPreview(idx, -1, -1, 0, c.id);
         p.items.push_back(std::move(it));
     }
 }
@@ -1005,6 +1011,12 @@ void CarSpawned(Handle veh, int savedCar) {
         k.saved = savedCar;
         QueueRestore(veh, c->parts, c->name, 0.5);  // its own parts are fitted during the first frames
     }
+}
+
+void DressPreview(Handle veh, int savedCar) {
+    std::lock_guard lock(g_mu);
+    if (const SavedCar* c = FindSaved(savedCar); c && !c->parts.empty())
+        g_restores.push_back({veh, c->parts, "preview " + c->name, core::Now() + 0.1, 0, true});
 }
 
 void CustomizeStep(Handle ped) {

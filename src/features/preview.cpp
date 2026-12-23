@@ -1,5 +1,7 @@
 #include "features/preview.h"
 
+#include "features/customize.h"
+
 #include "core/core.h"
 #include "features/spawner.h"
 #include "features/vehicle_create.h"
@@ -51,6 +53,21 @@ static bool CameraPoint(float d, float& x, float& y, float& z, float side = kPre
     return true;
 }
 
+std::function<void(bool)> HoverPreview(int idx, int prev, int next, uint32_t state, int mine) {
+    return [=](bool on) {
+        if (on) {
+            g_previewPrev = prev;
+            g_previewNext = next;
+            g_previewState = state;
+            g_previewMine = mine;
+            g_previewWant = idx;
+        } else {
+            int e = idx;
+            g_previewWant.compare_exchange_strong(e, -1);
+        }
+    };
+}
+
 void PreviewEnd(const char* why) {
     if (g_pv.task >= 0 && g_tasks[g_pv.task].used)
         g_tasks[g_pv.task].orphan = true;  // still being made: delete it when it shows up
@@ -69,11 +86,13 @@ void PreviewEnd(const char* why) {
         LOG_I("features: preview: %s", why);
     int failed = g_pv.failedIdx, want = g_pv.wantIdx;
     uint32_t wantState = g_pv.wantState;
+    int wantMine = g_pv.wantMine;
     double since = g_pv.wantSince;
     g_pv = Preview{};
     g_pv.failedIdx = failed;
     g_pv.wantIdx = want;
     g_pv.wantState = wantState;
+    g_pv.wantMine = wantMine;
     g_pv.wantSince = since;
 }
 
@@ -91,9 +110,11 @@ void PreviewStep(Handle ped, int frame) {
     if (want < -1 || want >= int(g_vehs.size()))
         want = -1;
     uint32_t wantState = want >= 0 ? g_previewState.load(std::memory_order_relaxed) : 0;
-    if (want != g_pv.wantIdx || wantState != g_pv.wantState) {
+    int wantMine = want >= 0 ? g_previewMine.load(std::memory_order_relaxed) : 0;
+    if (want != g_pv.wantIdx || wantState != g_pv.wantState || wantMine != g_pv.wantMine) {
         g_pv.wantIdx = want;
         g_pv.wantState = wantState;
+        g_pv.wantMine = wantMine;
         g_pv.wantSince = now;
         g_pv.failedIdx = -1;  // a car that failed previews again after you move away and back
         if (want >= 0) {  // load it and its neighbours now, so the preview (and a spawn) need not wait
@@ -116,6 +137,7 @@ void PreviewStep(Handle ped, int frame) {
         p.since = g_playTime;
         p.idx = want;
         p.state = wantState;
+        p.mine = wantMine;
         p.frames = 0;
         p.dist = PreviewDistance(want);
         p.heading = 0;
@@ -125,7 +147,7 @@ void PreviewStep(Handle ped, int frame) {
     }
     const VehDef& v = g_vehs[p.idx];
     p.frames++;
-    if (want != p.idx || wantState != p.state)
+    if (want != p.idx || wantState != p.state || wantMine != p.mine)
         p.cancel = true;
     if (p.stage == 1) {
         if (p.cancel) {
@@ -184,6 +206,8 @@ void PreviewStep(Handle ped, int frame) {
         if (p.state && !(CallInt(N_EQUIP_SETUP_FORCED, Args().h(found).i(p.state).i(-1).b(false)) & 0xFF))
             LOG_W("features: preview: stored state 0x%08X refused", p.state);
         QueueEquip(found, p.state, "preview");
+        if (p.mine)
+            DressPreview(found, p.mine);
         Call(N_SET_ENTITY_INVINCIBLE, Args().h(found).b(true));
         Call(N_SET_VEHICLE_DOORS_LOCKED, Args().h(found).i(2));
         PreviewPlace(p);

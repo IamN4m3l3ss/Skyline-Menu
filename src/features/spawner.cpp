@@ -288,17 +288,7 @@ static void FillVehiclePage(menu::Page& p, const std::string& cls, bool special)
     }
     for (size_t k = 0; k < ids.size(); ++k) {
         int idx = ids[k], prev = k ? ids[k - 1] : -1, next = k + 1 < ids.size() ? ids[k + 1] : -1;
-        p.items[k].onHover = [idx, prev, next](bool on) {
-            if (on) {
-                g_previewPrev = prev;
-                g_previewNext = next;
-                g_previewState = 0;
-                g_previewWant = idx;
-            } else {
-                int e = idx;
-                g_previewWant.compare_exchange_strong(e, -1);
-            }
-        };
+        p.items[k].onHover = HoverPreview(idx, prev, next);
     }
 }
 
