@@ -73,6 +73,7 @@ std::mutex g_eventMu;
 std::vector<Event> g_events;
 std::atomic<bool> g_reloadAll{false};
 std::atomic<bool> g_closed{false};
+std::timed_mutex g_runMu;  // held while scripts run or are closed: Shutdown may come from another thread than Tick
 
 void Queue(const Event& e) {
     std::lock_guard lk(g_eventMu);
@@ -1036,6 +1037,9 @@ void BuildMenu(int tab) {
 void Tick() {
     if (g_closed)
         return;
+    std::lock_guard run(g_runMu);
+    if (g_closed)
+        return;
     const double now = Now();
     if (now - g_lastScan > 1.0 || g_reloadAll.load()) {
         g_lastScan = now;
@@ -1141,8 +1145,14 @@ bool WantsOverlay() {
     return !g_drawn.empty() || g_dirty.load();
 }
 
+// Can be called twice at once: features::Shutdown calls it itself when the script thread hasn't finished it in time.
 void Shutdown() {
     g_closed = true;
+    std::unique_lock run(g_runMu, std::chrono::seconds(5));
+    if (!run.owns_lock()) {
+        LOG_W("lua: a script is still inside a call after 5 s; the scripts are left open");
+        return;
+    }
     g_styles.clear();
     features::SetScriptSpeedoStyles({});
     for (auto& s : g_scripts)
