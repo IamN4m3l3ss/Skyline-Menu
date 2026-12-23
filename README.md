@@ -22,7 +22,7 @@ the other stations, and the wheel shows the song's name and cover. MP3, FLAC and
 
 ## Speedometers
 
-<img src="images/listing/speedometers.jpg" alt="Six speedometer styles: Sport, Street, Minimal, Race Dash, Classic, Tuner" width="100%">
+<img src="images/listing/Skyline-Speedometers.webp" alt="Six speedometer styles: Sport, Street, Minimal, Race Dash, Classic, Tuner" width="100%">
 
 Six styles. The rev needle uses the car's real rev limiter and shift points; turbo, nitro and fuel gauges show up when
 the car has them. Size, position, glow, shadows and every colour can be changed, and Lua scripts can add styles.
