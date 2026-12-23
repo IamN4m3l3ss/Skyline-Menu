@@ -54,7 +54,7 @@ struct Entry {
     menu::Item item;
     int ref = LUA_NOREF;  // the Lua callback
 };
-std::mutex g_menuMu;
+std::mutex g_menuMu;  // never call Lua while holding it: allocating can run a script's __gc, which may call menu.*
 std::vector<Entry> g_entries;
 std::map<int, std::pair<std::string, std::string>> g_status;  // script id -> name, error ("" = running)
 std::atomic<bool> g_dirty{false};
@@ -608,7 +608,6 @@ int AddEntry(lua_State* L, Entry e, int fnArg) {
         lua_pushvalue(L, fnArg);
         e.ref = luaL_ref(L, LUA_REGISTRYINDEX);
     }
-    std::lock_guard lk(g_menuMu);
     e.item.noSave = true;
     const int id = s->id, ref = e.ref;
     switch (e.item.kind) {
@@ -635,9 +634,10 @@ int AddEntry(lua_State* L, Entry e, int fnArg) {
     }
     default: break;
     }
-    g_entries.push_back(e);
+    PushItemHandle(L, e);
+    std::lock_guard lk(g_menuMu);
+    g_entries.push_back(std::move(e));
     g_dirty = true;
-    PushItemHandle(L, g_entries.back());
     return 1;
 }
 // item:get() / item:set(v)
@@ -758,13 +758,17 @@ void PushPage(lua_State* L, int slot);
 int MPage(lua_State* L) {  // menu.page(title) -> page; menu.submenu(label, page) links it
     const char* title = luaL_checkstring(L, 1);
     Script* s = Self(L);
-    std::lock_guard lk(g_menuMu);
-    for (int i = 0; i < kPool; ++i)
-        if (!g_poolOwner[i]) {
-            g_poolOwner[i] = s->id, g_poolTitle[i] = title;
-            PushPage(L, i);
-            return 1;
-        }
+    int slot = -1;
+    {
+        std::lock_guard lk(g_menuMu);
+        for (int i = 0; i < kPool && slot < 0; ++i)
+            if (!g_poolOwner[i])
+                g_poolOwner[i] = s->id, g_poolTitle[i] = title, slot = i;
+    }
+    if (slot >= 0) {
+        PushPage(L, slot);
+        return 1;
+    }
     return luaL_error(L, "no page left (scripts can have %d pages together)", kPool);
 }
 int MSubmenu(lua_State* L) {
@@ -792,6 +796,9 @@ void PushPage(lua_State* L, int slot) {
 
 // ------------------------------------------------------------------ loading
 void Unload(Script& s) {
+    if (s.L)
+        lua_close(s.L);  // first: its finalizers can still add menu items, styles and mem.alloc blocks
+    s.L = nullptr;
     {
         std::lock_guard lk(g_menuMu);
         std::erase_if(g_entries, [&](const Entry& e) { return e.script == s.id; });
@@ -803,9 +810,6 @@ void Unload(Script& s) {
     }
     if (std::erase_if(g_styles, [&](const Style& st) { return st.script == s.id; }))
         g_stylesDirty = true;
-    if (s.L)
-        lua_close(s.L);
-    s.L = nullptr;
     for (auto& [p, n] : s.allocs)
         free(p);
     s.allocs.clear(), s.ticks.clear(), s.cos.clear();
