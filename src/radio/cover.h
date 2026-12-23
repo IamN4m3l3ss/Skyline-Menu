@@ -15,7 +15,7 @@ struct Tags {
     std::string title, artist;
 };
 Tags LoadTags(const std::filesystem::path& song);
-// A PNG / JPG (up to 4096 x 4096) as RGBA.
+// A PNG / JPG (up to 4096 x 4096) as RGBA, scaled down to what PengVIn can show (pengvin::kMaxCanvas).
 bool DecodeImage(const std::filesystem::path& file, std::vector<uint8_t>& rgba, int& w, int& h);
 
 }  // namespace radio

@@ -30,7 +30,7 @@ Glow=#FF408C28      ; behind the banner title (#00000000 = none)
 
 ```ini
 [Banner]
-Image=banner.png    ; PNG or JPG in the themes folder, up to 4096 x 4096; cropped to fill the banner
+Image=banner.png    ; PNG or JPG in the themes folder, up to 4096 x 4096 (shown at up to 2048 x 2048); cropped to fill the banner
 Title=SKYLINE       ; the text over it; empty = no text
 Height=112          ; in pixels at 1080p; 0 = no banner
 Sky=1               ; draw the night sky and city: 1 or 0 (default: 1 without a picture, 0 with one)

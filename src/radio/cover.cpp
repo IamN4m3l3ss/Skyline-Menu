@@ -1,5 +1,7 @@
 #include "radio/cover.h"
 
+#include "host/pengvin.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -230,6 +232,46 @@ void TagsFlac(std::ifstream& f, Tags& t) {
     }
 }
 
+// RGBA made smaller: each new pixel is the average of the area it covers, see-through parts counting less.
+Bytes Shrink(const uint8_t* px, int w, int h, int tw, int th) {
+    auto sum = [](const float* in, size_t step, int from, int to, float* out) {  // one row or column, 4 floats a pixel
+        const double scale = double(from) / to;
+        for (int x = 0; x < to; ++x) {
+            const double a = x * scale, b = std::min((x + 1) * scale, double(from));
+            float acc[4] = {};
+            for (int i = int(a); i < from && i < b; ++i) {
+                const float part = float((std::min(b, i + 1.0) - std::max(a, double(i))) / scale);
+                for (int c = 0; c < 4; ++c)
+                    acc[c] += in[size_t(i) * step + size_t(c)] * part;
+            }
+            for (int c = 0; c < 4; ++c)
+                out[size_t(x) * 4 + size_t(c)] = acc[c];
+        }
+    };
+    std::vector<float> half(size_t(tw) * size_t(h) * 4), line(size_t(std::max(w, h)) * 4);
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const uint8_t* p = px + (size_t(y) * size_t(w) + size_t(x)) * 4;
+            for (int c = 0; c < 3; ++c)
+                line[size_t(x) * 4 + size_t(c)] = float(p[c]) * float(p[3]) / 255.0f;
+            line[size_t(x) * 4 + 3] = p[3];
+        }
+        sum(line.data(), 4, w, tw, &half[size_t(y) * size_t(tw) * 4]);
+    }
+    Bytes out(size_t(tw) * size_t(th) * 4);
+    for (int x = 0; x < tw; ++x) {
+        sum(&half[size_t(x) * 4], size_t(tw) * 4, h, th, line.data());
+        for (int y = 0; y < th; ++y) {
+            uint8_t* o = &out[(size_t(y) * size_t(tw) + size_t(x)) * 4];
+            const float *in = &line[size_t(y) * 4], alpha = in[3];
+            for (int c = 0; c < 3; ++c)
+                o[c] = uint8_t(std::clamp(alpha > 0 ? in[c] * 255.0f / alpha : 0.0f, 0.0f, 255.0f) + 0.5f);
+            o[3] = uint8_t(std::clamp(alpha, 0.0f, 255.0f) + 0.5f);
+        }
+    }
+    return out;
+}
+
 }  // namespace
 
 Tags LoadTags(const std::filesystem::path& song) {
@@ -317,8 +359,14 @@ bool DecodeImage(const std::filesystem::path& file, std::vector<uint8_t>& rgba, 
     if (!px)
         return false;
     const bool ok = w > 0 && h > 0 && w <= 4096 && h <= 4096;
-    if (ok)
+    if (ok && std::max(w, h) > pengvin::kMaxCanvas) {
+        const double scale = double(pengvin::kMaxCanvas) / std::max(w, h);
+        const int tw = std::max(1, int(w * scale)), th = std::max(1, int(h * scale));
+        rgba = Shrink(px, w, h, tw, th);
+        w = tw, h = th;
+    } else if (ok) {
         rgba.assign(px, px + size_t(w) * size_t(h) * 4);
+    }
     stbi_image_free(px);
     return ok;
 }
