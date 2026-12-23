@@ -108,9 +108,9 @@ const OwnHash kOwnHashes[] = {
     {0xD0FABDA3, kLights, "Headlight Tint (Special)"},
     {0x07E6C5F6, kInterior, "Interior Material"},
     {0x2E3ACCE1, kInterior, "Interior Material Layout"},
-    {0x15CEB2AA, kOther, "Color 1"},
-    {0x52B492A1, kOther, "Color 2"},
-    {0xD0A6F538, kOther, "Color 3"},
+    {0x52B492A1, kLights, "Front Neon"},
+    {0xD0A6F538, kLights, "Middle Neon"},
+    {0x15CEB2AA, kLights, "Rear Neon"},
 };
 
 struct SlotName {
@@ -177,7 +177,8 @@ const char* const kOrder[] = {
     "Hood Catches", "Grille", "Fenders", "Mirrors", "Roof", "Roof Scoop", "Roof Spoiler", "Roof Rack", "Spoiler", "Trunk", "Exhaust",
     "Exhaust Flames",
     "Rims", "Tires", "Tires (Rear)",
-    "Headlights", "Headlight Bulbs", "Headlight Tint", "Headlight Tint (Special)", "Tail Light Tint",
+    "Headlights", "Headlight Bulbs", "Headlight Tint", "Headlight Tint (Special)", "Tail Light Tint", "Front Neon", "Middle Neon",
+    "Rear Neon",
     "Window Tint", "Window Tint (Special)", "Interior Colorway", "Interior Layout", "Interior Material", "Interior Material Layout",
     "Interior Trim", "Stitching", "Seats", "Steering Wheel", "Shifter", "Roll Cage",
     "Plate Design", "Plate Frame", "Plate Position", "Plate Text", "Plate Style",
