@@ -25,11 +25,12 @@ inline struct Spawn {
     Handle ped;
     int air = 0;  // 1 helicopter, 2 plane: made in the air, flying
     uint32_t state = 0;  // personal vehicle: stored state to put on it (parts, paint, plate)
+    int mine = 0;        // My Cars: the saved car to put on it
     double since = g_playTime;  // of this stage
 } g_sp;
 
 uint64_t SpawningModel();
-void SpawnStart(Handle ped, int idx, uint32_t state = 0);
+void SpawnStart(Handle ped, int idx, uint32_t state = 0, int mine = 0);
 std::string PopInfo(Handle e);
 void SpawnStep();
 void BuildSpawnerMenu(int page);

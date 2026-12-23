@@ -6,6 +6,7 @@
 #include "features/chams.h"
 #include "features/esp.h"
 #include "features/fitness.h"
+#include "features/customize.h"
 #include "features/garage.h"
 #include "features/money.h"
 #include "features/movement.h"
@@ -180,7 +181,9 @@ static void BuildVehicleTab(int vehicle) {
     };
     menu::SetOnEnter(pv, [pvActions](menu::Page& p) { FillPvPage(p, pvActions); });
     menu::SetOnEnter(pvActions, FillPvActions);
+    BuildMyCarsMenu(vehicle);
     menu::AddDivider(vehicle, "This Vehicle");
+    BuildCustomizeMenu(vehicle);
     menu::AddAction(vehicle, "Repair", std::string() + Missing({&N_SET_VEHICLE_FIXED}), [] { Post(RepairVehicle); });
     menu::AddAction(vehicle, "Refuel", std::string() + Missing({&N_FUEL, &N_SET_FUEL}), [] { Post(Refuel); });
     menu::AddAction(vehicle, "Flip Upright", std::string() + Missing({&N_SET_ENTITY_ROTATION, &N_VEHICLE_ON_GROUND}),

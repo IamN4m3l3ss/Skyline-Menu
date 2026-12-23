@@ -17,6 +17,7 @@
 #include "features/vehicle.h"
 #include "features/vehicle_create.h"
 #include "features/vehicle_list.h"
+#include "features/customize.h"
 #include "features/vehicle_parts.h"
 #include "features/speedo.h"
 #include "lua/scripting.h"
@@ -114,6 +115,7 @@ static void OnFrame(int frame) {
     SpeedoStep(ped);
     AirStep();
     EquipStep();
+    CustomizeStep(ped);
     DeletePendingStep();
     OrphanStep();
     DeleteCheckStep(frame);
@@ -218,6 +220,7 @@ void Init() {
     LocateMoney();
     LocateEsp();
     LocateVehMods();
+    LoadCustomize();
     LocateSpeedo();
     LocateMaskPass();
     InstallFireHook();

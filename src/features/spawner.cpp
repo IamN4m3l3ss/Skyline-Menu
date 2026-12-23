@@ -5,6 +5,7 @@
 #include "features/vehicle.h"
 #include "features/vehicle_create.h"
 #include "features/vehicle_list.h"
+#include "features/customize.h"
 #include "features/vehicle_parts.h"
 #include "game/calls.h"
 #include "game/native_list.h"
@@ -125,7 +126,7 @@ static void SpawnAbort(const std::string& msg) {
     g_sp = Spawn{};
 }
 
-void SpawnStart(Handle ped, int idx, uint32_t state) {
+void SpawnStart(Handle ped, int idx, uint32_t state, int mine) {
     if (g_sp.stage != 0) {
         menu::Notify("Already spawning a vehicle");
         return;
@@ -157,7 +158,7 @@ void SpawnStart(Handle ped, int idx, uint32_t state) {
         else if (CallInt(N_IS_MODEL_A_PLANE, Args().put(v.hash)) & 0xFF)
             air = 2, d = 60.0f, up = 150.0f;
     }
-    g_sp = Spawn{1, idx, 0, ax - std::sin(h) * d, ay + std::cos(h) * d, az + up, h, -1, ped, air, state};
+    g_sp = Spawn{1, idx, 0, ax - std::sin(h) * d, ay + std::cos(h) * d, az + up, h, -1, ped, air, state, mine};
     Call(N_REQUEST_MODEL, Args().put(v.hash));
     Call(N_REQUEST_COLLISION_AT_COORD, Args().v3(g_sp.x, g_sp.y, g_sp.z));
     LOG_I("features: spawn %s (%s 0x%016llX) at (%.1f, %.1f, %.1f)", v.name.c_str(), v.model.c_str(),
@@ -192,6 +193,7 @@ static void SpawnFound(Handle veh, bool releaseModel = true) {
             menu::Notify("The game did not put the saved parts on the copy");
         QueueEquip(veh, g_sp.state, "personal vehicle");
     }
+    CarSpawned(veh, g_sp.mine);
     if (g_sp.air) {
         g_air = AirJob{veh, g_sp.air};
         AirApply(g_air);

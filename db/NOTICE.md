@@ -19,3 +19,7 @@ MIT License, Copyright (c) 2026 letilav0. Model hashes are recomputed and must m
 `weapons.json` is made from VISE's `kWeaponCatalog`
 (plugins/vise-menu/src/trainer.cpp: weapon keys, display names, categories, default ammo), MIT License,
 Copyright (c) 2026 letilav0.
+
+`vehicle-parts.txt` (the names of vehicle parts and of the slots they go in) is made from **Kerosene**'s
+data/vehicle_parts.txt, MIT License, Copyright (c) ACDevkit and the Kerosene contributors. How parts are fitted and
+taken off follows Kerosene too.

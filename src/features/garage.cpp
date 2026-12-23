@@ -28,7 +28,15 @@ static std::atomic<uint32_t> g_pvSel{0};
 static std::atomic<int> g_pvReq{0};  // 1 register current, 2 spawn copy of g_pvSel, 3 scrap g_pvSel
 static std::unordered_map<uint32_t, int> g_vehByJoaat;
 
-static std::vector<PvEntry> ReadStoredStates() {
+int VehByJoaat(uint32_t model) {
+    if (g_vehByJoaat.empty())
+        for (size_t i = 0; i < g_vehs.size(); ++i)
+            g_vehByJoaat[Joaat(g_vehs[i].model)] = int(i);
+    auto it = g_vehByJoaat.find(model);
+    return it != g_vehByJoaat.end() ? it->second : -1;
+}
+
+std::vector<PvEntry> ReadStoredStates() {
     std::vector<PvEntry> out;
     uint32_t count = 0;
     uint64_t arr = 0;
@@ -53,17 +61,13 @@ static std::vector<PvEntry> ReadStoredStates() {
         }
         while (!p.plate.empty() && p.plate.back() == ' ')
             p.plate.pop_back();
-        auto it = g_vehByJoaat.find(p.model);
-        p.veh = it != g_vehByJoaat.end() ? it->second : -1;
+        p.veh = VehByJoaat(p.model);
         out.push_back(std::move(p));
     }
     return out;
 }
 
 static void PvRefresh() {
-    if (g_vehByJoaat.empty())
-        for (size_t i = 0; i < g_vehs.size(); ++i)
-            g_vehByJoaat[Joaat(g_vehs[i].model)] = int(i);
     auto l = ReadStoredStates();
     static size_t logged = size_t(-1);
     if (l.size() != logged) {  // the list as the game has it, once per change in size

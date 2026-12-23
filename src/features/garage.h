@@ -30,6 +30,9 @@ struct PvEntry {
 inline std::mutex g_pvMutex;
 inline std::vector<PvEntry> g_pvList;  // guarded by g_pvMutex
 
+// Script thread.
+int VehByJoaat(uint32_t model);  // index in g_vehs, -1 = not in our list
+std::vector<PvEntry> ReadStoredStates();
 void PvStep(Handle ped, int frame);
 void FillPvPage(menu::Page& p, int actionsPage);
 void FillPvActions(menu::Page& p);

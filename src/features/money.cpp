@@ -388,7 +388,7 @@ using CommitFn = void(GAMECALL*)(uint64_t query, uint32_t* transaction, uint64_t
 using FreeFn = void(GAMECALL*)(void* p);
 using DeleteTxFn = void(GAMECALL*)(uint64_t tx, uint32_t freeIt);
 
-static uint64_t PlayerInventory() {
+uint64_t PlayerInventory() {
     uint64_t info = 0;
     uint32_t handle = 0;
     if (!Rd(g_m.playerInfo, info) || !info || !Rd(info + 0x9C, handle) || !handle)

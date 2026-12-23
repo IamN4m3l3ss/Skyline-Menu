@@ -88,6 +88,8 @@ inline Address text_lookup{"text_lookup"};  // (table, hash, exact, out) -> entr
 inline Address text_lookup_locked{"text_lookup_locked"};  // (pack handle, hash, out)
 inline Address vehicle_entity{"vehicle_entity"};  // entity from a vehicle handle (pointer to 16 bytes)
 inline Address vehicle_mods_lookup{"vehicle_mods_lookup"};  // not called: shows how the vehicle mods component is looked up
+inline Address vehicle_plate_find{"vehicle_plate_find"};  // (vehicle drawable) -> its number plate, or 0
+inline Address vehicle_plate_text{"vehicle_plate_text"};  // (number plate) -> its text, 8 characters
 inline Address weapon_fire{"weapon_fire"};  // (weapon, fire parameters, 0, 0)
 
 // data

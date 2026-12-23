@@ -318,6 +318,13 @@ inline Nat N_CREATE_WEAPON_OBJECT{"WEAPON::_CREATE_WEAPON_OBJECT_ASYNC"};  // 0x
 inline Nat N_DELETE_OBJECT{"OBJECT::DELETE_OBJECT"};  // (Object*): title+0x19BAF90 resolves it, clears the handle when gone
 inline Nat N_MOD_SLOTS{"VEHICLE::_GET_MOD_SLOTS_FOR_VEHICLE"};  // (veh, &array): title+0x4AAFF30 -> title+0x3816DB0, both null-checked; writes a new game array of slot hashes
 inline Nat N_MOD_ITEMS_IN_SLOT{"VEHICLE::_GET_MOD_ITEMS_IN_SLOT_ON_VEHICLE"};  // (veh, slot, &array): title+0x4AB0620 -> title+0x3817190, null-checked; the parts the car takes in that slot
+inline Nat N_MOD_ITEM_SLOT{"VEHICLE::_GET_VEHICLE_MOD_ITEM_SLOT"};  // (part) -> its slot, -1 = not a part (title+0x4AAADF0, catalog lookup only)
+inline Nat N_PAINT_RGB{"VEHICLE::_GET_PURCHASABLE_PAINT_RGB"};  // (part, &r, &g, &b) -> it is a paint (title+0x4AADA80, null-checked)
+// A car you own is a record in the game's list of stored vehicles, and the save holds that list. The second makes the
+// record again from the vehicle (parts, plate, paint, condition): title+0x4A98D00, vehicle null-checked, an unknown id
+// is refused. Its last argument keeps or drops the "detailed" part: pass what the first one says.
+inline Nat N_STATE_DETAILED{"VEHICLE::_GET_STORED_VEHICLE_STATE_DETAILED"};
+inline Nat N_UPDATE_KEPT_STATE{"VEHICLE::_UPDATE_KEPT_VEHICLE_STATE"};
 
 inline Nat* kAll[] = {&N_PLAYER_PED_ID,
                &N_GET_FRAME_COUNT,
@@ -511,6 +518,10 @@ inline Nat* kAll[] = {&N_PLAYER_PED_ID,
                &N_CREATE_WEAPON_OBJECT,
                &N_DELETE_OBJECT,
                &N_MOD_SLOTS,
-               &N_MOD_ITEMS_IN_SLOT};
+               &N_MOD_ITEMS_IN_SLOT,
+               &N_MOD_ITEM_SLOT,
+               &N_PAINT_RGB,
+               &N_STATE_DETAILED,
+               &N_UPDATE_KEPT_STATE};
 
 }  // namespace features
