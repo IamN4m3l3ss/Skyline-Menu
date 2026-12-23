@@ -108,18 +108,19 @@ int32_t Hook(uintptr_t target, const uint8_t* expected, size_t n, const char* na
         return snprintf(err, errLen, "signature too long"), -1;
     if (pengvin::Has16(g_pv)) {
         // Mod interface 1.6: a link in the function's detour chain, beside other mods' hooks (VISE's, radio mods'). The
-        // signature is compared with the title's own bytes from its file: another mod's jump may sit there already.
+        // signature is compared with the title's own bytes from its file: another mod's jump may sit there already. PengVIn
+        // isn't given it: it would move exactly those bytes, and refuses when they end inside an instruction or hold a call.
         if (!g_pv->detoursMore.originalBytes(g_pv->detoursMore.ctx, target, now, n))
             return snprintf(err, errLen, "can't read the title's own code there"), -1;
         if (memcmp(now, expected, n) != 0)
             return snprintf(err, errLen, "the title's code there isn't the expected one (another game version?)"), -1;
         pengvin::DetourDesc d{};
-        d.target = target, d.expected = expected, d.expectedLen = n < 32 ? n : 32, d.detour = code, d.original = &s.original;
+        d.target = target, d.detour = code, d.original = &s.original;
         uint64_t handle = 0;
         const uint32_t r = g_pv->detours.install(g_pv->detours.ctx, &d, &handle);
         if (r != pengvin::kHookOk || !s.original)
             return snprintf(err, errLen, "the host refused the hook (code %u: %s)", r,
-                            r == pengvin::kHookTaken ? "a mod holds this function alone" : r == pengvin::kHookBytesDiffer ? "bytes differ" : "see PengVIn's log"),
+                            r == pengvin::kHookTaken ? "a mod holds this function alone" : r == pengvin::kHookBytesDiffer ? "bytes differ" : r == 3 ? "its first instructions can't be moved" : "see PengVIn's log"),
                    -1;
     } else {
         // Older hosts: one detour per function. PengVIn moves the expected bytes into its trampoline (whole instructions, at most
