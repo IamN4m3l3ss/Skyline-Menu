@@ -1257,9 +1257,9 @@ std::vector<std::string> ThemeNames() {
     std::vector<std::string> names{"Default"};
     std::error_code ec;
     std::vector<std::string> files;
-    for (const auto& de : std::filesystem::directory_iterator(ThemeDir(), ec))
-        if (de.is_regular_file(ec) && Lower(de.path().extension().string()) == ".ini")
-            files.push_back(Str(de.path().stem()));
+    for (auto it = std::filesystem::directory_iterator(ThemeDir(), ec); !ec && it != std::filesystem::directory_iterator(); it.increment(ec))
+        if (std::error_code no; it->is_regular_file(no) && Lower(it->path().extension().string()) == ".ini")
+            files.push_back(Str(it->path().stem()));
     std::sort(files.begin(), files.end());
     names.insert(names.end(), files.begin(), files.end());
     return names;

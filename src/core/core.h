@@ -33,6 +33,18 @@ void Log(int level, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
 int32_t Hook(const addr::Address& a, const char* name, host::HookFn fn, void* user, std::string& why);
 void Unhook(int32_t& slot);  // takes our handler away (the jump stays: the loader owns it); waits for threads in it
 
+// For everything the game or PengVIn calls, and our threads: an exception must not get out into them. Guard runs f; one that
+// is thrown is logged (at most every 5 s per place) and the result is the default value.
+void Caught(const char* where) noexcept;  // inside a catch block
+template <class F> auto Guard(const char* where, F&& f) noexcept -> decltype(f()) {
+    try {
+        return f();
+    } catch (...) {
+        Caught(where);
+        return decltype(f())();
+    }
+}
+
 }  // namespace core
 
 #define LOG_D(...) ::core::Log(0, __VA_ARGS__)

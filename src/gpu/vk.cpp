@@ -702,8 +702,7 @@ void Colour(VkCommandBuffer cb, const View& out) {
         LOG_I("vk: first chams pass recorded on the output (%ux%u)", out.w, out.h);
 }
 
-void VKAPI_CALL BeginRendering(VkCommandBuffer cb, const VkRenderingInfo* info) {
-    Inside in;
+void NotePass(VkCommandBuffer cb, const VkRenderingInfo* info) {
     const bool chams = g_on.load(std::memory_order_relaxed);
     if (chams && info && info->colorAttachmentCount && LayoutOk(cb)) {
         View a;
@@ -738,6 +737,11 @@ void VKAPI_CALL BeginRendering(VkCommandBuffer cb, const VkRenderingInfo* info) 
             }
         }
     }
+}
+
+void VKAPI_CALL BeginRendering(VkCommandBuffer cb, const VkRenderingInfo* info) {
+    Inside in;
+    core::Guard("chams: pass", [&] { NotePass(cb, info); });
     F.beginRendering(cb, info);
 }
 
@@ -762,11 +766,11 @@ void VKAPI_CALL Barrier2(VkCommandBuffer cb, const VkDependencyInfo* dep) {
                 }
         }
         if (out.view && g_on.load(std::memory_order_relaxed))
-            Colour(cb, out);  // before the output turns into a picture to present
+            core::Guard("chams: colour", [&] { Colour(cb, out); });  // before the output turns into a picture to present
     }
     F.barrier2(cb, dep);
     if (copyFrom && g_on.load(std::memory_order_relaxed))
-        Copy(cb, copyFrom, w, h, kind);  // copied as the game finishes writing it
+        core::Guard("chams: copy", [&] { Copy(cb, copyFrom, w, h, kind); });  // copied as the game finishes writing it
 }
 
 VkResult VKAPI_CALL EndCb(VkCommandBuffer cb) {
@@ -784,7 +788,7 @@ VkResult VKAPI_CALL EndCb(VkCommandBuffer cb) {
             }
         }
         if (had && st.bodies && g_on.load(std::memory_order_relaxed))
-            Copy(cb, st.bodies, st.bw, st.bh, st.kind);
+            core::Guard("chams: copy", [&] { Copy(cb, st.bodies, st.bw, st.bh, st.kind); });
     }
     return F.endCb(cb);
 }

@@ -301,8 +301,7 @@ static bool Carry(uint32_t stream, uint16_t channels, float* s, size_t frames, b
     return true;
 }
 
-static void Tap(uintptr_t, uint32_t stream, uint16_t channels, float* s, size_t frames) {
-    g_inside.fetch_add(1, std::memory_order_acquire);
+static void OnStream(uint32_t stream, uint16_t channels, float* s, size_t frames) {
     if (g_on.load(std::memory_order_relaxed) && s && channels && frames) {
         bool radio = false;
         float gain = 1;
@@ -355,6 +354,11 @@ static void Tap(uintptr_t, uint32_t stream, uint16_t channels, float* s, size_t 
             }
         }
     }
+}
+
+static void Tap(uintptr_t, uint32_t stream, uint16_t channels, float* s, size_t frames) {
+    g_inside.fetch_add(1, std::memory_order_acquire);
+    core::Guard("radio stream", [&] { OnStream(stream, channels, s, frames); });
     g_inside.fetch_sub(1, std::memory_order_release);
 }
 

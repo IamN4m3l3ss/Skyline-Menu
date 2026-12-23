@@ -515,9 +515,9 @@ void ApplyPause() {
 }
 
 void Worker() {
-    LoadLoudness();
-    g_measurer = std::thread(Measurer);
-    ScanNow();
+    core::Guard("radio", LoadLoudness);
+    g_measurer = std::thread([] { core::Guard("song loudness", Measurer); });
+    core::Guard("radio", ScanNow);
     std::unique_lock lk(g_mu);
     while (!g_quit) {
         g_cv.wait_for(lk, std::chrono::milliseconds(200), [] { return g_quit || !g_queue.empty(); });
@@ -525,17 +525,19 @@ void Worker() {
             auto fn = std::move(g_queue.front());
             g_queue.pop_front();
             lk.unlock();
-            fn();
+            core::Guard("radio", fn);
             lk.lock();
         }
         if (g_quit)
             break;
         lk.unlock();
-        if (auto probe = g_pauseProbe.load())
-            g_gamePaused = probe();
-        ApplyPause();
-        if (g_playing && g_soundOk && !g_stopped && ma_sound_at_end(&g_sound))  // track finished: the next one
-            Start(NextIndex());
+        core::Guard("radio", [] {
+            if (auto probe = g_pauseProbe.load())
+                g_gamePaused = probe();
+            ApplyPause();
+            if (g_playing && g_soundOk && !g_stopped && ma_sound_at_end(&g_sound))  // track finished: the next one
+                Start(NextIndex());
+        });
         lk.lock();
     }
     lk.unlock();

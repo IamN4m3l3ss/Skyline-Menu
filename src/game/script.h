@@ -8,7 +8,8 @@ namespace script {
 
 // Queued for the next tick, not waited for. false: the queue is full.
 bool Post(std::function<void()> fn);
-// Runs fn at the next tick and waits. false: not run within timeoutMs (fn may still run later: it must own what it uses).
+// Runs fn at the next tick and waits. false: it threw (err), or didn't run within timeoutMs (it may still run later: it must
+// own what it uses).
 bool Run(std::function<void()> fn, int timeoutMs, std::string& err);
 
 // The features' frame and queued work run inside one game script (pinned), as the game's own scripts' calls do: some

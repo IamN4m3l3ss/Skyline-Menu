@@ -21,12 +21,26 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
+#include <map>
+#include <mutex>
+#include <utility>
 #include <unistd.h>
 
 namespace core {
 namespace {
 const host::Loader* g_loader = nullptr;
 std::atomic<bool> g_stopping{false};
+
+struct Handler {  // of a hook slot; written only while no thread can be in it
+    host::HookFn fn = nullptr;
+    void* user = nullptr;
+    const char* name = "";
+} g_handlers[64];
+void CallHandler(void* user, host::Regs* r) {
+    const Handler& h = *static_cast<const Handler*>(user);
+    Guard(h.name, [&] { h.fn(h.user, r); });
+}
 }  // namespace
 
 const host::Loader& L() { return *g_loader; }
@@ -51,6 +65,33 @@ void Log(int level, const char* fmt, ...) {
     g_loader->log(level, b);
 }
 
+void Caught(const char* where) noexcept {
+    try {
+        std::string what = "unknown exception";
+        try {
+            throw;
+        } catch (const std::exception& e) {
+            what = e.what();
+        } catch (...) {
+        }
+        static std::mutex mu;
+        static std::map<std::string, std::pair<double, int>> seen;  // place: last logged, not logged since
+        int more = 0;
+        {
+            std::lock_guard lk(mu);
+            auto [it, first] = seen.try_emplace(where, 0.0, 0);
+            if (!first && Now() - it->second.first < 5) {
+                ++it->second.second;
+                return;
+            }
+            more = std::exchange(it->second.second, 0);
+            it->second.first = Now();
+        }
+        LOG_E("%s: exception: %s%s", where, what.c_str(), more ? (" (and " + std::to_string(more) + " more since the last line)").c_str() : "");
+    } catch (...) {  // no memory for the line
+    }
+}
+
 int32_t Hook(const addr::Address& a, const char* name, host::HookFn fn, void* user, std::string& why) {
     if (!a) {
         why = a.why;
@@ -66,10 +107,12 @@ int32_t Hook(const addr::Address& a, const char* name, host::HookFn fn, void* us
         why = std::string(name) + ": " + err;
         return -1;
     }
-    if (!g_loader->setHandler(slot, fn, user)) {
+    if (size_t(slot) >= std::size(g_handlers) || !g_loader->setHandler(slot, nullptr, nullptr)) {
         why = std::string(name) + ": the old handler is still running";
         return -1;
     }
+    g_handlers[slot] = {fn, user, name};
+    g_loader->setHandler(slot, CallHandler, &g_handlers[slot]);
     return slot;
 }
 
@@ -89,14 +132,15 @@ bool Start(const host::Loader* l, const char*, size_t) {
     std::error_code ec;
     for (const char* dir : {"settings", "music", "scripts", "themes"})
         std::filesystem::create_directories(core::Home() / dir, ec);
-    natives::Init();
-    addr::Init();
-    features::Init();
-    radio::Init();
-    overlay::Init();
-    apu::Start();  // Skyline Station's music goes into the game's radio stream through it
+    // Each on its own: one that fails doesn't take the rest with it.
+    core::Guard("start: natives", [] { natives::Init(); });
+    core::Guard("start: addresses", [] { addr::Init(); });
+    core::Guard("start: features", [] { features::Init(); });
+    core::Guard("start: radio", [] { radio::Init(); });
+    core::Guard("start: menu", [] { overlay::Init(); });
+    core::Guard("start: car radio", [] { apu::Start(); });  // Skyline Station's music goes into the game's radio stream through it
 #if SKYLINE_DEV
-    mcp::Start();
+    core::Guard("start: dev tools", [] { mcp::Start(); });
 #endif
     return true;
 }
@@ -104,31 +148,49 @@ bool Start(const host::Loader* l, const char*, size_t) {
 void Stop(char** state, size_t* n) {
     core::g_stopping = true;
 #if SKYLINE_DEV
-    mcp::Stop();
+    core::Guard("stop: dev tools", [] { mcp::Stop(); });
 #endif
-    apu::Stop();  // before radio::Shutdown: the tap reads the radio's engine
-    vk::Stop();
-    overlay::Shutdown();
-    camera::Shutdown();   // first person request back before its hook handler goes
-    station::Shutdown();  // the text hook handler before anything it reads goes
-    radio::Shutdown();
-    features::Shutdown();  // undoes what is applied, on the script thread
+    core::Guard("stop: car radio", [] { apu::Stop(); });  // before radio::Shutdown: the tap reads the radio's engine
+    core::Guard("stop: chams", [] { vk::Stop(); });
+    core::Guard("stop: menu", [] { overlay::Shutdown(); });
+    core::Guard("stop: camera", [] { camera::Shutdown(); });    // first person request back before its hook handler goes
+    core::Guard("stop: station", [] { station::Shutdown(); });  // the text hook handler before anything it reads goes
+    core::Guard("stop: radio", [] { radio::Shutdown(); });
+    core::Guard("stop: features", [] { features::Shutdown(); });  // undoes what is applied, on the script thread
     *state = nullptr, *n = 0;
     LOG_I("core stopped");
 }
 
-void Tick(uint32_t, double, bool) { script::Tick(core::Stopping()); }
-bool Script(uintptr_t thread, uint32_t) { return script::OnScript(thread, core::Stopping()); }
+// What the loader forwards from PengVIn.
+void Tick(uint32_t, double, bool) {
+    core::Guard("tick", [] { script::Tick(core::Stopping()); });
+}
+bool Script(uintptr_t thread, uint32_t) {
+    core::Guard("script tick", [&] { script::OnScript(thread, core::Stopping()); });
+    return true;  // the next ones too: the pin has to see every script
+}
+void Draw(const pengvin::Surface* s) {
+    core::Guard("overlay", [&] { overlay::Draw(s); });
+}
+bool Key(uint8_t vk, bool down, uint16_t repeats, uint8_t mods) {
+    return core::Guard("key", [&] { return overlay::OnKey(vk, down, repeats, mods); });
+}
+bool Mouse(uint8_t buttons, int32_t dx, int32_t dy, int32_t wheel) {
+    return core::Guard("mouse", [&] { return overlay::OnMouse(buttons, dx, dy, wheel); });
+}
+uint32_t Pad(uint32_t slot, bool connected, pengvin::Pad* pad) {
+    return core::Guard("controller", [&] { return overlay::OnPad(slot, connected, pad); });
+}
 
 const host::Core kCore = {host::kVersion,
                           SKYLINE_VERSION ", built " __DATE__ " " __TIME__,
                           Start,
                           Stop,
                           Tick,
-                          overlay::Draw,
-                          overlay::OnKey,
-                          overlay::OnMouse,
-                          overlay::OnPad,
+                          Draw,
+                          Key,
+                          Mouse,
+                          Pad,
                           Script,
                           overlay::Canvases};
 

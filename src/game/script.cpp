@@ -18,6 +18,7 @@ struct Task {
     std::mutex m;
     std::condition_variable cv;
     bool done = false;
+    std::string err;  // what fn threw
 };
 std::mutex g_mutex;
 std::deque<std::shared_ptr<Task>> g_queue;
@@ -33,8 +34,18 @@ std::atomic<uint64_t> g_steps{0}, g_skips{0}, g_pins{0};  // scripts run on seve
 thread_local uintptr_t g_context = 0;
 
 void RunTask(Task& t) {
-    t.fn();
+    std::string err;
+    try {
+        t.fn();
+    } catch (const std::exception& e) {
+        err = e.what()[0] ? e.what() : "exception";
+        core::Caught("queued work");
+    } catch (...) {
+        err = "exception";
+        core::Caught("queued work");
+    }
     std::lock_guard lock(t.m);
+    t.err = std::move(err);
     t.done = true;
     t.cv.notify_all();
 }
@@ -45,6 +56,12 @@ void Step(uintptr_t ctx, bool stopping) {
         g_skips.fetch_add(1, std::memory_order_relaxed);
         return;
     }
+    struct Busy {  // over on every way out, or no frame of ours would run again
+        ~Busy() {
+            g_context = 0;
+            g_busy.store(false, std::memory_order_release);
+        }
+    } busy;
     g_steps.fetch_add(1, std::memory_order_relaxed);
     g_context = ctx;
     std::deque<std::shared_ptr<Task>> work;
@@ -55,9 +72,7 @@ void Step(uintptr_t ctx, bool stopping) {
     for (auto& t : work)
         RunTask(*t);
     if (FrameFn f = g_frame.load(std::memory_order_acquire); f && !stopping)
-        f();
-    g_context = 0;
-    g_busy.store(false, std::memory_order_release);
+        core::Guard("features", f);
 }
 
 }  // namespace
@@ -84,7 +99,8 @@ bool Run(std::function<void()> fn, int timeoutMs, std::string& err) {
         err = "no game script tick within " + std::to_string(timeoutMs) + " ms (loading, paused or in a menu?); it may still run later";
         return false;
     }
-    return true;
+    err = t->err;
+    return err.empty();
 }
 
 void SetPinFilter(PinFilterFn fn) {

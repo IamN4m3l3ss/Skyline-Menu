@@ -933,9 +933,11 @@ void Scan() {
     const fs::path dir = Folder();
     fs::create_directories(dir, ec);
     std::map<std::string, fs::path> found;
-    for (const auto& de : fs::directory_iterator(dir, ec))
-        if (de.is_regular_file(ec) && de.path().extension() == ".lua")
-            found[de.path().filename().string()] = de.path();
+    for (auto it = fs::directory_iterator(dir, ec); !ec && it != fs::directory_iterator(); it.increment(ec))
+        if (std::error_code no; it->is_regular_file(no) && it->path().extension() == ".lua")
+            found[it->path().filename().string()] = it->path();
+    if (ec)
+        return;  // not read to the end: nothing says the missing ones are gone
     // gone
     for (auto it = g_scripts.begin(); it != g_scripts.end();)
         if (!found.count((*it)->name)) {

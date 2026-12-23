@@ -286,7 +286,10 @@ menu::Input Take() {
 void Start(const Source& s) {
     g_source = s;
     g_inputStop = false;
-    g_inputThread = std::thread(InputThread);
+    g_inputThread = std::thread([] {
+        while (!g_inputStop.load())
+            core::Guard("menu input", InputThread);
+    });
 }
 
 void Stop() {

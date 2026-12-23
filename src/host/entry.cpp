@@ -32,6 +32,20 @@ namespace {
 const pengvin::Host* g_pv = nullptr;
 const auto g_start = std::chrono::steady_clock::now();
 
+// Nothing may be thrown into PengVIn. The core catches its own (core::Guard).
+void LogF(int level, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
+template <class F> bool Guard(const char* where, F&& f) noexcept {
+    try {
+        f();
+        return true;
+    } catch (const std::exception& e) {
+        LogF(3, "%s: exception: %s", where, e.what());
+    } catch (...) {
+        LogF(3, "%s: exception", where);
+    }
+    return false;
+}
+
 double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::now() - g_start).count(); }
 
 // ------------------------------------------------------------------ log: PengVIn's file + the last lines for the dev tools
@@ -53,7 +67,6 @@ void Log(int level, const char* text) {
     if (g_lines.size() > 4000)
         g_lines.pop_front();
 }
-void LogF(int level, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
 void LogF(int level, const char* fmt, ...) {
     char b[1024];
     va_list a;
@@ -354,7 +367,7 @@ void Watch() {
         }
         if (go && !g_quit.load()) {
             std::lock_guard lock(g_reloadMutex);
-            ReloadLocked(why);
+            Guard("reload", [&] { ReloadLocked(why); });
         }
     }
 }
@@ -420,5 +433,6 @@ extern "C" __attribute__((visibility("default"))) bool pengvin_mod_entry(const p
     cb->mouse = OnMouse;
     cb->gamepad = OnPad;
     cb->shutdown = OnShutdown;
-    return StartCore();
+    bool ok = false;
+    return Guard("start", [&] { ok = StartCore(); }) && ok;
 }
