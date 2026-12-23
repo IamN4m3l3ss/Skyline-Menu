@@ -1256,15 +1256,18 @@ void DrawStyle(ImDrawList* dl, float w, float h, int style, const Reading& r, fl
 // Every style is drawn somewhere, then moved: the box around all it ever drew (since the style or size changed) goes
 // into the chosen corner, the same distance from the edges for all of them. The box only grows, so a moving needle or
 // a wider number never shifts the gauge.
-// The game's call banner: bottom right, measured on a 2560x1440 picture (520 x 106, 40 from the right, 35 from the bottom).
-// How far a box in its way has to go: up for a call, left for a text message (taken to be as wide; it can be higher).
+// The game's banners at the bottom right, sized with the screen's height: the call's measured on a 2560x1440 picture (520 x 106,
+// 40 from the right, 35 from the bottom), a text message's taken to be as wide and up to twice as high.
+// How far a box has to go to be clear of one: not at all if it isn't in the way, else just out of it. Up for a call (subtitles are
+// in the middle), left for a text message, unless the other way is less than a third as far.
 static ImVec2 BannerShift(float x, float y, float bw, float bh, float w, float h, int banner) {
-    const float gap = h * 0.012f, left = w - h * 0.389f - gap, top = h * 0.902f - gap;
-    if (x + bw <= left || x >= w)
+    const float gap = h * 0.012f, left = w - h * 0.389f - gap, right = w - h * 0.028f + gap, bottom = h * 0.976f + gap;
+    const float top = h * (banner == kTextBanner ? 0.828f : 0.902f) - gap;
+    if (x + bw <= left || x >= right || y + bh <= top || y >= bottom)
         return {};
-    if (banner == kTextBanner)
-        return y + bh <= h * 0.75f ? ImVec2() : ImVec2(std::max(left - bw, 0.0f) - x, 0);
-    return y + bh <= top ? ImVec2() : ImVec2(0, std::max(top - bh, 0.0f) - y);
+    const float up = y + bh - top, aside = x + bw - left;
+    const bool goUp = banner == kTextBanner ? up * 3 < aside : up <= aside * 3;
+    return goUp ? ImVec2(0, -std::min(up, std::max(y, 0.0f))) : ImVec2(-std::min(aside, std::max(x, 0.0f)), 0);
 }
 
 void PlaceSpeedo(ImDrawList* dl, int v0, float w, float h, int key, bool fit) {
@@ -1277,11 +1280,11 @@ void PlaceSpeedo(ImDrawList* dl, int v0, float w, float h, int key, bool fit) {
     const double t = Now();
     if (key != lastKey || t - lastAt > 2 || dl->VtxBuffer.Size <= v0)
         x0 = y0 = 1e9f, x1 = y1 = -1e9f, lastKey = key;
-    static float up = 0, aside = 0;  // 0 its own place, 1 above the call banner / left of the text message
+    static float call = 0, text = 0;  // 0 its own place, 1 out of that banner's way
     const int banner = g_banner.load(std::memory_order_relaxed);
     const float step = float(std::clamp(t - lastAt, 0.0, 0.1)) * 4;
-    up = std::clamp(up + (banner == kCallBanner ? step : -step), 0.0f, 1.0f);
-    aside = std::clamp(aside + (banner == kTextBanner ? step : -step), 0.0f, 1.0f);
+    call = std::clamp(call + (banner == kCallBanner ? step : -step), 0.0f, 1.0f);
+    text = std::clamp(text + (banner == kTextBanner ? step : -step), 0.0f, 1.0f);
     lastAt = t;
     for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
         const ImVec2 p = dl->VtxBuffer[i].pos;
@@ -1300,8 +1303,9 @@ void PlaceSpeedo(ImDrawList* dl, int v0, float w, float h, int key, bool fit) {
     const float bw = (x1 - x0) * s, bh = (y1 - y0) * s;
     // pixels from the left / top edge, or (negative) from the right / bottom edge; at least half of it stays on screen
     float X = std::clamp(px >= 0 ? px : w + px - bw, -bw * 0.5f, w - bw * 0.5f), Y = std::clamp(py >= 0 ? py : h + py - bh, -bh * 0.5f, h - bh * 0.5f);
-    const float dy = BannerShift(X, Y, bw, bh, w, h, kCallBanner).y, dx = BannerShift(X, Y, bw, bh, w, h, kTextBanner).x;
-    X += dx * aside * aside * (3 - 2 * aside), Y += dy * up * up * (3 - 2 * up);
+    const ImVec2 c = BannerShift(X, Y, bw, bh, w, h, kCallBanner), m = BannerShift(X, Y, bw, bh, w, h, kTextBanner);
+    const float kc = call * call * (3 - 2 * call), km = text * text * (3 - 2 * text);
+    X += c.x * kc + m.x * km, Y += c.y * kc + m.y * km;
     for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
         ImVec2& p = dl->VtxBuffer[i].pos;
         p = {X + (p.x - x0) * s, Y + (p.y - y0) * s};
