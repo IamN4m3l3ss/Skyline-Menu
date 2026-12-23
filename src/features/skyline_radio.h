@@ -33,7 +33,6 @@ void BuildRadioMenu(int page);
 // bit 0 byte [title+0x7446278] != 0, bit 1 byte [title+0xABBE2E0], bits 2+ byte [title+0xABBE2E1] << 2, bit 7 when
 // u32 [[title+0xA02D000]] == 2. 0 in normal play (checked live 22:3x). Read directly here, so it works on the radio
 // thread even if scripts stop while the pause menu is open. Which bit the pause menu / map set: logged on change.
-inline uintptr_t g_pauseBase = 0;
 
 bool GamePausedProbe();
 

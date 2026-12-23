@@ -554,16 +554,19 @@ void BuildRadioMenu(int page) {
 }
 
 bool GamePausedProbe() {
-    uintptr_t b = g_pauseBase;
-    if (!b)
+    if (static std::string why; !addr::Need({&addr::pause_flag_a, &addr::pause_flag_b, &addr::pause_flag_c, &addr::pause_mode}, why)) {
+        static bool said = false;
+        if (!std::exchange(said, true))
+            LOG_W("features: Skyline Radio keeps playing while the game is paused: %s", why.c_str());
         return false;
+    }
     uint8_t a = 0, m = 0, c = 0;
     uint64_t p = 0;
     uint32_t mode = 0;
-    if (!Rd(b + 0x7446278, a) || !Rd(b + 0xABBE2E0, m) || !Rd(b + 0xABBE2E1, c))
+    if (!Rd(addr::pause_flag_a.at, a) || !Rd(addr::pause_flag_b.at, m) || !Rd(addr::pause_flag_c.at, c))
         return false;
     unsigned flags = (a ? 1u : 0u) | (m ? 2u : 0u) | (unsigned(c) << 2 & 0xFFu);
-    if (Rd(b + 0xA02D000, p) && p && Rd(p, mode) && mode == 2)
+    if (Rd(addr::pause_mode.at, p) && p && Rd(p, mode) && mode == 2)
         flags |= 0x80;
     static unsigned last = 0;
     if (flags != last) {

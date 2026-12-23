@@ -98,6 +98,10 @@ inline Address camera_vtable{"camera_vtable"};  // the on-foot camera component
 inline Address entity_mask_bits{"entity_mask_bits"};  // who switched the mask pass on
 inline Address native_lock{"native_lock"};  // taken by every native
 inline Address no_transaction{"no_transaction"};  // u32
+inline Address pause_flag_a{"pause_flag_a"};  // u8; the four parts of _GET_PAUSE_STATE_FLAGS
+inline Address pause_flag_b{"pause_flag_b"};  // u8
+inline Address pause_flag_c{"pause_flag_c"};  // u8
+inline Address pause_mode{"pause_mode"};  // pointer to a u32
 inline Address ped_component_pool{"ped_component_pool"};
 inline Address ped_component_slots{"ped_component_slots"};
 inline Address ped_component_step{"ped_component_step"};

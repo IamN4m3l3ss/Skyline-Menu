@@ -226,7 +226,6 @@ void Init() {
     BuildMenu();
     menu::LoadValues(core::Home() / "settings" / "menu.ini");
     station::SetNameOn(g_stationName.load());
-    g_pauseBase = core::TitleBase();
     radio::SetGamePausedProbe(&GamePausedProbe);
     {  // a core reload keeps Skyline Station if it is in the wheel (the toggle is never saved, so it would start off
        // and the step would take the station out)
