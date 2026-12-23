@@ -6,6 +6,7 @@
 #include "game/addresses.h"
 #include "game/native_list.h"
 #include "game/mem.h"
+#include "game/screens.h"
 #include "game/title.h"
 #include "menu/glow.h"
 #include "menu/menu.h"
@@ -53,6 +54,7 @@ struct Reading {
 std::mutex g_mu;
 Reading g_now;
 bool g_fake = false;
+std::atomic<bool> g_phoneUp{false};  // the game's phone is on the screen
 
 double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -106,8 +108,12 @@ void SpeedoStep(Handle ped) {
     Reading r;
     // not over the cinematic camera or a cutscene (owner, 2026-12-19; checked live: cinematic camera = true)
     const bool cinematic = (N_CINEMATIC_CAM.n && CallInt(N_CINEMATIC_CAM) & 0xFF) || (N_CUTSCENE_PLAYING.n && CallInt(N_CUTSCENE_PLAYING) & 0xFF);
-    // nor over the game's d-pad wheels (radio, character, camera mode): held + 0.5 s
-    const bool wheel = core::Now() - input::DpadAt() < 0.5;
+    // nor over the game's d-pad wheels (radio, character, ...); without the screen table: while the d-pad is held + 0.5 s
+    const bool wheel = screens::Ready() ? screens::Shown(screens::kQuickSelect) : core::Now() - input::DpadAt() < 0.5;
+    g_phoneUp = screens::Shown(screens::kCellphone);
+#if SKYLINE_DEV
+    screens::LogChanges();
+#endif
     if (veh && !cinematic && !wheel) {
         static Handle last{};
         static float maxRpm = 0;
@@ -1230,6 +1236,16 @@ void DrawStyle(ImDrawList* dl, float w, float h, int style, const Reading& r, fl
 // Every style is drawn somewhere, then moved: the box around all it ever drew (since the style or size changed) goes
 // into the chosen corner, the same distance from the edges for all of them. The box only grows, so a moving needle or
 // a wider number never shifts the gauge.
+// The game's phone sits at the bottom right (its screen measured by VISE: 77.5..95 % across, 44.5..93 % down at 16:9;
+// taken as fixed to the right edge) with a case around it: how far a box in its way has to move, left if it fits
+// there, else up.
+static ImVec2 PhoneShift(float x, float y, float bw, float bh, float w, float h) {
+    const float gap = h * 0.035f, left = w - h * 0.400f - gap, right = w - h * 0.089f + gap, top = h * 0.445f - gap;
+    if (x >= right || x + bw <= left || y + bh <= top)
+        return {};
+    return left - bw >= h * 0.01f ? ImVec2(left - bw - x, 0) : ImVec2(0, top - bh - y);
+}
+
 void PlaceSpeedo(ImDrawList* dl, int v0, float w, float h, int key, bool fit) {
     static float x0, y0, x1, y1;
     static int lastKey = -1;
@@ -1240,6 +1256,8 @@ void PlaceSpeedo(ImDrawList* dl, int v0, float w, float h, int key, bool fit) {
     const double t = Now();
     if (key != lastKey || t - lastAt > 2 || dl->VtxBuffer.Size <= v0)
         x0 = y0 = 1e9f, x1 = y1 = -1e9f, lastKey = key;
+    static float aside = 0;  // 0 its own place, 1 out of the phone's way
+    aside = std::clamp(aside + float(std::clamp(t - lastAt, 0.0, 0.1)) * (g_phoneUp.load(std::memory_order_relaxed) ? 4.0f : -4.0f), 0.0f, 1.0f);
     lastAt = t;
     for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
         const ImVec2 p = dl->VtxBuffer[i].pos;
@@ -1257,8 +1275,13 @@ void PlaceSpeedo(ImDrawList* dl, int v0, float w, float h, int key, bool fit) {
     const float s = fit ? wt * std::min({320 * u / std::sqrt(bw0 * bh0), 380 * u / bh0, 560 * u / bw0}) : 1.0f;
     const float bw = (x1 - x0) * s, bh = (y1 - y0) * s;
     // pixels from the left / top edge, or (negative) from the right / bottom edge; at least half of it stays on screen
-    const float X = std::clamp(px >= 0 ? px : w + px - bw, -bw * 0.5f, w - bw * 0.5f),
-                Y = std::clamp(py >= 0 ? py : h + py - bh, -bh * 0.5f, h - bh * 0.5f);
+    float X = std::clamp(px >= 0 ? px : w + px - bw, -bw * 0.5f, w - bw * 0.5f),
+          Y = std::clamp(py >= 0 ? py : h + py - bh, -bh * 0.5f, h - bh * 0.5f);
+    if (aside > 0) {
+        const ImVec2 to = PhoneShift(X, Y, bw, bh, w, h);
+        const float k = aside * aside * (3 - 2 * aside);
+        X += to.x * k, Y += to.y * k;
+    }
     for (int i = v0; i < dl->VtxBuffer.Size; ++i) {
         ImVec2& p = dl->VtxBuffer[i].pos;
         p = {X + (p.x - x0) * s, Y + (p.y - y0) * s};
@@ -1384,7 +1407,7 @@ void DrawSpeedo(ImDrawList* dl, float w, float h) {
             g_speedo = true, g_speedoStyle = int(v[0]), g_speedoUnits = int(v[1]);
             std::lock_guard lk(g_mu);
             g_now = Reading{v[2], v[3], v[4], int(v[5]), int(v[6]), 1e18, v[7], v[8], v[9] != 0, v[10], v[4], false, 0, 1};  // maxRpm = the limiter, a turbo
-            g_fake = true;
+            g_fake = true, g_phoneUp = getenv("SKYLINE_PHONE") != nullptr;
         }
     }
     if (!g_speedo.load(std::memory_order_relaxed) || (!g_screenOk.load(std::memory_order_relaxed) && !g_fake))
