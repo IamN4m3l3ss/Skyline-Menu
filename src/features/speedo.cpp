@@ -113,7 +113,7 @@ void SpeedoStep(Handle ped) {
     // not over the cinematic camera or a cutscene (owner, 2026-12-19; checked live: cinematic camera = true)
     const bool cinematic = (N_CINEMATIC_CAM.n && CallInt(N_CINEMATIC_CAM) & 0xFF) || (N_CUTSCENE_PLAYING.n && CallInt(N_CUTSCENE_PLAYING) & 0xFF);
     // nor over the game's d-pad menus (radio / car, character, missions, camera): the state the game's own HUD steps back on
-    // (0 and 2 seen). It is 2 as well for the 8 s a text message shows (or a call's button prompt), and while dialling. So a
+    // (0 and 2 seen). It is 2 as well while a text message (8 s) or button prompts show, and while dialling. So a
     // menu is: the state went up with the d-pad held, and it still is held. Without the state (another game version): the d-pad.
     uint32_t state = 0;
     static std::string why;
@@ -125,8 +125,12 @@ void SpeedoStep(Handle ped) {
     menu = state == 2 && held && !phone && (menu || before != 2);
     before = state;
     const bool wheel = screens::Shown(screens::kQuickSelect) || (known ? menu : now - input::DpadAt() < 0.5);
-    // out of the way of the call banner (up: subtitles are in the middle) and of a text message (left)
-    const int banner = phone_call::Going() ? kCallBanner : state == 2 && !wheel && !phone ? kTextBanner : 0;
+    // out of the way of the call banner (up: subtitles are in the middle) and of a text message or button prompts (left).
+    // The state outlives a wheel by some 70 ms, and some prompts only flash: it has to last a moment without a wheel first.
+    static double clear = 0;
+    if (state != 2 || wheel || phone)
+        clear = now;
+    const int banner = phone_call::Going() ? kCallBanner : now - clear > 0.3 ? kTextBanner : 0;
     g_banner = banner ? banner : g_fakeBanner;
 #if SKYLINE_DEV
     if (static uint32_t was = 0; (state | banner << 8 | wheel << 16) != was)
