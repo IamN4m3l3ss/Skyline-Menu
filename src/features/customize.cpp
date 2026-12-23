@@ -16,7 +16,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cerrno>
 #include <climits>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -24,6 +26,8 @@
 #include <optional>
 #include <unordered_map>
 #include <vector>
+
+#include <fcntl.h>
 
 namespace features {
 namespace {
@@ -283,7 +287,8 @@ std::vector<uint32_t> FromHexes(const std::string& s, char between) {
 std::string SetsText(const Sets& sets) {
     std::string s;
     for (const auto& [slot, x] : sets)
-        s += (s.empty() ? "" : ";") + mem::Hex(slot) + ':' + mem::Hex(x.part) + ':' + Hexes(x.on, '.') + ':' + Hexes(x.off, '.');
+        if (!x.on.empty())  // a set of nothing is none
+            s += (s.empty() ? "" : ";") + mem::Hex(slot) + ':' + mem::Hex(x.part) + ':' + Hexes(x.on, '.') + ':' + Hexes(x.off, '.');
     return s;
 }
 Sets SetsFrom(const std::string& text) {
@@ -294,28 +299,76 @@ Sets SetsFrom(const std::string& text) {
     return sets;
 }
 
-// Written beside the file first, so a failed write leaves the old one.
-bool WriteText(const std::filesystem::path& file, const std::string& text) {
+// False: it is there but can't be read, so it must not be written over. No file: true, and no text.
+bool ReadFile(const std::string& file, std::string& text) {
+    text.clear();
+    FILE* f = std::fopen(file.c_str(), "rb");
+    if (!f)
+        return errno == ENOENT;
+    char b[4096];
+    for (size_t n; (n = std::fread(b, 1, sizeof b, f)) > 0;)
+        text.append(b, n);
+    const bool ok = !std::ferror(f);
+    std::fclose(f);
+    return ok;
+}
+// What a power cut can leave of a file: nothing, or zeros.
+bool Damaged(const std::string& text) { return text.empty() || text.find('\0') != std::string::npos; }
+
+// Written beside the file first, so a failed write leaves the old one; that one stays as .bak.
+// On the script thread: waiting for the disk (fsync) would stop the game, so the writing is only started before the rename.
+bool WriteText(const std::filesystem::path& file, std::string text) {
+    if (text.empty())
+        text = "\n";  // an empty file is a damaged one
     std::error_code ec;
     std::filesystem::create_directories(file.parent_path(), ec);
-    const std::filesystem::path tmp = file.string() + ".tmp";
-    {
-        std::ofstream out(tmp, std::ios::trunc);
-        out << text;
-        out.flush();
-        if (!out)
-            return false;
+    const std::string tmp = file.string() + ".tmp", bak = file.string() + ".bak";
+    FILE* f = std::fopen(tmp.c_str(), "wb");
+    if (!f)
+        return false;
+    bool ok = std::fwrite(text.data(), 1, text.size(), f) == text.size() && std::fflush(f) == 0;
+    if (ok)
+        sync_file_range(fileno(f), 0, 0, SYNC_FILE_RANGE_WRITE);
+    ok = std::fclose(f) == 0 && ok;
+    if (!ok)
+        return false;
+    if (std::string old; ReadFile(file.string(), old) && !Damaged(old)) {
+        std::filesystem::remove(bak, ec);
+        std::filesystem::create_hard_link(file, bak, ec);
+        if (ec)  // not every file system has them
+            std::filesystem::copy_file(file, bak, std::filesystem::copy_options::overwrite_existing, ec);
+        if (ec)
+            LOG_W("features: customize: couldn't keep %s: %s", bak.c_str(), ec.message().c_str());
     }
     std::filesystem::rename(tmp, file, ec);
     return !ec;
 }
 
+// The same; for a damaged file the one before it is read, if that is whole.
+bool ReadText(const std::filesystem::path& file, std::string& text) {
+    if (!ReadFile(file.string(), text))
+        return false;
+    std::error_code ec;
+    std::string bak;
+    if (!Damaged(text) || !std::filesystem::exists(file, ec) || !ReadFile(file.string() + ".bak", bak) || Damaged(bak))
+        return true;
+    LOG_W("features: customize: %s is damaged: read from its .bak", file.c_str());
+    if (!text.empty())
+        std::filesystem::copy_file(file, file.string() + ".bad", std::filesystem::copy_options::overwrite_existing, ec);
+    text = std::move(bak);
+    return true;
+}
+
 std::unordered_map<uint32_t, Sets> g_ownedSets;  // script thread: by record; "record|sets" per line
+bool g_setsUnread = false;                       // as g_savedUnread
 std::filesystem::path SetsFile() { return core::Home() / "settings" / "sets.ini"; }
 
 void LoadOwnedSets() {
-    std::ifstream in(SetsFile());
-    for (std::string l; std::getline(in, l);)
+    std::string text;
+    g_setsUnread = !ReadText(SetsFile(), text);
+    if (g_setsUnread)
+        LOG_W("features: customize: sets.ini can't be read: left as it is");
+    for (const std::string& l : Split(text, '\n'))
         if (const std::vector<std::string> f = Split(l, '|'); f.size() == 2 && FromHex(f[0]))
             g_ownedSets[FromHex(f[0])] = SetsFrom(f[1]);
 }
@@ -323,14 +376,14 @@ void KeepOwnedSets(uint32_t record, const Sets& sets) {
     const auto it = g_ownedSets.find(record);
     if (SetsText(it == g_ownedSets.end() ? Sets{} : it->second) == SetsText(sets))
         return;
-    if (sets.empty())
+    if (SetsText(sets).empty())
         g_ownedSets.erase(record);
     else
         g_ownedSets[record] = sets;
     std::string text;
     for (const auto& [r, x] : g_ownedSets)
         text += mem::Hex(r) + '|' + SetsText(x) + '\n';
-    if (!WriteText(SetsFile(), text))
+    if (g_setsUnread || !WriteText(SetsFile(), text))
         LOG_W("features: customize: couldn't write sets.ini");
 }
 
@@ -351,12 +404,14 @@ enum { kReqNone, kReqSave, kReqSpawn, kReqPutOn, kReqReplace, kReqDelete };
 std::filesystem::path CarsFile() { return core::Home() / "settings" / "cars.ini"; }
 
 void LoadCars() {
-    std::ifstream in(CarsFile());
+    std::string text;
     std::error_code ec;
     std::lock_guard lock(g_mu);
-    g_savedUnread = !in && std::filesystem::exists(CarsFile(), ec);
+    g_savedUnread = !ReadText(CarsFile(), text);
+    if (g_savedUnread)
+        LOG_W("features: customize: cars.ini can't be read: left as it is");
     int skipped = 0;
-    for (std::string l; std::getline(in, l);) {
+    for (const std::string& l : Split(text, '\n')) {
         const std::vector<std::string> f = Split(l, '|');
         SavedCar c;
         if (f.size() < 4 || (c.id = std::atoi(f[0].c_str())) <= 0 || !(c.model = FromHex(f[2]))) {
@@ -370,8 +425,8 @@ void LoadCars() {
         g_saved.push_back(std::move(c));
     }
     if (skipped) {  // the next write would drop them
-        std::filesystem::copy_file(CarsFile(), CarsFile().string() + ".bak", std::filesystem::copy_options::overwrite_existing, ec);
-        LOG_W("features: customize: %d lines of cars.ini can't be read; the file is kept as cars.ini.bak", skipped);
+        std::filesystem::copy_file(CarsFile(), CarsFile().string() + ".bad", std::filesystem::copy_options::overwrite_existing, ec);
+        LOG_W("features: customize: %d lines of cars.ini can't be read; the file is kept as cars.ini.bad", skipped);
     }
 }
 
