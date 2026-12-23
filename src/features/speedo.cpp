@@ -58,11 +58,7 @@ struct Reading {
 std::mutex g_mu;
 Reading g_now;
 bool g_fake = false;
-// What the game shows at the bottom right (0..1 of the picture; nothing: x1 = 0), and whether a call is on.
-struct InTheWay {
-    corner::Box box;
-    bool call = false;
-};
+#include "features/corner_watch.inl"
 InTheWay g_inTheWay, g_fakeInTheWay;  // under g_mu; the second: dev preview
 
 double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -130,38 +126,29 @@ void SpeedoStep(Handle ped) {
     menu = state == 2 && held && !phone && (menu || before != 2);
     before = state;
     const bool wheel = screens::Shown(screens::kQuickSelect) || (known ? menu : now - input::DpadAt() < 0.5);
-    // Out of the way of what the game shows at the bottom right: its button prompts, text messages, tips and calls. Not for one's
-    // own phone or a wheel (those show buttons there too, for a moment after it closed as well). Kept a moment, so a gap between
-    // two of them doesn't make it jump.
-    static double clear = 0, seenAt = -10, lookedAt = -10;
-    static corner::Box last;
+    // Out of the way of what the game shows at the bottom right: cards (text messages, tips, calls) and button prompts. A wheel and
+    // one's own phone show buttons there too, for a moment after they closed as well: until then the buttons count as before.
+    // Each is kept a moment, so a gap between two of them doesn't make it jump.
+    static CornerWatch watch;
     const bool call = phone_call::Going();
-    if (wheel)
-        clear = now;
-    corner::Box box;
-    if (veh && (!phone || call) && now - clear > 0.3 && now - lookedAt >= 0.05) {  // some 40 guarded reads: 20 times a second will do
-        lookedAt = now;
-        if (corner::Shown(box))
-            last = box, seenAt = now;
-    }
-#if SKYLINE_DEV
-    static double worst = 0;
-    if (const double took = core::Now() - now; took > worst * 1.5 + 20e-6)
-        worst = took, LOG_I("speedo: a look at the corner took %.0f us (HUD %s)", took * 1e6, corner::Ready() ? "found" : "not found");
-#endif
-    const bool any = now - seenAt < 0.25 && now - clear > 0.3 && (!phone || call);
+    InTheWay found;
+    if (veh)
+        found = watch.Look(now, wheel || (phone && !call), call, corner::Shown);
+    const bool any = found.box.x1 > 0;
     {
         std::lock_guard lk(g_mu);
-        g_inTheWay = any ? InTheWay{last, call} : g_fakeInTheWay;
+        g_inTheWay = any ? found : g_fakeInTheWay;
     }
 #if SKYLINE_DEV
-    static corner::Box logged;
+    static InTheWay logged;
     static uint32_t was = ~0u;
-    if (const uint32_t is = any | call << 1 | wheel << 2 | phone << 3; is != was || (any && !(last == logged))) {
-        was = is, logged = last;
-        LOG_I("speedo: %s%s%s%s", any ? "in the way" : "way clear", call ? ", call" : "", wheel ? ", menu" : "", phone ? ", phone" : "");
+    if (const uint32_t is = any | call << 1 | wheel << 2 | phone << 3 | found.call << 4; is != was || (any && !(found.box == logged.box))) {
+        was = is, logged = found;
+        const corner::Box& o = found.box;
+        LOG_I("speedo: %.1f s: %s%s%s%s%s", now, any ? "in the way" : "way clear", found.call ? " (up)" : "", call ? ", call" : "", wheel ? ", menu" : "",
+              phone ? ", phone" : "");
         if (any)
-            LOG_I("speedo: at %.0f,%.0f to %.0f,%.0f of 3840 x 2160", last.x0 * 3840, last.y0 * 2160, last.x1 * 3840, last.y1 * 2160);
+            LOG_I("speedo: at %.0f,%.0f to %.0f,%.0f of 3840 x 2160", o.x0 * 3840, o.y0 * 2160, o.x1 * 3840, o.y1 * 2160);
     }
     screens::LogChanges();
 #endif

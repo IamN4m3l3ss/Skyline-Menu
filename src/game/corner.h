@@ -10,6 +10,7 @@ struct Box {
 };
 
 bool Ready();        // the game's HUD is there; false: Shown says nothing
-bool Shown(Box& b);  // false: nothing there
+enum Kind { kButtons, kCards };
+bool Shown(Kind kind, Box& b);  // false: nothing of that kind there
 
 }  // namespace corner

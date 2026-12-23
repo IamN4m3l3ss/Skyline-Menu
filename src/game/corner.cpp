@@ -19,7 +19,7 @@ namespace {
 // Element: +0x70 parent, +0x80 u64 id, +0x118 / +0x11C size, +0x120 / +0x124 place on the canvas, +0x148 flags, +0x157 u8 opacity
 // in percent, +0x153 / +0x155 shown (title+0x2A2B0AA tests the same three); containers: +0x16C u32 children, +0x170 their list.
 constexpr uint32_t kLayers = 14, kLayerSize = 0x1350, kTop = 0x13B0;
-constexpr uint64_t kButtons = 0x3A4DFD74E8EA183F, kCards = 0x3E2D9D4B99DEB9C4;
+constexpr uint64_t kButtonsId = 0x3A4DFD74E8EA183F, kCardsId = 0x3E2D9D4B99DEB9C4;
 constexpr uint32_t kContainers[] = {0x6310470, 0x6312440, 0x631AD00, 0x63100A0};  // classes that draw nothing themselves
 constexpr int kMost = 400;                                                         // elements looked at in one go
 
@@ -84,7 +84,7 @@ struct Group {
         }
         return at && Load(at, e);
     }
-} g_groups[] = {{kButtons}, {kCards}};
+} g_groups[] = {{kButtonsId}, {kCardsId}};  // by Kind
 
 // All that is drawn below an element: texts, pictures, button icons.
 void Add(uint64_t at, const Element& e, Box& b, int depth, int& left) {
@@ -107,29 +107,27 @@ bool Ready() {
     return g_groups[0].Find(e) || g_groups[1].Find(e);
 }
 
-bool Shown(Box& out) {
-    Box b{1e9f, 1e9f, -1e9f, -1e9f};
-    float w = 0, h = 0;
-    for (Group& g : g_groups) {
-        Element e, p;
-        if (!g.Find(e))
-            continue;
-        // everything above it has to show too; the topmost is as large as the canvas
-        bool shown = true;
-        p = e;
-        for (int up = 0; up < 12 && shown; ++up) {
-            const uint64_t parent = p.At<uint64_t>(0x70);
-            if (!parent)
-                break;
-            shown = Load(parent, p) && p.Shown();
-        }
-        if (!shown || p.At<uint64_t>(0x70))
-            continue;
-        w = p.At<float>(0x118), h = p.At<float>(0x11C);
-        int left = kMost;
-        Add(g.at, e, b, 12, left);
+bool Shown(Kind kind, Box& out) {
+    Group& g = g_groups[kind];
+    Element e, p;
+    if (!g.Find(e))
+        return false;
+    // everything above it has to show too; the topmost is as large as the canvas
+    p = e;
+    for (int up = 0; up < 12; ++up) {
+        const uint64_t parent = p.At<uint64_t>(0x70);
+        if (!parent)
+            break;
+        if (!Load(parent, p) || !p.Shown())
+            return false;
     }
-    if (!(b.x1 > b.x0 && w >= 100 && h >= 100))
+    const float w = p.At<float>(0x118), h = p.At<float>(0x11C);
+    if (p.At<uint64_t>(0x70) || !(w >= 100 && h >= 100))
+        return false;
+    Box b{1e9f, 1e9f, -1e9f, -1e9f};
+    int left = kMost;
+    Add(g.at, e, b, 12, left);
+    if (!(b.x1 > b.x0))
         return false;
     out = {b.x0 / w, b.y0 / h, b.x1 / w, b.y1 / h};
     return out.x1 > 0 && out.y1 > 0 && out.x0 < 1 && out.y0 < 1;
