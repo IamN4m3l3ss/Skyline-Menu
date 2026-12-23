@@ -113,8 +113,20 @@ get them from [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) a
 
 - [VISE](https://github.com/letilav0/VISE) (MIT) and [openRAGE natives](https://github.com/openRAGE-org/gta6-natives) (CC0):
   native database, see `db/NOTICE.md`
-- Kerosene by ACDevkit (MIT): research several features follow
+- [Kerosene](https://github.com/ACDevkit/Kerosene) and [ViceHook](https://github.com/ACDevkit/vicehook) by ACDevkit (MIT):
+  research several features follow, such as vehicle spawning, outfits and money
+- [first-person-native](https://github.com/ChuangHoward902/gta6-fov-wheel) by ChuangHoward902 (MIT): the first person switch
+- [gta6master](https://github.com/oakboat/gta6master) by oakboat (MIT): the relationship and criminal profiles
+- [gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk) by KillianG (MIT) and
+  [Worldsmith](https://git.gtahub.st/WorldSmith/WorldSmithTrainerVI) (GPL-3.0): how the wallet and payments work, through
+  Kerosene's notes
+- [Save Garage](https://github.com/NotHGM/save-garage) by NotHGM (GPL-3.0): outfit and item ids, and how fitness levels are saved
+- [Custom Radio](https://github.com/Atitla/pengvin-custom-radio) by Atitla (GPL-3.0),
+  [Desktop Radio](https://github.com/Moosky73/desktop-radio) by Moosky73 (GPL-3.0) and Nubston Radio Manager: how a station
+  gets onto the radio wheel
 - Dear ImGui, Zydis, miniaudio, nlohmann/json, Lua, stb_image, Barlow font: licences in `third_party/`
+
+From the GPL projects Skyline uses facts only (ids, layouts, how the game behaves), no code.
 
 ## Licence
 
