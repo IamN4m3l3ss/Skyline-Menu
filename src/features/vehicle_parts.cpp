@@ -117,14 +117,14 @@ bool ReadFitted(Handle veh, Fitted& out) {
     return true;
 }
 
-// The add (title+0x3D1E560) turns a part into the parts it stands for on this vehicle and queues those: component +0x288,
-// count +0x0C, definitions from +0x10. 0 while nothing waits.
-bool ReadWaiting(Handle veh, std::vector<uint32_t>& out) {
+// The add (title+0x3D1E560) turns a part into the parts it stands for on this vehicle and queues those: component +0x288
+// (+0x290: the ones to come off), count +0x0C, definitions from +0x10. 0 while nothing waits.
+bool ReadWaiting(Handle veh, bool off, std::vector<uint32_t>& out) {
     out.clear();
     const uint64_t comp = VehMods(veh);
     uint64_t queue = 0;
     uint32_t n = 0;
-    if (!comp || !Rd(comp + 0x288, queue))
+    if (!comp || !Rd(comp + (off ? 0x290 : 0x288), queue))
         return false;
     if (!queue)
         return true;

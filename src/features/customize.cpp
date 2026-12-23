@@ -28,10 +28,11 @@ namespace {
 
 // ---- names: db/vehicle-parts.txt (Kerosene's data, MIT). Read once at the start, then only read.
 
-const char* const kGroups[] = {"Performance", "Body", "Wheels & Tires", "Paint & Wraps", "Finishes", "Lights",
-                               "Windows & Interior", "Police & Emergency", "Plates", "Other"};
+const char* const kGroups[] = {"Performance", "Body", "Wheels & Tires", "Lights", "Windows & Interior", "Police & Emergency", "Plates",
+                               "Other", "Paint", "Rims", "Paint & Wraps", "Finishes"};
 constexpr int kGroupCount = int(std::size(kGroups));
-enum { kPerformance, kBody, kWheels, kPaint, kFinishes, kLights, kInterior, kPolice, kPlates, kOther };
+// From kPaint on: the sections of the Paint page.
+enum { kPerformance, kBody, kWheels, kLights, kInterior, kPolice, kPlates, kOther, kPaint, kRimPaint, kWraps, kFinishes };
 
 // Slots the file has no name for, or a misleading one. The game's own slot name is what is hashed.
 struct OwnName {
@@ -67,9 +68,10 @@ const OwnName kOwnNames[] = {
     {"fuel_tank", kBody, "Fuel Tank"},
     {"sprocket", kBody, "Sprocket"},
     {"rims", kWheels, "Rims"},
-    {"respray_wheel_brake_caliper", kWheels, "Brake Caliper Color"},
-    {"manufacturer_paint", kPaint, "Paint"},
-    {"manufacturer_paint_type", kPaint, "Paint Finish"},
+    {"respray_wheel_brake_caliper", kRimPaint, "Brake Calipers"},
+    {"manufacturer_wheel_paint_type", kRimPaint, "Rim Finish"},
+    {"manufacturer_paint", kPaint, "Shop Color"},
+    {"manufacturer_paint_type", kPaint, "Shop Finish"},
     {"respray_ext_bumper_f", kFinishes, "Front Bumper"},
     {"respray_ext_bumper_r", kFinishes, "Rear Bumper"},
     {"respray_ext_bonnet", kFinishes, "Hood"},
@@ -97,6 +99,11 @@ struct OwnHash {
     const char* label;
 };
 const OwnHash kOwnHashes[] = {
+    {0xE3BFB1AC, kRimPaint, "Rim Color"},
+    {0x9377C44B, kRimPaint, "Rim Paint Layout"},
+    {0xD2D6ADDC, kFinishes, "All Trim"},
+    {0x805D8F10, kWraps, "Livery"},
+    {0x46268FEE, kWraps, "Second Livery"},
     {0xDBA01671, kLights, "Headlight Bulbs"},
     {0xD0FABDA3, kLights, "Headlight Tint (Special)"},
     {0x07E6C5F6, kInterior, "Interior Material"},
@@ -163,6 +170,23 @@ void LoadNames() {
         LOG_I("features: customize: %zu slot names, %zu part names", g_slotNames.size(), g_partNames.size());
 }
 
+// The order on a page; a slot that isn't here comes after these, by name.
+const char* const kOrder[] = {
+    "Engine", "Transmission", "Induction", "Nitrous / Boost", "Air Intakes", "Suspension & Stance",
+    "Front Bumper", "Rear Bumper", "Splitter", "Canards", "Side Skirts", "Skirt Splitters", "Side Steps", "Diffuser", "Hood",
+    "Hood Catches", "Grille", "Fenders", "Mirrors", "Roof", "Roof Scoop", "Roof Spoiler", "Roof Rack", "Spoiler", "Trunk", "Exhaust",
+    "Exhaust Flames",
+    "Rims", "Tires", "Tires (Rear)",
+    "Headlights", "Headlight Bulbs", "Headlight Tint", "Headlight Tint (Special)", "Tail Light Tint",
+    "Window Tint", "Window Tint (Special)", "Interior Colorway", "Interior Layout", "Interior Material", "Interior Material Layout",
+    "Interior Trim", "Stitching", "Seats", "Steering Wheel", "Shifter", "Roll Cage",
+    "Plate Design", "Plate Frame", "Plate Position", "Plate Text", "Plate Style",
+    "Shop Color", "Shop Finish", "Rim Color", "Rim Finish", "Rim Paint Layout", "Brake Calipers", "Livery", "Second Livery", "Sun Strip",
+    "All Trim"};
+size_t Order(const std::string& label) {
+    return size_t(std::find_if(std::begin(kOrder), std::end(kOrder), [&](const char* o) { return label == o; }) - std::begin(kOrder));
+}
+
 std::string SlotLabel(uint32_t slot) {
     auto it = g_slotNames.find(slot);
     return it != g_slotNames.end() ? it->second.name : "Slot " + mem::Hex(slot);
@@ -199,6 +223,7 @@ struct Fit {
 };
 std::mutex g_fitMu;
 std::vector<Fit> g_fits;
+std::vector<Fit> g_queue;  // script thread
 
 // Paint colours, one per paint slot; the picker changes them, the step fits the nearest of the game's paints.
 struct PaintSlot {
@@ -401,13 +426,20 @@ void ReadCar(Handle ped) {
                 m.now = set->second.part;
             if (!SoldParts(veh, s, m.parts) || m.parts.empty())
                 continue;
+            if (!g_slotNames.count(s) && std::none_of(m.parts.begin(), m.parts.end(), [](uint32_t p) { return g_partNames.count(p); }))
+                continue;  // neither it nor its parts have a name
             parts += m.parts.size();
             car.slots.push_back(std::move(m));
         }
+        std::sort(car.slots.begin(), car.slots.end(), [](const Slot& a, const Slot& b) {
+            const std::string x = SlotLabel(a.hash), y = SlotLabel(b.hash);
+            const size_t i = Order(x), j = Order(y);
+            return i != j ? i < j : x < y;
+        });
         for (PaintSlot& p : g_paint) {
             uint32_t rgb = 0;
-            const bool has = std::find(slots.begin(), slots.end(), p.slot) != slots.end();
-            if (has && PaintOf(InSlot(veh, p.slot), rgb))
+            const bool has = PaintOf(InSlot(veh, p.slot), rgb);  // empty: the car has no such colour, and takes none
+            if (has)
                 p.colour.v = 0xFF000000u | rgb;
             p.last = p.colour.get();
             p.has = has;
@@ -420,14 +452,14 @@ void ReadCar(Handle ped) {
     g_car = std::move(car);
 }
 
-// What is in the slot off, the new part on; the game does it a little later, so the car is read back after half a second
-// (and again, for up to three).
+// What is in the slot off, the new part on; the game does it a little later, so the car is read back, for up to 3 seconds.
 struct Check {
     Handle veh;
     uint32_t slot, part;
     double at, last;
     int batch;
-    std::vector<uint32_t> before, brings;  // the parts on the car before, and what the game made of this one
+    bool set = false;                            // the game made other parts of it
+    std::vector<uint32_t> before, brings, goes;  // the car without this part, what is to come on, what is to come off
 };
 std::vector<Check> g_checks;
 struct Batch {
@@ -439,34 +471,50 @@ void Changed(Handle veh, double wait) { Knows(veh).saveAt = core::Now() + wait; 
 
 bool In(const std::vector<uint32_t>& v, uint32_t x) { return std::find(v.begin(), v.end(), x) != v.end(); }
 
-void QueueRestore(Handle veh, std::vector<uint32_t> want, const std::string& what, double wait, Fit then = {});
+uint32_t SlotOf(uint32_t part) { return uint32_t(CallInt(N_MOD_ITEM_SLOT, Args().i(int64_t(part)))); }
 
 void FitPart(Handle veh, uint32_t slot, uint32_t part, int batch = 0) {
+    auto off = [&](uint32_t p) { Call(N_REMOVE_MOD_ITEM, Args().h(veh).i(int64_t(p))); };
+    auto on = [&](uint32_t p) { Call(N_ADD_MOD_ITEM, Args().h(veh).i(int64_t(p))); };
     Known& k = Knows(veh);
-    Check c{veh, slot, part, core::Now() + 0.5, core::Now() + 3, batch, {}, {}};
+    Check c{veh, slot, part, core::Now() + 0.15, core::Now() + 3, batch, false, {}, {}, {}};
     Fitted f;
     if (ReadFitted(veh, f))
         c.before = f.parts;
-    if (auto it = k.sets.find(slot); it != k.sets.end()) {  // a set: all of it off first, then the new one
-        std::erase_if(c.before, [&](uint32_t p) { return In(it->second.on, p); });
-        for (uint32_t p : it->second.off) {  // back where they were, unless another part sits there by now
-            const uint32_t cur = InSlot(veh, uint32_t(CallInt(N_MOD_ITEM_SLOT, Args().i(int64_t(p)))));
-            if (!In(c.before, p) && (!cur || In(it->second.on, cur)))
-                c.before.push_back(p);
-        }
+    std::vector<uint32_t> waited, back;
+    Set old;
+    if (auto it = k.sets.find(slot); it != k.sets.end()) {
+        old = std::move(it->second);
         k.sets.erase(it);
-        return QueueRestore(veh, c.before, "", 0, {slot, part});
-    }
-    if (const uint32_t cur = InSlot(veh, slot); cur && cur != part)
-        Call(N_REMOVE_MOD_ITEM, Args().h(veh).i(int64_t(cur)));
-    if (part) {
-        std::vector<uint32_t> waited;
-        const bool read = ReadWaiting(veh, waited);
-        Call(N_ADD_MOD_ITEM, Args().h(veh).i(int64_t(part)));
-        if (read && ReadWaiting(veh, c.brings))
-            std::erase_if(c.brings, [&](uint32_t p) { return In(waited, p); });
-    }
-    std::erase_if(g_checks, [&](const Check& o) { return o.veh == veh && o.slot == slot && !o.batch; });
+        for (uint32_t p : old.off)  // what made way for it returns, unless another part sits there by now
+            if (const uint32_t cur = InSlot(veh, SlotOf(p)); !In(c.before, p) && (!cur || In(old.on, cur)))
+                back.push_back(p);
+        std::erase_if(old.on, [&](uint32_t p) { return !In(f.parts, p); });
+        std::erase_if(c.before, [&](uint32_t p) { return In(old.on, p); });
+        c.before.insert(c.before.end(), back.begin(), back.end());
+        for (uint32_t p : old.on)
+            off(p);
+    } else if (const uint32_t cur = InSlot(veh, slot); cur && cur != part)
+        off(cur);
+    const bool read = ReadWaiting(veh, false, waited);
+    if (part)
+        on(part);
+    if (read && ReadWaiting(veh, false, c.brings))
+        std::erase_if(c.brings, [&](uint32_t p) { return In(waited, p); });
+    if (!ReadWaiting(veh, true, c.goes))
+        c.goes.clear();
+    // Two sets can share a part: adding it takes it off the list of parts to go.
+    std::vector<uint32_t> taken;
+    for (uint32_t p : c.brings)
+        taken.push_back(SlotOf(p));
+    bool shared = false;
+    for (uint32_t p : old.on)
+        if (!In(c.goes, p))
+            taken.push_back(SlotOf(p)), shared = true;
+    c.set = part && !In(c.brings, part) && (!c.brings.empty() || shared);
+    for (uint32_t p : back)
+        if (!In(taken, SlotOf(p)))
+            on(p), c.brings.push_back(p);
     g_checks.push_back(std::move(c));
     Changed(veh, 1.5);
 }
@@ -479,13 +527,16 @@ void CheckStep(double now) {
         }
         const Check c = g_checks[i];
         bool ok = false;
-        if (Exists(c.veh) && VehHasMods(c.veh)) {
+        Fitted f;
+        if (Exists(c.veh) && VehHasMods(c.veh) && ReadFitted(c.veh, f)) {
             uint32_t cur = InSlot(c.veh, c.slot);
-            ok = cur == c.part;
-            Fitted f;
-            if (!ok && !cur && !c.brings.empty() && !In(c.brings, c.part) && ReadFitted(c.veh, f) &&
-                std::all_of(c.brings.begin(), c.brings.end(), [&](uint32_t p) { return In(f.parts, p); })) {
-                ok = true;
+            ok = std::all_of(c.brings.begin(), c.brings.end(), [&](uint32_t p) { return In(f.parts, p); }) &&
+                 std::none_of(c.goes.begin(), c.goes.end(), [&](uint32_t p) { return In(f.parts, p); }) && cur == (c.set ? 0 : c.part);
+            if (!ok && now < c.last) {
+                g_checks[i++].at = now + 0.1;
+                continue;
+            }
+            if (ok && c.set) {
                 cur = c.part;
                 Set s{c.part, {}, {}};
                 for (uint32_t p : f.parts)
@@ -496,10 +547,6 @@ void CheckStep(double now) {
                         s.off.push_back(p);
                 LOG_I("features: customize: %s: a set of %zu parts, %zu made way", SlotLabel(c.slot).c_str(), s.on.size(), s.off.size());
                 Knows(c.veh).sets[c.slot] = std::move(s);
-            }
-            if (!ok && now < c.last) {
-                g_checks[i++].at = now + 0.25;
-                continue;
             }
             if (!ok)
                 LOG_W("features: customize: %s: wanted %s (%zu parts), the slot holds %s", SlotLabel(c.slot).c_str(),
@@ -515,8 +562,8 @@ void CheckStep(double now) {
             g_batch.ok += ok;
             if (--g_batch.left == 0)
                 menu::Notify(g_batch.what + ": " + std::to_string(g_batch.ok) + " of " + std::to_string(g_batch.total) + " parts");
-        } else if (!ok)
-            menu::Notify("The part didn't go on");
+        } else if (!ok && Exists(c.veh))
+            menu::Notify("This car doesn't take it");
         menu::Refresh();
     }
 }
@@ -565,19 +612,17 @@ void Upgrade(Handle ped) {
 struct Restore {
     Handle veh;
     std::vector<uint32_t> want;
-    std::string what;  // empty: a step on the way, not told
+    std::string what;
     double at = 0;
     int pass = 0;
-    Fit then;  // once done; slot 0 = nothing
 };
 std::vector<Restore> g_restores;
 
-void QueueRestore(Handle veh, std::vector<uint32_t> want, const std::string& what, double wait, Fit then) {
+void QueueRestore(Handle veh, std::vector<uint32_t> want, const std::string& what, double wait) {
     std::erase_if(g_restores, [&](const Restore& r) { return r.veh == veh; });
-    if (!what.empty())
-        Knows(veh).sets.clear();
+    Knows(veh).sets.clear();
     if (!want.empty())
-        g_restores.push_back({veh, std::move(want), what, core::Now() + wait, 0, then});
+        g_restores.push_back({veh, std::move(want), what, core::Now() + wait});
 }
 
 void RestoreStep(double now) {
@@ -613,18 +658,13 @@ void RestoreStep(double now) {
         }
         if (here) {
             LOG_I("features: customize: %s: %zu parts wanted, %zu too many, %zu missing after %d rounds",
-                  r.what.empty() ? "set off" : r.what.c_str(), r.want.size(), off, on, r.pass);
-            if (!r.what.empty())
-                menu::Notify(off || on ? r.what + ": " + std::to_string(off + on) + " parts differ" : r.what + ": done");
+                  r.what.c_str(), r.want.size(), off, on, r.pass);
+            menu::Notify(off || on ? r.what + ": " + std::to_string(off + on) + " parts differ" : r.what + ": done");
             if (r.pass)
                 Changed(r.veh, 0.5);
             g_read = true;
         }
-        const Handle veh = r.veh;
-        const Fit then = here ? r.then : Fit{};
         g_restores.erase(g_restores.begin() + long(i));
-        if (then.part)
-            FitPart(veh, then.slot, then.part);
     }
 }
 
@@ -779,13 +819,10 @@ bool IsPaint(uint32_t slot) {
     return std::any_of(std::begin(g_paint), std::end(g_paint), [&](const PaintSlot& p) { return p.slot == slot; });
 }
 
-void FillGroup(menu::Page& p, int slotPage) {
-    const int group = g_group;
-    p.title = kGroups[group];
-    p.items.clear();
-    std::lock_guard lock(g_mu);
+// The slots of a group; g_mu held.
+void AddSlots(menu::Page& p, int group, int slotPage) {
     for (const Slot& s : g_car.slots) {
-        if (GroupOf(s.hash) != group || s.parts.empty() || IsPaint(s.hash))
+        if (GroupOf(s.hash) != group || IsPaint(s.hash))
             continue;
         menu::Item it = Row(SlotLabel(s.hash), [h = s.hash] { g_slot = h; });
         it.kind = menu::Kind::Submenu;
@@ -793,6 +830,13 @@ void FillGroup(menu::Page& p, int slotPage) {
         it.right = [now = !s.now ? "" : s.now == s.stock && !s.Sold(s.now) ? "Factory" : PartLabel(s.now)] { return now; };
         p.items.push_back(std::move(it));
     }
+}
+
+void FillGroup(menu::Page& p, int slotPage) {
+    p.title = kGroups[g_group];
+    p.items.clear();
+    std::lock_guard lock(g_mu);
+    AddSlots(p, g_group, slotPage);
     if (p.items.empty())
         p.items.push_back(Row("Nothing here"));
 }
@@ -816,7 +860,7 @@ void FillSlot(menu::Page& p) {
         };
         // Empty only where the car came with nothing, or with something a shop put there: never without its rims.
         const int group = GroupOf(slot);
-        if (!s.stock || (s.Sold(s.stock) && (group == kPerformance || group == kBody || group == kPaint || group == kLights)))
+        if (!s.stock || (s.Sold(s.stock) && (group == kPerformance || group == kBody || group == kWraps || group == kLights)))
             add(0, "None");
         else if (!s.Sold(s.stock))
             add(s.stock, "Factory");
@@ -830,19 +874,36 @@ void FillSlot(menu::Page& p) {
         p.items.push_back(Row("Nothing here"));
 }
 
-void FillPaint(menu::Page& p) {
+void FillPaint(menu::Page& p, int slotPage) {
     p.items.clear();
     g_paintWanted = true;
+    auto divider = [&](const char* label) {
+        menu::Item it = Row(label);
+        it.kind = menu::Kind::Divider;
+        p.items.push_back(std::move(it));
+    };
+    divider("Any Color");
     if (!g_paintReady)
-        return p.items.push_back(Row("Loading paints..."));
+        p.items.push_back(Row("Loading..."));
     for (PaintSlot& s : g_paint) {
-        if (!s.has)
+        if (!s.has || !g_paintReady)
             continue;
         menu::Item it = Row(s.name);
         it.kind = menu::Kind::Colour;
         it.colour = &s.colour;
         it.noSave = true;
         p.items.push_back(std::move(it));
+    }
+    if (p.items.size() == 1)
+        p.items.clear();
+    std::lock_guard lock(g_mu);
+    constexpr const char* kSections[] = {"Shop Paint", "Rims", "Wraps & Stickers", "Finishes"};
+    for (int i = 0; i < 4; ++i) {
+        const size_t was = p.items.size();
+        divider(kSections[i]);
+        AddSlots(p, kPaint + i, slotPage);
+        if (p.items.size() == was + 1)
+            p.items.pop_back();
     }
     if (p.items.empty())
         p.items.push_back(Row("Nothing here"));
@@ -863,9 +924,9 @@ void FillCustomize(menu::Page& p, int groupPage, int paintPage) {
     paint.kind = menu::Kind::Submenu;
     paint.page = paintPage;
     p.items.push_back(std::move(paint));
-    for (int g = 0; g < kGroupCount; ++g) {
+    for (int g = 0; g < kPaint; ++g) {
         const auto n = std::count_if(g_car.slots.begin(), g_car.slots.end(),
-                                     [&](const Slot& s) { return GroupOf(s.hash) == g && !s.parts.empty() && !IsPaint(s.hash); });
+                                     [&](const Slot& s) { return GroupOf(s.hash) == g && !IsPaint(s.hash); });
         if (!n)
             continue;
         menu::Item it = Row(kGroups[g], [g] { g_group = g; });
@@ -922,7 +983,7 @@ void BuildCustomizeMenu(int page) {
     menu::SetOnEnter(top, [group, paint](menu::Page& p) { FillCustomize(p, group, paint); });
     menu::SetOnEnter(group, [slot](menu::Page& p) { FillGroup(p, slot); });
     menu::SetOnEnter(slot, FillSlot);
-    menu::SetOnEnter(paint, FillPaint);
+    menu::SetOnEnter(paint, [slot](menu::Page& p) { FillPaint(p, slot); });
 }
 
 void BuildMyCarsMenu(int page) {
@@ -963,7 +1024,13 @@ void CustomizeStep(Handle ped) {
         std::lock_guard lock(g_fitMu);
         fits.swap(g_fits);
     }
-    for (const Fit& f : fits) {
+    for (const Fit& f : fits) {  // one at a time: the last choice for a slot counts
+        std::erase_if(g_queue, [&](const Fit& q) { return q.slot == f.slot; });
+        g_queue.push_back(f);
+    }
+    while (!g_queue.empty() && g_checks.empty() && g_restores.empty()) {
+        const Fit f = g_queue.front();
+        g_queue.erase(g_queue.begin());
         Handle shown;
         {
             std::lock_guard lock(g_mu);
@@ -972,6 +1039,7 @@ void CustomizeStep(Handle ped) {
         const Handle veh = PlayerVehicle(ped);
         if (!veh || !(veh == shown) || !VehHasMods(veh)) {
             menu::Notify("Get in the vehicle you opened this for");
+            g_queue.clear();
             break;
         }
         FitPart(veh, f.slot, f.part);
