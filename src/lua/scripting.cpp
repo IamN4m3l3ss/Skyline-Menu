@@ -251,7 +251,7 @@ int CallNative(lua_State* L, int kind) {
     uint64_t slots[32] = {};
     int count = 0;
     std::vector<std::string> keep;
-    keep.reserve(16);
+    keep.reserve(32);  // one per slot: the pointers in slots must stay valid
     auto put = [&](uint64_t v) {
         if (count >= 32) {
             luaL_error(L, "more than 32 argument slots");
