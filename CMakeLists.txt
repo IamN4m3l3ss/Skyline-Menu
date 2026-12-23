@@ -26,8 +26,9 @@ file(GLOB LUA_SRC ${TP}/lua/*.c)
 list(FILTER LUA_SRC EXCLUDE REGEX "/(lua|luac|onelua)\\.c$")
 set_source_files_properties(${LUA_SRC} PROPERTIES LANGUAGE CXX)
 add_library(lualib STATIC ${LUA_SRC})
-target_compile_definitions(lualib PRIVATE LUA_USE_POSIX LUA_USE_DLOPEN)
-target_compile_options(lualib PRIVATE -w)
+# No programs and no native libraries, not even as unused code (the sandbox takes these functions away as well)
+target_compile_definitions(lualib PRIVATE LUA_USE_POSIX)
+target_compile_options(lualib PRIVATE -w -include ${S}/lua/no_programs.h)
 
 # Only the headers: the functions are found in the running game. The type is new in 1.4.346.
 find_path(VULKAN_INCLUDE vulkan/vulkan_core.h HINTS ENV VULKAN_SDK PATH_SUFFIXES include)
@@ -49,7 +50,7 @@ function(skyline_lib name)
   target_include_directories(${name} PRIVATE ${S} ${TP} ${TP}/imgui)
   target_include_directories(${name} SYSTEM PRIVATE ${VULKAN_INCLUDE})
   target_compile_definitions(${name} PRIVATE SKYLINE_DEV=$<BOOL:${SKYLINE_DEV}> IMGUI_DISABLE_DEMO_WINDOWS
-    IMGUI_DISABLE_DEBUG_TOOLS MA_NO_ENCODING MA_ENABLE_ONLY_SPECIFIC_BACKENDS MA_ENABLE_PULSEAUDIO MA_ENABLE_ALSA)
+    IMGUI_DISABLE_DEBUG_TOOLS IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS MA_NO_ENCODING MA_ENABLE_ONLY_SPECIFIC_BACKENDS MA_ENABLE_PULSEAUDIO MA_ENABLE_ALSA)
   # glibc.h: older symbol versions of four maths functions, so we load on systems with an older glibc
   target_compile_options(${name} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-include ${S}/host/glibc.h> -fno-gnu-unique -O2
     $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers>)

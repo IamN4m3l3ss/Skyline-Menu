@@ -805,7 +805,10 @@ const Slot kSlots[] = {
 };
 constexpr const char* kAnchor = "radv_CmdBindShadersEXT";
 constexpr size_t kSpan = 0x400;  // the table is 95 entries; the slots are well within this of the anchor
-std::vector<std::pair<uintptr_t*, uintptr_t>> g_swapped;  // entry, what was there
+struct Swapped {
+    uintptr_t *at, orig, ours;
+};
+std::vector<Swapped> g_swapped;
 std::mutex g_hookMu;
 bool g_ready = false, g_failed = false;
 bool g_stopped = false;  // the core is going: never hook again (its script tick may still ask)
@@ -856,7 +859,7 @@ bool Hook(std::string& why) {
                 for (uintptr_t* q : {table + d, table - d})
                     if (!at && *q == g_sym[s.radv])
                         at = q;
-            g_swapped.push_back({at, *at});
+            g_swapped.push_back({at, *at, reinterpret_cast<uintptr_t>(s.ours)});
             __atomic_store_n(at, reinterpret_cast<uintptr_t>(s.ours), __ATOMIC_RELEASE);
             if (__atomic_load_n(at, __ATOMIC_ACQUIRE) != reinterpret_cast<uintptr_t>(s.ours))
                 return why = std::string("entry ") + s.radv + " did not take", false;
@@ -869,8 +872,15 @@ void Unhook() {
     if (g_swapped.empty())
         return;
     g_on = false;
-    for (auto [at, orig] : g_swapped)
-        __atomic_store_n(at, orig, __ATOMIC_SEQ_CST);  // before the counter is read, as in hooks.cpp
+    for (auto [at, orig, ours] : g_swapped) {
+        uintptr_t was = ours;
+        if (__atomic_compare_exchange_n(at, &was, orig, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))  // before the counter is read, as in hooks.cpp
+            continue;
+        LOG_W("vk: another mod changed a table entry after us%s", SKYLINE_DEV ? ": put back anyway, this core is unloaded" : ", left as it is");
+#if SKYLINE_DEV
+        __atomic_store_n(at, orig, __ATOMIC_SEQ_CST);
+#endif
+    }
     g_swapped.clear();
     for (int i = 0; i < 200 && g_inside.load(); ++i)
         std::this_thread::sleep_for(std::chrono::milliseconds(5));

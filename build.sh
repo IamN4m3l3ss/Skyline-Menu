@@ -21,6 +21,9 @@ NEW=$(objdump -T $B/out/skyline.so | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -uV 
 # What the mod catalog asks for: one exported symbol, no library that could be missing.
 [ "$(nm -D --defined-only $B/out/skyline.so | awk '{print $3}')" = pengvin_mod_entry ] || { echo "skyline.so must export pengvin_mod_entry alone" >&2; exit 1; }
 if ldd $B/out/skyline.so | grep "not found" >&2; then exit 1; fi
+if nm -D --undefined-only $B/out/skyline.so | grep -E ' (v?fork|exec[vl]p?e?|execvpe|popen|system|posix_spawnp?|socket|connect|bind|listen)(@|$)' >&2; then
+  echo "skyline.so must not start programs or open sockets" >&2; exit 1
+fi
 cp $B/out/skyline.so $M/
 sed "s/VERSION/$(sed -n 's/.*SKYLINE_VERSION "\(.*\)".*/\1/p' src/version.h)/" pkg/mod.toml.in > $M/mod.toml
 cp pkg/README.md $M/README.md  # PengVIn shows it on its Mods page

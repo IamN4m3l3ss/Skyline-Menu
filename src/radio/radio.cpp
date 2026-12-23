@@ -312,11 +312,13 @@ void Pull(float* out, size_t frames) {
 }
 
 void DeviceData(ma_device*, void* out, const void*, ma_uint32 frames) {
-    auto* f = static_cast<float*>(out);
-    if (g_toGame.load(std::memory_order_relaxed))
-        std::fill(f, f + 2 * size_t(frames), 0.0f);
-    else
-        Pull(f, frames);
+    core::Guard("sound output", [&] {
+        auto* f = static_cast<float*>(out);
+        if (g_toGame.load(std::memory_order_relaxed))
+            std::fill(f, f + 2 * size_t(frames), 0.0f);
+        else
+            Pull(f, frames);
+    });
 }
 
 // worker thread only
@@ -516,7 +518,7 @@ void ApplyPause() {
 
 void Worker() {
     core::Guard("radio", LoadLoudness);
-    g_measurer = std::thread([] { core::Guard("song loudness", Measurer); });
+    core::Guard("radio", [] { g_measurer = std::thread([] { core::Guard("song loudness", Measurer); }); });
     core::Guard("radio", ScanNow);
     std::unique_lock lk(g_mu);
     while (!g_quit) {
@@ -545,7 +547,8 @@ void Worker() {
         std::lock_guard mk(g_measureMu);  // it either waits or sees g_quit
     }
     g_measureCv.notify_one();
-    g_measurer.join();
+    if (g_measurer.joinable())
+        g_measurer.join();
     if (g_deviceOk) {
         ma_device_uninit(&g_device);  // stops its callback first
         g_deviceOk = false;

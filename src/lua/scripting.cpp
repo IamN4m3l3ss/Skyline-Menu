@@ -257,7 +257,32 @@ float Field(lua_State* L, int i, const char* k) {
     return v;
 }
 
-// ------------------------------------------------------------------ what scripts may write (sandbox.cpp)
+// ------------------------------------------------------------------ what scripts may write
+// Scripts reach the game, not the computer: they write only the game's memory and their own mem.alloc blocks, never the
+// code or data of the native libraries (PengVIn's function tables, a GOT, ours) nor the C heap or stacks.
+// For hosts before mod interface 1.6: the title image's writable, non-executable sections, from its own header.
+bool TitleData(uintptr_t a, size_t n) {
+    struct Area {
+        uintptr_t lo, hi;
+    };
+    static const std::vector<Area> areas = [] {
+        std::vector<Area> out;
+        const uintptr_t base = core::TitleBase();
+        uint32_t pe = 0, sig = 0;
+        uint16_t count = 0, optional = 0;
+        if (!mem::Rd(base + 0x3C, pe) || !mem::Rd(base + pe, sig) || sig != 0x4550 || !mem::Rd(base + pe + 6, count) || !mem::Rd(base + pe + 20, optional))
+            return out;
+        for (uint32_t i = 0; i < std::min<uint32_t>(count, 96); ++i) {
+            const uintptr_t sec = base + pe + 24 + optional + i * 40;
+            uint32_t size = 0, rva = 0, flags = 0;
+            if (mem::Rd(sec + 8, size) && mem::Rd(sec + 12, rva) && mem::Rd(sec + 36, flags) && (flags & 0x80000000) && !(flags & 0x20000000) &&
+                uint64_t(rva) + size <= core::TitleSize())
+                out.push_back({base + rva, base + rva + size});
+        }
+        return out;
+    }();
+    return std::any_of(areas.begin(), areas.end(), [&](const Area& r) { return a >= r.lo && a + n <= r.hi; });
+}
 bool MayWrite(Script* s, uintptr_t a, size_t n) {
     if (a < 0x10000 || a + n < a)
         return false;
@@ -275,7 +300,7 @@ bool MayWrite(Script* s, uintptr_t a, size_t n) {
         const uintptr_t tlo = core::TitleBase(), thi = tlo + core::TitleSize();
         return writable && (r.owner == pengvin::kRegionTitle || (r.owner == pengvin::kRegionImage && a >= tlo && a + n <= thi));
     }
-    return sandbox::GameMemory(a, n, core::TitleBase(), core::TitleSize());
+    return TitleData(a, n);
 }
 // An argument slot that can only be an address must point where a script may write, with room for what the native reads or
 // writes there: anywhere in a mem.alloc block (kArgReach more bytes follow its end), or kArgReach bytes of game memory.

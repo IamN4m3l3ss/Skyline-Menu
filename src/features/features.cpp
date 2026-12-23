@@ -265,7 +265,8 @@ void Init() {
 
 void Shutdown() {
     core::Unhook(g_fireSlot);  // the jump stays (the loader's); our handler goes before the core is unmapped
-    // Undo what is applied (a reloaded core starts with everything off), then stop ticking.
+#if SKYLINE_DEV
+    // A core reload: undo what is applied (the new core starts with everything off), then stop ticking.
     std::string err;
     bool any = MovementActive() || g_clockPaused || g_vehGodFx.on || g_vehSpeedFx.on || g_nitroFx.on || g_tp.stage == 1 || g_pv.stage != 0 ||
                !g_highlighted.empty() || g_maskPass;
@@ -299,12 +300,16 @@ void Shutdown() {
             LOG_W("features: could not turn effects off before unloading: %s", err.c_str());
     }
     MoneyRecorderStop();
+#endif
     core::Unhook(g_maskSlot);
     // Lua states are closed on the script thread (a script may be inside a native); else once ticks have stopped
     script::SetFrame(nullptr);
     script::SetPinFilter(nullptr);
-    if (!script::Run([] { lua::Shutdown(); }, 1000, err))
-        lua::Shutdown();
+#if SKYLINE_DEV
+    if (script::Run([] { lua::Shutdown(); }, 1000, err))
+        return;
+#endif
+    lua::Shutdown();  // the title is closing: PengVIn has stopped the ticks, waiting for one only uses up its time to close
 }
 
 void DrawOverlay(ImDrawList* dl, float w, float h, double now) {

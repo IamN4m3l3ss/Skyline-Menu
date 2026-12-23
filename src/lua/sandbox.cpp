@@ -6,8 +6,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <chrono>
-#include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -17,46 +15,6 @@ namespace {
 
 fs::path g_folder;  // the scripts folder. Not per thread: the game's script, and with it ours, moves between threads
 
-// Scripts reach the game, not the computer: they write only the game's memory and their own mem.alloc blocks, never the
-// code or data of the native libraries (PengVIn's function tables, a GOT, ours) nor the C heap or stacks. Game memory =
-// a writable, non-executable mapping inside the title image, or an anonymous one below kNativeFloor: the system puts native
-// libraries, thread stacks and malloc's mmap blocks at the top of the address space (0x7Fxx... with 1 TiB of ASLR room).
-struct Area {
-    uintptr_t lo, hi;
-};
-std::vector<Area> g_writable;  // script thread only (the game's memory map, last read)
-double g_writableAt = -1;
-
-void ReadAreas(uintptr_t tlo, uintptr_t thi) {
-    g_writable.clear();
-    FILE* f = fopen("/proc/self/maps", "re");
-    if (!f)
-        return;
-    
-    char line[512];
-    while (fgets(line, sizeof line, f)) {
-        unsigned long long lo = 0, hi = 0, off = 0, inode = 0;
-        char perms[8] = {}, dev[16] = {};
-        int pathAt = 0;
-        if (sscanf(line, "%llx-%llx %7s %llx %15s %llu %n", &lo, &hi, perms, &off, dev, &inode, &pathAt) < 6)
-            continue;
-        if (perms[0] != 'r' || perms[1] != 'w' || perms[2] == 'x')
-            continue;
-        const char* path = pathAt > 0 ? line + pathAt : "";
-        // anonymous, or the host's memory files for the game (memfd, named anonymous memory)
-        const bool anon = *path == '\0' || *path == '\n' || !strncmp(path, "/memfd:", 7) || !strncmp(path, "[anon:", 6);
-        const bool image = tlo && lo >= tlo && hi <= thi;
-        if (image || (anon && hi <= kNativeFloor))
-            g_writable.push_back({uintptr_t(lo), uintptr_t(hi)});
-    }
-    fclose(f);
-}
-bool InAreas(uintptr_t a, size_t n) {
-    for (const Area& r : g_writable)
-        if (a >= r.lo && a + n <= r.hi)
-            return true;
-    return false;
-}
 // Scripts get the game (natives, memory as MayWrite allows, drawing, menu) but not the computer: no programs, no files
 // outside the scripts folder, no native libraries, no precompiled bytecode (it can crash Lua itself), no environment, no
 // debug library past tracebacks, no locale or exit.
@@ -183,21 +141,6 @@ void Open(lua_State* L, const fs::path& folder) {
     lua_setfield(L, -2, "searchers");
     KeepOnly(L, {"loaded", "preload", "searchers", "config"});
     lua_pop(L, 1);
-}
-
-
-bool GameMemory(uintptr_t a, size_t n, uintptr_t titleBase, uint32_t titleSize) {
-    if (a < 0x10000 || a + n < a)
-        return false;
-    if (InAreas(a, n))
-        return true;
-    // the game maps memory as it goes: look again, at most 10 times a second
-    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    if (now - g_writableAt < 0.1)
-        return false;
-    g_writableAt = now;
-    ReadAreas(titleBase, titleBase + titleSize);
-    return InAreas(a, n);
 }
 
 }  // namespace lua::sandbox
