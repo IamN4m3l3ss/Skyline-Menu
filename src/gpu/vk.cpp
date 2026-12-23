@@ -523,7 +523,7 @@ void SetDrawState(VkCommandBuffer cb, const View& out, const VkShaderEXT pair[2]
 // ------------------------------------------------------------------ hooks
 std::atomic<int> g_inside{0};
 struct Inside {
-    Inside() { g_inside.fetch_add(1, std::memory_order_acquire); }
+    Inside() { g_inside.fetch_add(1); }
     ~Inside() { g_inside.fetch_sub(1, std::memory_order_release); }
 };
 
@@ -866,9 +866,9 @@ void Unhook() {
         return;
     g_on = false;
     for (auto [at, orig] : g_swapped)
-        __atomic_store_n(at, orig, __ATOMIC_RELEASE);
+        __atomic_store_n(at, orig, __ATOMIC_SEQ_CST);  // before the counter is read, as in hooks.cpp
     g_swapped.clear();
-    for (int i = 0; i < 200 && g_inside.load(std::memory_order_acquire); ++i)
+    for (int i = 0; i < 200 && g_inside.load(); ++i)
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     if (int n = g_inside.load())
         LOG_W("vk: %d calls still inside after unhooking", n);

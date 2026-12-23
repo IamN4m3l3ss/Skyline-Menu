@@ -139,18 +139,21 @@ bool Hooked(uintptr_t target) {
 // ------------------------------------------------------------------ the core and PengVIn's callbacks
 Loader g_loader{};
 std::atomic<const Core*> g_core{nullptr};
-std::atomic<int> g_inside{0};  // threads in a core callback
+std::atomic<int> g_inside{0};  // threads in a core callback; seq_cst here and in Quiesce, as in SetHandler (hooks.cpp)
 struct Inside {
     const Core* c;
-    Inside() : c((g_inside.fetch_add(1, std::memory_order_acquire), g_core.load(std::memory_order_acquire))) {}
+    Inside() : c((g_inside.fetch_add(1), g_core.load())) {}
     ~Inside() { g_inside.fetch_sub(1, std::memory_order_release); }
 };
 // No core callback is running or will start. False: a thread is still in one after 5 s.
 bool Quiesce() {
-    g_core.store(nullptr, std::memory_order_release);
-    for (int i = 0; g_inside.load(std::memory_order_acquire) && i < 5000; ++i)
+    g_core.store(nullptr);
+    for (int i = 0; g_inside.load(); ++i) {  // seen at 0 once is enough: who comes in later finds no core
+        if (i == 5000)
+            return false;
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    return g_inside.load(std::memory_order_acquire) == 0;
+    }
+    return true;
 }
 
 // Overlay pictures of cores that are gone (their fonts): freed in the next overlay callback, the only place PengVIn takes it.
