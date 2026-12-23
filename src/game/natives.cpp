@@ -84,8 +84,8 @@ const Native* Find(const std::string& key) {
     return &g_all.back();
 }
 
-bool Invoke(const Native& n, const uint64_t* args, int argCount, uint64_t* results) {
-    return core::Pv().natives.invoke(n.hash, args, size_t(argCount), results, 16);
+bool Invoke(const Native& n, const uint64_t* args, int argCount, Results results) {
+    return core::Pv().natives.invoke(n.hash, args, size_t(argCount), results.data(), results.size());
 }
 
 std::vector<Native> Search(const std::string& query, size_t limit, size_t& total) {

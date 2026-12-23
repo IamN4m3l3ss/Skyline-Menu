@@ -16,8 +16,7 @@
 
 namespace features {
 
-// Script thread only. r: 16 slots or null.
-bool Call(const Nat& nat, const Args& a, uint64_t* r) {
+bool Call(const Nat& nat, const Args& a, natives::Results r) {
     if (!nat.n)
         return false;
     if (nat.n->args >= 0 && nat.n->args != a.n) {
@@ -25,8 +24,11 @@ bool Call(const Nat& nat, const Args& a, uint64_t* r) {
             LOG_E("features: %s takes %d slots, the feature passed %d: not called", nat.name, nat.n->args, a.n);
         return false;
     }
-    uint64_t tmp[16];
-    return natives::Invoke(*nat.n, a.s, a.n, r ? r : tmp);
+    return natives::Invoke(*nat.n, a.s, a.n, r);
+}
+bool Call(const Nat& nat, const Args& a) {
+    uint64_t r[natives::kResults];
+    return Call(nat, a, r);
 }
 
 int CallInt(const Nat& nat, const Args& a, int dflt) {

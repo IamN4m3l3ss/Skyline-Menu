@@ -170,7 +170,7 @@ int StartCreate(uint64_t model, float x, float y, float z, float heading, const 
     Args a;
     for (uint64_t v : c)
         a.put(v);
-    uint64_t r[4] = {};
+    uint64_t r[natives::kResults] = {};
     if (!Call(N_CREATE_VEHICLE_ASYNC, a, r)) {
         why = "the create native was refused";
         return -1;
@@ -224,7 +224,7 @@ int StartGive(Handle ped, uint32_t item, uint64_t fit, std::string& why) {
     Args a;
     a.h(ped).put(0).put(0).put(item).put(1ull | (0xFFFFFFFFull << 32)).put(uint64_t(0xE4DF46D5u) << 32 /*joaat default*/)
         .put(fit).put(0).put(token);
-    uint64_t r[4] = {};
+    uint64_t r[natives::kResults] = {};
     if (!Call(N_GIVE_WEAPON, a, r)) {
         why = "the give native was refused";
         return -1;
@@ -282,7 +282,7 @@ int StartWeaponObject(uint32_t weapon, float x, float y, float z, const std::str
     for (uint64_t v : req)
         a.put(v);
     a.put(0).put(token);
-    uint64_t r[4] = {};
+    uint64_t r[natives::kResults] = {};
     if (!Call(N_CREATE_WEAPON_OBJECT, a, r)) {
         why = "the create native was refused";
         return -1;

@@ -1,6 +1,7 @@
 #pragma once
 // Calling natives from the script thread: handles, arguments, the player, positions.
 #include "game/native_list.h"
+#include "game/natives.h"
 
 #include <atomic>
 #include <bit>
@@ -37,8 +38,9 @@ struct Args {
 
 inline std::atomic<int> g_refused{0};
 
-// Script thread only. r: 16 slots or null.
-bool Call(const Nat& nat, const Args& a = {}, uint64_t* r = nullptr);
+// Script thread only. A result buffer smaller than 16 slots doesn't compile (natives::Results).
+bool Call(const Nat& nat, const Args& a, natives::Results r);
+bool Call(const Nat& nat, const Args& a = {});
 int CallInt(const Nat& nat, const Args& a = {}, int dflt = 0);
 float CallFloat(const Nat& nat, const Args& a = {}, float dflt = 0);
 Handle CallHandle(const Nat& nat, const Args& a = {});

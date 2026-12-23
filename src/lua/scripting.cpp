@@ -301,7 +301,7 @@ int CallNative(lua_State* L, int kind) {
     }
     if (n->args >= 0 && count != n->args)
         return luaL_error(L, "%s takes %d argument slots, got %d (handles and vectors take 2)", n->name.c_str(), n->args, count);
-    uint64_t r[8] = {};
+    uint64_t r[natives::kResults] = {};
     if (!natives::Invoke(*n, slots, count, r))
         return luaL_error(L, "%s was refused (not on the script thread, or natives unavailable)", n->name.c_str());
     switch (kind) {
