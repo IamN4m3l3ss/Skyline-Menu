@@ -605,7 +605,7 @@ void UpdateInner(const Input& in, float dt) {
     int n = Rows(*p);
     if (n == 0) {
         if (in.back && g_stack.size() > 1)
-            g_stack.pop_back();
+            g_stack.pop_back(), Refresh();
         else if (in.back)
             SetOpen(false);
         return;
@@ -628,6 +628,7 @@ void UpdateInner(const Input& in, float dt) {
         if (g_stack.size() > 1) {
             g_stack.pop_back();
             g_selY = -1;
+            Refresh();  // what was changed on the page above shows
         } else {
             SetOpen(false);
         }

@@ -193,7 +193,7 @@ static void SpawnFound(Handle veh, bool releaseModel = true) {
             menu::Notify("The game did not put the saved parts on the copy");
         QueueEquip(veh, g_sp.state, "personal vehicle");
     }
-    CarSpawned(veh, g_sp.mine);
+    CarSpawned(veh, g_sp.mine, g_sp.state != 0);
     if (g_sp.air) {
         g_air = AirJob{veh, g_sp.air};
         AirApply(g_air);
