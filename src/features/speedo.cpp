@@ -126,7 +126,8 @@ void SpeedoStep(Handle ped) {
     static bool menu = false;
     menu = state == 2 && held && !phone && (menu || before != 2);
     before = state;
-    const bool wheel = screens::Shown(screens::kQuickSelect) || (known ? menu : now - input::DpadAt() < 0.5);
+    // A shop's menu counts as one too (owner's picture, 2026-12-24: the gauge covered the car's stats in a customization shop).
+    const bool wheel = screens::Shown(screens::kQuickSelect) || screens::Shown(screens::kShopMenu) || (known ? menu : now - input::DpadAt() < 0.5);
     // Out of the way of what the game shows at the bottom right: cards (text messages, tips, calls) and button prompts. A wheel and
     // one's own phone show buttons there too, for a moment after they closed as well: until then the buttons count as before.
     // Each is kept a moment, so a gap between two of them doesn't make it jump.

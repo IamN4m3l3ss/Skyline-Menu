@@ -21,5 +21,6 @@ MIT License, Copyright (c) 2026 letilav0. Model hashes are recomputed and must m
 Copyright (c) 2026 letilav0.
 
 `vehicle-parts.txt` (the names of vehicle parts and of the slots they go in) is made from **Kerosene**'s
-data/vehicle_parts.txt, MIT License, Copyright (c) ACDevkit and the Kerosene contributors. How parts are fitted and
+data/vehicle_parts.txt, MIT License, Copyright (c) ACDevkit and the Kerosene contributors. Names it has only a
+number for, or none, are worked out from the game's own data. How parts are fitted and
 taken off follows Kerosene too.

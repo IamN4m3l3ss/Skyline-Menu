@@ -7,6 +7,7 @@ namespace screens {
 
 constexpr uint32_t kQuickSelect = 0x2C790E9C;  // the radio / car wheel (the other d-pad menus are no screens)
 constexpr uint32_t kCellphone = 0xC44A10D7;
+constexpr uint32_t kShopMenu = 0x4CE02008;  // a shop's menu, the car customization shops' too
 
 bool Ready();              // the table is there; false: Shown says nothing
 bool Shown(uint32_t name);

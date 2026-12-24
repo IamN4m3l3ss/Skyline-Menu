@@ -1,4 +1,4 @@
-# Vehicle mod slots and part names: Kerosene data/vehicle_parts.txt (MIT), see NOTICE.md.
+# Vehicle mod slots and part names: Kerosene data/vehicle_parts.txt (MIT), see NOTICE.md; 104 names worked out from the game's data.
 # S|slot hash|group|name   P|part hash|name
 S|1324C9DA|Performance|Engine
 S|3A25339A|Performance|Brakes
@@ -2297,7 +2297,7 @@ P|174599B4|Rim Size 1
 P|1747F0C8|Bodyshell2 Rusty Medium Overlay
 P|174812CC|Paint 31
 P|174AAF45|Flat Splitter
-P|174FF8A9|Tail Light Tint 7
+P|174FF8A9|50% Black Tint
 P|175266E7|Blue
 P|1753132B|Paint 50
 P|1753A9CA|Interior Respray 193
@@ -3597,7 +3597,7 @@ P|24D2BBC1|Rim Respray 62
 P|24D41579|Factory Wheel Layout 76
 P|24D82AF6|Performance Diffuser
 P|24DD1DB6|Retro Gray Blue
-P|24DE9186|Tail Light Tint 6
+P|24DE9186|30% Black Tint
 P|24E07678|Rim Colorway 286
 P|24E2073F|Interior Color Swatch3 100
 P|24E29FDD|Cylinder Worn Heavy Overlay
@@ -5845,7 +5845,7 @@ P|3D9F4119|Sultry Red Fade
 P|3DA2E72A|Interior Color Swatch3 1
 P|3DA870D0|Yellow LEDs
 P|3DA94667|Te-Ast Decal Frenzy 2
-P|3DA95474|Tail Light Tint 11
+P|3DA95474|Orange Tint
 P|3DB130DF|Winged Flat Spoiler
 P|3DB44AC4|Rim Industrial 15
 P|3DB4900F|Curved Skirt
@@ -6661,7 +6661,7 @@ P|463C9ADC|Trunk Mounted Wing
 P|46400EB3|Top Mounted Wing
 P|464258B3|Interior Colorway 40
 P|4642D383|Bodyshell Rusty Heavy Overlay
-P|46439B70|Tail Light Tint 5
+P|46439B70|10% Black Tint
 P|46467B20|Poly
 P|464742C8|Paint 324
 P|464ABB79|Carbon
@@ -7337,7 +7337,7 @@ P|4D9C8AF6|Interior Colorway 164
 P|4DA11FC4|Unibody Race Bucket Seats
 P|4DA498AB|Retro Roof Bars w/ Planks
 P|4DA5744C|Double Wheelie Bars
-P|4DA807BC|Headlight Tint 4
+P|4DA807BC|50% Black Tint
 P|4DA83920|Ornate
 P|4DA83A45|Damaged Windscreen
 P|4DAA5D6E|Deep Dish Snowflakes
@@ -7619,7 +7619,7 @@ P|50AF2B4F|Damaged Rear Bumper 3
 P|50AF52BE|Race Splitter
 P|50B04598|Sunshine
 P|50B23476|Competition Wing
-P|50BEE929|Tail Light Tint 12
+P|50BEE929|Purple Tint
 P|50C3D8A4|Engine Tune 56
 P|50C43A01|Tempodrache
 P|50C6DA6A|Dual Pipe Exhaust
@@ -8521,7 +8521,7 @@ P|5AE900C0|Factory Interior Config 114
 P|5AEAAAD6|Interior Colorway 78
 P|5AEB4048|Artist Ahol Sniffs Glue
 P|5AECE15C|Induction Cowl Hood
-P|5AED5F06|Factory Window Tint 9
+P|5AED5F06|5% Front, 20% Rear
 P|5AF06977|Rim Colorway 306
 P|5AF3482F|Respray Interior Material 9
 P|5AF56631|Modern Roof Bars
@@ -8991,7 +8991,7 @@ P|605D3EB9|Paint 215
 P|605F2DC6|Cerulean
 P|6062E170|Sleazy
 P|60630E58|Triple Side Facing Exhausts
-P|606434C7|Headlight Tint 1
+P|606434C7|No Tint
 P|60684D5E|Dropped Mirrors
 P|606DAB6E|Peaked Skirts
 P|606ED171|Center Caps 49
@@ -9356,7 +9356,7 @@ P|642E852B|Ducktail
 P|643001F3|Damaged Front Right Fender 3
 P|64332831|Curved Skirt
 P|6436AC7E|Mystery Paint Job
-P|643872BC|Factory Window Tint 8
+P|643872BC|5% Front, 10% Rear
 P|643ED7EF|Factory Engine Rotor Layout 16
 P|64440913|Paint 340
 P|644661BD|Rim Paint Type 22
@@ -10371,7 +10371,7 @@ P|6F04D60F|Twin Stripe
 P|6F06D3B5|Bodyshell Tarnished Heavy Overlay
 P|6F08EA54|Rim Colorway 381
 P|6F0C00E9|Side Stripe
-P|6F0C1DF1|Tail Light Tint 1
+P|6F0C1DF1|10% Black Tint
 P|6F0C9B22|Paint 84
 P|6F0D8A59|Wear 118
 P|6F0E8BBB|Reinforced Bed Wall Mounted Cage
@@ -10466,7 +10466,7 @@ P|70169C68|Interior Respray 89
 P|701B40AB|Mystery Paint Job
 P|701CDF46|Red Tint
 P|7023DEEF|Paint 299
-P|7023E483|Headlight Tint 5
+P|7023E483|70% Black Tint
 P|70283DBF|Twin Stripe Shaded
 P|702CF171|Nocturnal
 P|702EC7A7|Factory Paint Color 112
@@ -10658,7 +10658,7 @@ P|72274072|Interior Color Swatch2 81
 P|72285310|Diffuser w/ Bolted Winglets
 P|7228CA5D|Dual Square Exit Exhausts
 P|722A97C2|Ladybug
-P|7231F5B3|Headlight Tint 3
+P|7231F5B3|30% Black Tint
 P|7235C138|Curved Winged Splitter
 P|72374053|Overriders
 P|723C0E2C|Factory Wheel Layout 38
@@ -10962,7 +10962,7 @@ P|7588F61F|Laced Up Uniform Wire Tri-Wing
 P|758B3546|Absinthe
 P|758DAA04|Factory Interior Config 150
 P|758E7B4C|Bullbar Offr 01a
-P|758F0146|Tail Light Tint 8
+P|758F0146|70% Black Tint
 P|758FDAC8|Modern Roof Rack
 P|7591A50C|Grip 22
 P|75943423|Black Dragon
@@ -12383,7 +12383,7 @@ P|85C1E641|Tire Lettering 15
 P|85CB63CA|Single Bash Bar
 P|85CE53BB|Double Square Air Filter
 P|85D084F4|Drivetrain 1
-P|85D43C26|Tail Light Tint 13
+P|85D43C26|Pink Tint
 P|85D7D19D|Wheel Size +9 in
 P|85DCF760|Interior Respray 112
 P|85DFE216|Double Rear Bash Bars
@@ -13119,7 +13119,7 @@ P|8E25F22C|Concave Rally Master
 P|8E276C1B|Factory Truck Bed 17
 P|8E27C068|Factory Wheel Dependant 12
 P|8E2D1AD8|Damaged Front Right Fender 2
-P|8E3122CD|Headlight Tint 6
+P|8E3122CD|90% Black Tint
 P|8E327488|Retro Outline Gray
 P|8E38BC98|Modshop Styling Dependant 36
 P|8E3B0B01|Engine Bay Finish 63
@@ -13142,7 +13142,7 @@ P|8E55A613|Exposed Air Filter
 P|8E55F3D2|Style 73
 P|8E56EC64|Fossil
 P|8E57B635|Triangular Winged Skirts
-P|8E58ABD0|Headlight Tint 2
+P|8E58ABD0|10% Black Tint
 P|8E58C66E|Interior Colorway 119
 P|8E648173|Paint 7
 P|8E67597F|Mustard
@@ -14633,7 +14633,7 @@ P|9EDDB44C|Truck Bed 24
 P|9EE07BA1|Forgbilt Saisoku
 P|9EE2CD24|Paint 243
 P|9EE3B882|Plate Text 45
-P|9EE476B4|Tail Light Tint 10
+P|9EE476B4|Green Tint
 P|9EE65372|Interior Colormatch Stitching 40
 P|9EEAD6EF|Straight Fives
 P|9EEBA336|Restore Wings
@@ -15881,7 +15881,7 @@ P|ABE1D319|Meshed Roof Rack
 P|ABE7F9A1|Powder
 P|ABE8A044|Width 26
 P|ABED3E14|Twin Stripe Wide
-P|ABEF5466|Tail Light Tint 2
+P|ABEF5466|70% Black Tint
 P|ABF2518A|White Wall III
 P|ABF42764|Sizing: 16
 P|ABF69255|Fürst Turbofan
@@ -19312,7 +19312,7 @@ P|D18886F8|Boat Interior Respray 85
 P|D188DCFB|Width 28
 P|D1895DA5|Livery 6
 P|D18EEF78|Damaged Pickup Rear Bumper 2
-P|D191A1EE|Tail Light Tint 3
+P|D191A1EE|90% Black Tint
 P|D193CF7B|Single Bash Bar
 P|D1949CF9|Chassis Respray 25
 P|D19514CF|Siren Boat Roofbar1 1
@@ -21853,7 +21853,7 @@ P|EDFB2E07|Deep Classic Rims
 P|EDFBF684|Modshop Styling 43
 P|EDFF3906|Single Exit Pipes
 P|EE00A4FA|Modshop Styling Dependant 77
-P|EE04746F|Tail Light Tint 9
+P|EE04746F|90% Black Tint
 P|EE048885|Twin Stripe Outlined
 P|EE04EDBC|Street Skirts
 P|EE05A058|Rear Window Stickers 2
@@ -21982,7 +21982,7 @@ P|EF78C0D6|Wheel 13
 P|EF796EED|Interior Colorway 134
 P|EF7D9771|OilU Racer 1
 P|EF846BEF|Factory Window Tint 4
-P|EF849027|Tail Light Tint 4
+P|EF849027|No Tint
 P|EF84A368|Factory Paints Dependant 44
 P|EF89CB02|Admiral
 P|EF8CB6A0|Cut Drag Spoiler
@@ -23386,7 +23386,7 @@ P|FEB8B037|Rim Colorway 441
 P|FEB98E92|Livery Layer 2 1
 P|FEBAD218|Mint
 P|FEBBDA53|Factory Paint Color 28
-P|FEBCA27A|Factory Window Tint 10
+P|FEBCA27A|5% Windscreen, 20% Front, 60% Rear
 P|FEBD118E|Respray Engine Option 42
 P|FEBF844C|Factory Paint Color 36
 P|FEC04971|Rim Colorway 527
@@ -23494,3 +23494,85 @@ P|FFF74368|Rugged Bush Trekker 2
 P|FFF79C53|Paint 474
 P|FFFDFBBB|Paint 36
 P|FFFF1DFA|Stock Truck Bed
+P|00D67DC2|Alternate Litebeam Industrial Tires
+P|021786ED|Hawx Drift Tires
+P|077687CD|Rimbalzo Paddle Tires
+P|092D1E4F|Cyan, Clear Windscreen
+P|09581E69|Orange, Clear Windscreen
+P|0B3C91D3|Atomic Drag Tires
+P|0B4415EE|Chepalle Standard Tires
+P|0BABC707|Terada Sport Tires
+P|0C15EC60|Pink, Clear Windscreen
+P|0C5D3AE2|Slick Reinhart Drag Tires
+P|10A7BD99|Modern Chepalle Standard Tires
+P|10FD3448|Atomic Off-Road Paddle Tires
+P|1109B73F|Klutz Vintage Tires
+P|1703AB31|Atomic Sport Tires
+P|1DC8EC57|Atomic Off-Road Tires
+P|1FCBD937|Klutz Off-Road Tires
+P|230A69F5|5% Windscreen, 30% Front, 70% Rear
+P|29C9F59F|Baldur All Terrain Tires
+P|2F7BFDC5|Red, Clear Windscreen
+P|31D7F088|NVSpeed Off-Road Tires
+P|3DB047EE|Terada Rally Tires
+P|404B4E44|Hawx Performance Tires
+P|431D2102|Hawx Off-Road Paddle Tires
+P|43803185|Hawx Race Tires
+P|4D67A6C9|Litebeam Sport Tires
+P|54070B0A|Chepalle Race Tires
+P|587D2BD8|Green Tint
+P|5FAE6768|10% Front, 30% Rear
+P|619D791B|Pink Tint
+P|61BCFC51|Atomic Paddle Tires
+P|62805BC9|Zenshin Drift Tires
+P|67D6AD6F|BJ Muscle Tires
+P|6B67BFCE|Blue Tint
+P|6CA41845|Purple Tint
+P|7098F0A9|Chepalle Drift Tires
+P|72C68C78|10% Front, 40% Rear
+P|7E1CE896|Hawx Off-Road Sand Tires
+P|81F9C57A|Litebeam Drift Tires
+P|81FE9FD9|Alternate NVSpeed Off-Road Tires
+P|8561F20D|Hawx Paddle Tires
+P|8650B298|Modern Reinhart Drag Tires
+P|8C882242|Atomic Advanced Off-Road Tires
+P|8E3A7586|Yellow Tint
+P|9540C952|Atomic Lowrider Tires
+P|9564DF48|Rimbalzo Off-Road Sand Tires
+P|96F5029C|Baldur Vintage Tires
+P|9876B905|Purple, Clear Windscreen
+P|9A41DB25|NVSpeed Off-Road Sand Tires
+P|9B520B86|Baldur Standard Tires
+P|9BE0FD10|Cyan Tint
+P|9FD6C6C0|Rimbalzo Race Tires
+P|A1215A9B|Litebeam Standard Tires
+P|A21A8913|Rimbalzo Off-Road Paddle Tires
+P|A2283D87|Klutz Off-Road Sand Tires
+P|A541695B|Red Tint
+P|A698FEBF|Alternate Klutz Off-Road Tires
+P|A9195F2B|NVSpeed Off-Road Paddle Tires
+P|ABE45C3F|Atomic Off-Road Sand Tires
+P|AC40D128|Reinhart Drag Tires
+P|AF1A5662|Rimbalzo All Terrain Tires
+P|B175FFF3|Baldur Lowrider Tires
+P|B18450B1|Fukaru Standard Tires
+P|B8427796|Litebeam Industrial Tires
+P|BAC05AC6|Treaded Reinhart Drag Tires
+P|BF3B3C0D|Atomic Muscle Tires
+P|BFC2B2E6|Litebeam Lowrider Tires
+P|C751AFAA|Klutz Paddle Tires
+P|C7691DB4|Yellow, Clear Windscreen
+P|CE4DEF95|Zenshin Sport Tires
+P|D055FF88|Fukaru Rally Tires
+P|D47CF447|Baldur Off-Road Tires
+P|D7A2DBC6|NVSpeed All Terrain Tires
+P|DCEE56FD|Litebeam All Terrain Tires
+P|DEAB7B52|NVSpeed Paddle Tires
+P|E3E8B089|Atomic Race Tires
+P|E49390B2|50% Blue, Clear Windscreen
+P|F15F88E0|5% Windscreen, 20% Front, 50% Rear
+P|F5A49F31|Green, Clear Windscreen
+P|F6E373B3|Fukaru Drift Tires
+P|F74C3A11|Clean Sidewalled Atomic Lowrider Tires
+P|FD418471|Orange Tint
+P|FD769731|Klutz Off-Road Paddle Tires

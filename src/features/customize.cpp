@@ -32,8 +32,6 @@
 namespace features {
 namespace {
 
-constexpr bool kUntestedSaveAgain = false;  // the game's record couldn't be written, or didn't match the car: a second time
-
 // ---- names: db/vehicle-parts.txt (Kerosene's data, MIT). Read once at the start, then only read.
 
 const char* const kGroups[] = {"Performance", "Body", "Wheels & Tires", "Lights", "Windows & Interior", "Police & Emergency", "Plates",
@@ -110,6 +108,8 @@ const OwnHash kOwnHashes[] = {
     {0xE3BFB1AC, kRimPaint, "Rim Color"},
     {0x9377C44B, kRimPaint, "Rim Paint Layout"},
     {0xD2D6ADDC, kFinishes, "All Trim"},
+    {0x2D2F5CAB, kBody, "Front Tow Hook"},
+    {0x8D608FF1, kBody, "Rear Tow Hook"},
     {0x805D8F10, kWraps, "Livery"},
     {0x46268FEE, kWraps, "Second Livery"},
     {0xDBA01671, kLights, "Headlight Bulbs"},
@@ -183,7 +183,7 @@ const char* const kOrder[] = {
     "Engine", "Transmission", "Induction", "Nitrous / Boost", "Air Intakes", "Suspension & Stance",
     "Front Bumper", "Rear Bumper", "Splitter", "Canards", "Side Skirts", "Skirt Splitters", "Side Steps", "Diffuser", "Hood",
     "Hood Catches", "Grille", "Fenders", "Mirrors", "Roof", "Roof Scoop", "Roof Spoiler", "Roof Rack", "Spoiler", "Trunk", "Exhaust",
-    "Exhaust Flames",
+    "Exhaust Flames", "Front Tow Hook", "Rear Tow Hook",
     "Rims", "Tires", "Tires (Rear)",
     "Headlights", "Headlight Bulbs", "Headlight Tint", "Headlight Tint (Special)", "Tail Light Tint", "Front Neon", "Middle Neon",
     "Rear Neon",
@@ -237,6 +237,7 @@ std::vector<Fit> g_fits;   // chosen in the menu
 std::vector<Fit> g_queue;  // script thread: every change of a car, one at a time
 struct Asked {
     int what = 0, car = 0;
+    bool waits = false;  // for a change that is still to be saved
 };
 std::vector<Asked> g_asked;  // g_fitMu: what was pressed in My Cars, in order
 void Request(int what, int car = 0) {
@@ -374,10 +375,11 @@ void LoadOwnedSets() {
         if (const std::vector<std::string> f = Split(l, '|'); f.size() == 2 && FromHex(f[0]))
             g_ownedSets[FromHex(f[0])] = SetsFrom(f[1]);
 }
-void KeepOwnedSets(uint32_t record, const Sets& sets) {
+bool KeepOwnedSets(uint32_t record, const Sets& sets) {
+    static bool unwritten = false;  // the last try failed: again, even when nothing changed
     const auto it = g_ownedSets.find(record);
-    if (SetsText(it == g_ownedSets.end() ? Sets{} : it->second) == SetsText(sets))
-        return;
+    if (!unwritten && SetsText(it == g_ownedSets.end() ? Sets{} : it->second) == SetsText(sets))
+        return true;
     if (SetsText(sets).empty())
         g_ownedSets.erase(record);
     else
@@ -385,8 +387,10 @@ void KeepOwnedSets(uint32_t record, const Sets& sets) {
     std::string text;
     for (const auto& [r, x] : g_ownedSets)
         text += mem::Hex(r) + '|' + SetsText(x) + '\n';
-    if (g_setsUnread || !WriteText(SetsFile(), text))
+    unwritten = g_setsUnread || !WriteText(SetsFile(), text);
+    if (unwritten)
         LOG_W("features: customize: couldn't write sets.ini");
+    return !unwritten;
 }
 
 // ---- My Cars: settings/cars.ini, "id|name|model|part,part,...|sets" (hashes in hex)
@@ -459,10 +463,10 @@ struct Known {
     Sets sets;                                     // put on
     bool ours = false;    // Skyline's copy of a stored vehicle, plate and all: never taken for the player's own
     int saved = 0;        // its My Cars entry
+    bool mine = false;    // spawned from My Cars: saving it makes that its entry
     uint32_t record = 0;  // the game's record of it
     double saveAt = 0;    // changed: when to keep it
-    bool again = false;   // that is the second try
-    bool partial = false; // some of its parts are missing, or it couldn't be read: not kept until a restore works out
+    bool partial = false; // a restore left it without some of its parts: not kept until one works out, or the player saves it
 };
 std::vector<Known> g_known;
 
@@ -547,7 +551,8 @@ Sets ValidSets(Handle veh, const Fitted& f, Sets sets) {
     const Sets all = sets;
     std::erase_if(sets, [&](const auto& x) {
         const Set& s = x.second;
-        return InSlot(veh, x.first) || std::none_of(s.on.begin(), s.on.end(), [&](uint32_t p) { return In(f.parts, p); }) ||
+        const uint32_t cur = InSlot(veh, x.first);
+        return (cur && !In(s.on, cur)) || std::none_of(s.on.begin(), s.on.end(), [&](uint32_t p) { return In(f.parts, p); }) ||
                std::any_of(s.on.begin(), s.on.end(), [&](uint32_t p) {
                    return !In(f.parts, p) && std::none_of(all.begin(), all.end(), [&](const auto& o) { return o.first != x.first && In(o.second.off, p); });
                });
@@ -645,8 +650,11 @@ void ReadCar(Handle ped) {
     g_car = std::move(car);
 }
 
-// What is in the slot off, the new part on; the game does it a little later, so the car is read back, for up to 3 seconds.
-// If the car doesn't take it, it gets back what it had.
+// What is in the slot off, the new part on; the game does it a little later (at once, unless it has to load them), so the car
+// is read back. The game queues every part that belongs to the new one and leaves out what this car has no use for: on a
+// Carbonizzare 14 of the 21 of an engine upgrade, on other cars a trim of a seat, or a tire part of a stance. Only when nothing of it
+// goes on, the car doesn't take it and gets back what it had.
+constexpr double kFitTime = 3, kLoadTime = 15;  // seconds: for an answer; for parts that are still in the game's queue
 struct Check {
     Handle veh;
     uint32_t slot, part;
@@ -654,6 +662,7 @@ struct Check {
     int batch;
     bool set = false;                            // the game made other parts of it
     std::vector<uint32_t> before, brings, goes;  // the car without this part, what is to come on, what is to come off
+    std::vector<uint32_t> back;                  // what made way for the set before it and is to return
     std::vector<uint32_t> was;                   // the car as it was, and its sets
     Sets sets;
 };
@@ -723,11 +732,7 @@ bool Fitting(Handle veh) {
     return (ReadWaiting(veh, false, on) && !on.empty()) || (ReadWaiting(veh, true, off) && !off.empty());
 }
 
-void Changed(Handle veh, double wait) {
-    Known& k = Knows(veh);
-    k.saveAt = g_playTime + wait;
-    k.again = false;
-}
+void Changed(Handle veh, double wait) { Knows(veh).saveAt = g_playTime + wait; }
 
 // False: that is what it has.
 bool FitPart(Handle veh, uint32_t slot, uint32_t part, int batch) {
@@ -738,7 +743,7 @@ bool FitPart(Handle veh, uint32_t slot, uint32_t part, int batch) {
     const uint32_t now = InSlot(veh, slot);
     if ((it != k.sets.end() ? it->second.part : now) == part)
         return false;
-    Check c{veh, slot, part, g_playTime + 0.15, g_playTime + 3, batch, false, {}, {}, {}, {}, k.sets};
+    Check c{veh, slot, part, g_playTime + 0.15, g_playTime + kFitTime, batch, false, {}, {}, {}, {}, {}, k.sets};
     Fitted f;
     if (!ReadFitted(veh, f) || f.parts.empty())
         return false;  // nothing to go back to
@@ -789,7 +794,7 @@ bool FitPart(Handle veh, uint32_t slot, uint32_t part, int batch) {
     c.set = part && !In(c.brings, part) && (!c.brings.empty() || shared);
     for (uint32_t p : back)
         if (!In(taken, SlotOf(p)))
-            on(p), c.brings.push_back(p);
+            on(p), c.back.push_back(p);
     g_check = std::move(c);
     return true;
 }
@@ -808,11 +813,23 @@ void CheckStep(double now) {
     if (here) {
         const Check& c = *g_check;
         cur = InSlot(c.veh, c.slot);
-        ok = std::all_of(c.brings.begin(), c.brings.end(), [&](uint32_t p) { return In(f.parts, p); }) &&
-             std::none_of(c.goes.begin(), c.goes.end(), [&](uint32_t p) { return In(f.parts, p); }) && cur == (c.set ? 0 : c.part);
-        if (!ok && now < c.last) {
+        auto fitted = [&](uint32_t p) { return In(f.parts, p); };
+        // What sits in the slot itself: the part; nothing under a set, or one of the set's own parts.
+        const bool slot = c.set ? !cur || In(c.brings, cur) : cur == c.part;
+        const bool came = !c.set || c.brings.empty() || std::any_of(c.brings.begin(), c.brings.end(), fitted);
+        const bool all = std::all_of(c.brings.begin(), c.brings.end(), fitted), fitting = Fitting(c.veh);
+        ok = slot && came && std::none_of(c.goes.begin(), c.goes.end(), fitted) && std::all_of(c.back.begin(), c.back.end(), fitted);
+        // Not all of it is there yet: the game still has parts in its queue, or has only just been asked.
+        if ((!ok || !all) && now < c.last + (fitting ? kLoadTime - kFitTime : 0) && (!ok || fitting || now < c.last - kFitTime + 0.5)) {
             g_check->at = now + 0.1;
             return;
+        }
+        if (ok && !all) {
+            std::string left;
+            for (uint32_t p : c.brings)
+                if (!fitted(p))
+                    left += ' ' + mem::Hex(p);
+            LOG_I("features: customize: %s: the game left out%s", SlotLabel(c.slot).c_str(), left.c_str());
         }
     }
     const Check c = std::move(*g_check);
@@ -907,7 +924,7 @@ void RestoreStep(double now) {
         const bool here = VehHasMods(r.veh) && ReadFitted(r.veh, f);
         size_t off = 0, on = 0;
         const bool last = r.pass >= 4;
-        if (now < r.limit && (!here || Waiting(r.veh))) {
+        if ((now < r.limit && (!here || Waiting(r.veh))) || (now < r.limit + kLoadTime && here && Fitting(r.veh))) {
             r.at = now + 0.1;
             ++i;
             continue;
@@ -1029,9 +1046,7 @@ void KeepStep(double now) {
         k.saveAt = 0;
         if (!k.record && !k.saved)
             continue;
-        if (!here)
-            k.partial = true;  // what is saved stays
-        if (k.partial) {
+        if (!here || k.partial) {  // what is saved stays; the next change saves all of the car
             menu::Notify(here ? "Not saved: parts are missing" : "Not saved: the car's parts can't be read");
             continue;
         }
@@ -1042,12 +1057,9 @@ void KeepStep(double now) {
         std::string where, bad;
         if (k.record) {
             const OwnedSave s = SaveOwned(k.veh, k.record);
-            if (kUntestedSaveAgain && !s.why.empty() && !k.again) {
-                k.again = true, k.saveAt = now + 2;
-                continue;
-            }
             if (s.why.empty()) {
-                KeepOwnedSets(k.record, k.sets);
+                if (!KeepOwnedSets(k.record, k.sets))
+                    bad = "Couldn't write sets.ini";
                 where = "your garage";
             } else
                 bad = (s.changed ? "Saved to your garage, but " : "Not saved to your garage: ") + s.why;
@@ -1075,7 +1087,10 @@ void SavedStep(Handle ped) {
     {
         std::lock_guard lock(g_fitMu);
         // Spawn and Delete don't wait for a car that is being changed
-        const auto next = std::find_if(g_asked.begin(), g_asked.end(), [](const Asked& a) { return !Busy() || a.what == kReqSpawn || a.what == kReqDelete; });
+        const bool owed = std::any_of(g_known.begin(), g_known.end(), [](const Known& k) { return k.saved && k.saveAt; });
+        const auto next = std::find_if(g_asked.begin(), g_asked.end(), [&](const Asked& a) {
+            return a.what == kReqSpawn || a.what == kReqDelete || (!Busy() && !(a.waits && owed));
+        });
         if (next == g_asked.end())
             return;
         req = next->what, id = next->car;
@@ -1111,7 +1126,7 @@ void SavedStep(Handle ped) {
         return menu::Notify("Get in a vehicle");
     if (const Known& k = Knows(veh); k.saved && k.saved != id && k.saveAt) {  // its own entry gets the last change first
         std::lock_guard lock(g_fitMu);
-        g_asked.insert(g_asked.begin(), {req, id});
+        g_asked.insert(g_asked.begin(), {req, id, true});
         return;
     }
     if (req == kReqPutOn) {
@@ -1153,8 +1168,9 @@ void SavedStep(Handle ped) {
             car.name += " " + std::to_string(same + 1);
         g_saved.push_back(car);
     }
-    if (k.saved)
+    if (k.mine)
         k.saved = car.id;  // later changes go there, no longer to the entry it came from. A car from elsewhere stays free
+    k.partial = false;     // what the player saves is what the car is from here on
     menu::Notify(WriteCars() ? "Saved " + car.name : "Couldn't write cars.ini");
     menu::Refresh();
 }
@@ -1373,6 +1389,7 @@ void CarSpawned(Handle veh, int savedCar, bool copy) {
     if (!car.id)
         return;
     Knows(veh).saved = savedCar;
+    Knows(veh).mine = true;
     QueueRestore(veh, car.parts, car.sets, car.name, Why::Spawn, 0.5);  // its own parts are fitted during the first frames
 }
 
