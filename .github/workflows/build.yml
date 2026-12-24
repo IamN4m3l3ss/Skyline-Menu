@@ -1,4 +1,5 @@
-# Builds the release zip on GitHub's machine. For a tag v*: a draft release with that zip, to be published by hand.
+# Builds the release zip on GitHub's machine. For a tag v*: puts it in the release when that has no zip yet (or makes a
+# draft release), else checks that the published zip is the same.
 # The zip depends on the source and the compiler only: its SHA-256 is noted on the run.
 name: Build
 
@@ -55,10 +56,17 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: Skyline-PengVIn
-      - name: Draft release
+      - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
-          v=${GITHUB_REF_NAME#v}
-          awk -v v="$v" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" Skyline-PengVIn.zip --draft --title "Skyline $v" --notes-file notes.md
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            awk -v v="${TAG#v}" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > notes.md
+            gh release create "$TAG" Skyline-PengVIn.zip --draft --title "Skyline ${TAG#v}" --notes-file notes.md
+          elif [ -z "$(gh release view "$TAG" --json assets --jq '.assets[].name')" ]; then
+            gh release upload "$TAG" Skyline-PengVIn.zip
+          else  # never replaced, only compared
+            gh release download "$TAG" -p Skyline-PengVIn.zip -O published.zip
+            cmp published.zip Skyline-PengVIn.zip
+          fi
