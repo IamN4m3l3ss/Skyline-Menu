@@ -347,7 +347,7 @@ struct Res {
     int64_t copiedMs = 0;  // last mask copied into it; 0: none yet, nothing to draw
 } g_res;
 std::vector<Res> g_oldRes;           // of earlier mask sizes, until nothing recorded can use them any more
-Res g_noRes;                         // the size that could not be made: not tried again
+Res g_noRes;                         // the size that could not be made at usedMs: not tried again for a while
 std::mutex g_resMu;                  // the three above
 std::atomic<int> g_sinceShown{0};    // copies since the last shown frame
 
@@ -443,19 +443,19 @@ bool MakeRes(Res& r, VkDevice dev, uint32_t w, uint32_t h, std::string& why) {
 // g_res fits masks of this size, made or changed if needed (g_resMu held). The game's resolution can change while it runs;
 // a mask of another size that only turns up in between doesn't count, so the size in use must have been gone for a moment.
 bool UseRes(VkDevice dev, uint32_t w, uint32_t h, bool scene, bool make) {
-    constexpr int64_t kGoneMs = 300, kFreeMs = 5000;
+    constexpr int64_t kGoneMs = 300, kFreeMs = 5000, kRetryMs = 10000;
     const int64_t now = NowMs();
     // The output's command buffer is recorded anew for every frame, so 5 s later the card is long done with the old ones.
     std::erase_if(g_oldRes, [&](Res& o) {
         if (o.scene || now - o.usedMs < kFreeMs)
             return false;
         if (o.dev == dev)  // of a device that is gone: nothing left to free
-            LOG_I("vk: chams buffers of %ux%u freed", o.w, o.h), FreeRes(o);
+            LOG_I("vk: chams buffers of %ux%u freed", o.w, o.h), FreeRes(o), g_noRes = Res{};  // room again
         return true;
     });
     auto fits = [&](const Res& r) { return r.dev == dev && r.w == w && r.h == h; };
     if (!g_res.ok || !fits(g_res)) {
-        if (!make || fits(g_noRes) || (g_res.ok && now - g_res.usedMs < kGoneMs))
+        if (!make || (fits(g_noRes) && now - g_noRes.usedMs < kRetryMs) || (g_res.ok && now - g_res.usedMs < kGoneMs))
             return false;
         auto back = std::find_if(g_oldRes.begin(), g_oldRes.end(), fits);
         if (back == g_oldRes.end() && g_oldRes.size() >= 2)
@@ -466,9 +466,10 @@ bool UseRes(VkDevice dev, uint32_t w, uint32_t h, bool scene, bool make) {
             next = *back;
             g_oldRes.erase(back);
         } else if (!MakeRes(next, dev, w, h, why)) {
-            LOG_W("vk: chams UNAVAILABLE at %ux%u: %s", w, h, why.c_str());
+            if (!fits(g_noRes))
+                LOG_W("vk: chams UNAVAILABLE at %ux%u: %s", w, h, why.c_str());
             FreeRes(next);
-            g_noRes.dev = dev, g_noRes.w = w, g_noRes.h = h;
+            g_noRes.dev = dev, g_noRes.w = w, g_noRes.h = h, g_noRes.usedMs = now;
             return false;
         }
         if (g_res.ok)
@@ -567,7 +568,7 @@ struct Late {
 std::mutex g_lateMu;
 Late g_late;
 
-void CopyNow(VkCommandBuffer cb, VkImage image, uint32_t w, uint32_t h, int kind, bool scene);
+bool CopyNow(VkCommandBuffer cb, VkImage image, uint32_t w, uint32_t h, int kind, bool scene);  // false: nothing copied
 void Copy(VkCommandBuffer cb, VkImage image, uint32_t w, uint32_t h, int kind) {
     if (g_mode.load(std::memory_order_relaxed) == 4) {
         std::lock_guard lk(g_lateMu);
@@ -577,10 +578,10 @@ void Copy(VkCommandBuffer cb, VkImage image, uint32_t w, uint32_t h, int kind) {
     CopyNow(cb, image, w, h, kind, true);
 }
 
-void CopyNow(VkCommandBuffer cb, VkImage image, uint32_t w, uint32_t h, int kind, bool scene) {
+bool CopyNow(VkCommandBuffer cb, VkImage image, uint32_t w, uint32_t h, int kind, bool scene) {
     std::lock_guard lk(g_resMu);  // to the end: the copy goes into the resources it was made for
     if (!UseRes(At<VkDevice>(cb, kDevice), w, h, scene, g_on.load(std::memory_order_relaxed)))
-        return;
+        return false;
     FullBarrier(cb);  // the bodies' writes before our read
     const uint32_t slot = g_newest.fetch_add(1, std::memory_order_relaxed) + 1;  // newest = slot % kRing
     VkDeviceMemoryImageCopyKHR region{VK_STRUCTURE_TYPE_DEVICE_MEMORY_IMAGE_COPY_KHR};
@@ -600,6 +601,7 @@ void CopyNow(VkCommandBuffer cb, VkImage image, uint32_t w, uint32_t h, int kind
     g_sinceShown.fetch_add(1, std::memory_order_relaxed);
     if (g_copies.fetch_add(1, std::memory_order_relaxed) == 0)
         LOG_I("vk: first mask copy recorded (%ux%u)", w, h);
+    return true;
 }
 
 uint32_t Pack(const float c[3]) {
@@ -619,7 +621,8 @@ void Colour(VkCommandBuffer cb, const View& out) {
         if (!late.image || NowMs() - late.ms > 250)
             return;
         g_sinceShown.store(0, std::memory_order_relaxed);
-        CopyNow(cb, late.image, late.w, late.h, late.kind, false);
+        if (!CopyNow(cb, late.image, late.w, late.h, late.kind, false))
+            return;  // the mask we have is an older one, of another size
     }
     Res r;
     {
