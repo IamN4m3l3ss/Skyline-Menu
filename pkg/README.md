@@ -5,7 +5,7 @@
 1. Put the `skyline` folder into PengVIn's mods folder.
 2. Turn Skyline on in the launcher, on the **Mods** page.
 
-**Open the menu:** F9, or RB + D-pad right on a controller. F8 or Y on an item gives it a hotkey. You can change the open keys in Settings.
+**Open the menu:** F4, or RB + D-pad left on a controller. When another mod seems to use these too, Skyline asks you to pick others. F8 or Y on an item gives it a hotkey. You can change the open keys in Settings, Controls.
 
 **Music:** `.pengvin/data/skyline/music` in your mods folder.
 

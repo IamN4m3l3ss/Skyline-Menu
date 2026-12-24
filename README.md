@@ -2,7 +2,7 @@
 
 <p align="center">
   <b>An in-game mod menu for <a href="https://radicle.network/nodes/seed.pipapo.org/rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b">PengVIn</a>.</b><br>
-  <a href="https://github.com/IamN4m3l3ss/Skyline-Menu/releases/latest"><b>Download</b></a> · <a href="#install">Install</a> · <a href="#use">Use</a> · <a href="LUA.md">Lua scripts</a> · <a href="THEMES.md">Themes</a>
+  <a href="https://github.com/IamN4m3l3ss/Skyline-Menu/releases/latest"><b>Download</b></a> · <a href="#install">Install</a> · <a href="#use">Use</a> · <a href="LUA.md">Lua speedometers</a> · <a href="THEMES.md">Themes</a>
 </p>
 
 > Alpha: things can break between versions. Back up your saves.
@@ -25,12 +25,13 @@ the other stations, and the wheel shows the song's name and cover. MP3, FLAC and
 <img src="images/listing/Skyline-Speedometers.webp" alt="Six speedometer styles: Sport, Street, Minimal, Race Dash, Classic, Tuner" width="100%">
 
 Six styles. The rev needle uses the car's real rev limiter and shift points; turbo, nitro and fuel gauges show up when
-the car has them. Size, position, glow, shadows and every colour can be changed, and Lua scripts can add styles.
+the car has them. Size, position, glow, shadows and every colour can be changed, and you can write your own style in Lua: put a
+script in the `scripts` folder. See [LUA.md](LUA.md) and `scripts/example.lua`.
 
 ## Car customization
 
 Parts, paint, wraps, finishes, rims, tyres, stances, neon and interior: what the game's own shops sell for the car you're
-in, plus any colour from a picker. On a car you own, changes go into the game's own record of that car. Any car can be
+in, plus the closest shop paint to any colour you pick. On a car you own, changes go into the game's own record of that car. Any car can be
 saved to My Cars with all its parts and spawned whenever you like.
 
 ## Vehicles
@@ -41,14 +42,9 @@ Spawn any of 289 vehicles with a live preview. Your stored vehicles come back wi
 
 ## Make it yours
 
-<img src="images/listing/scripts-themes.jpg" alt="A Lua script next to the menu in different colours" width="100%">
+<img src="images/listing/themes.jpg" alt="The menu in three themes: Default, Midnight and Sunset" width="100%">
 
-**Lua scripts** go into the `scripts` folder and load by themselves. They can call natives, add items and pages to the
-Scripts tab, draw on screen and add speedometer styles. Lua itself is limited to files inside the scripts folder, no
-programs and no native libraries, but a script can change the game's memory: only run scripts you trust. See
-[LUA.md](LUA.md) and `scripts/example.lua`.
-
-**Themes** go into the `themes` folder and are picked in Settings: colours, a banner picture, fonts and layout.
+**Themes** go into the `themes` folder and are picked in Settings → Appearance → Theme: colours, a banner picture, fonts and layout.
 See [THEMES.md](THEMES.md).
 
 ## Every tab
@@ -68,7 +64,7 @@ See [THEMES.md](THEMES.md).
 - **World:** teleport to waypoint, saved places, back to last spot, pedestrian and traffic density, time, weather
 - **Story:** wallet and bank, Jason and Lucia's relationship, criminal profiles
 - **Radio:** Skyline Radio and Skyline Station, playlists, shuffle, EQ
-- **Settings:** hotkeys for any item and for opening the menu (keyboard or controller), menu size, position, colours
+- **Settings:** hotkeys for switches, actions and list choices, and for opening the menu (keyboard or controller), menu size, position, colours
   and themes
 
 ## Install
@@ -88,11 +84,12 @@ To update, replace the `skyline` folder. Your settings are kept.
 
 | | Keyboard | Controller |
 | --- | --- | --- |
-| Open the menu | F9 | RB + D-pad right |
+| Open the menu | F4 | RB + D-pad left |
 | Switch tabs | Q / E | LB / RB |
 | Give an item a hotkey | F8 | Y |
 
-The open keys can be changed in Settings.
+When another mod seems to use these too, Skyline asks you once to pick others or keep them. You can change them any time
+in Settings → Controls. (Up to 0.5.0 they were F9 and RB + D-pad right. Ones you picked yourself stay.)
 
 Skyline keeps its files in `.pengvin/data/skyline` in the mods folder: `music` (one folder per playlist), `scripts`,
 `themes` and `settings`. Its log is `.pengvin/logs/skyline.log`.

@@ -1,42 +1,7 @@
--- Example Skyline script. Put .lua files in skyline/scripts; they load by themselves and reload when saved.
--- Everything here is described in LUA.md.
-
-local showCoords = menu.toggle("Show Position", false)
-local size = menu.slider("Text Size", 12, 40, 2, 20)
-
-menu.action("Where Am I?", function()
-    local ped = skyline.player_ped()
-    local pos = native.vec3("ENTITY::GET_ENTITY_COORDS", ped, true)
-    skyline.notify(string.format("%.1f, %.1f, %.1f", pos.x, pos.y, pos.z))
-end)
-
--- A page of its own, opened from the Scripts tab
-local more = menu.page("Example Page")
-menu.submenu("More", more)
-more:list("Unit", { "km/h", "mph" }, 1, function(i) skyline.log("unit", i) end)
-more:action("Count To Three", function()
-    skyline.thread(function()  -- wait() only works inside a thread
-        for i = 1, 3 do
-            skyline.notify(tostring(i))
-            skyline.wait(1000)
-        end
-    end)
-end)
-
-skyline.on_tick(function()
-    if not showCoords:get() then return end
-    local ped = skyline.player_ped()
-    local pos = native.vec3("ENTITY::GET_ENTITY_COORDS", ped, true)
-    local speed = native.float("ENTITY::GET_ENTITY_SPEED", ped) * 3.6
-    draw.rect(20, 1000, 330, 56, 0x000000A0, 8)
-    draw.text(string.format("%.1f  %.1f  %.1f", pos.x, pos.y, pos.z), 32, 1006, size:get(), 0xFFFFFFFF)
-    draw.text(string.format("%.0f km/h", speed), 32, 1030, size:get() * 0.8, 0xC8A0FFFF)
-end)
-
-skyline.log("example loaded")
-
--- A speedometer style of our own: Vehicle > Speedometer Style > "Example Bar". It uses the speedometer's colours
--- (Vehicle > Speedometer > Colours, all of them with Custom), so the pickers work for it too.
+-- Example Skyline script: a speedometer style. Put .lua files in skyline/scripts; they load by themselves and reload
+-- when saved. Pick the style in Vehicle > Speedometer > Style > "Example Bar". Everything here is described in LUA.md.
+-- It uses the speedometer's colours (Vehicle > Speedometer > Colours, all of them with Custom), so the pickers work
+-- for it too.
 local function alpha(c, a) return (c & 0xFFFFFF00) | a end -- a colour with another opacity (0..255)
 local shownRpm = 0
 

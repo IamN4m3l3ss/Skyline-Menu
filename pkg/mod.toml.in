@@ -1,7 +1,7 @@
 name = "Skyline"
 version = "VERSION"
 author = "IamN4m3l3ss"
-description = "Mod menu. F9, or RB + D-pad right on a controller."
+description = "Mod menu. F4, or RB + D-pad left on a controller."
 library = "skyline.so"
 abi = "1.2"
 enabled = false
