@@ -15,12 +15,14 @@ void DrawCrosshair(ImDrawList* dl, float w, float h) {
     bool on = g_cross.load(std::memory_order_relaxed), screen = g_screenOk.load(std::memory_order_relaxed);
     bool fpOnly = g_crossFpOnly.load(std::memory_order_relaxed), fp = camera::InFirstPerson();
     int why = !on ? 0 : !screen ? 1 : fpOnly && !fp ? 2 : 3;
+#if SKYLINE_DEV
     static int lastWhy = -1;
     if (why != lastWhy) {  // owner 2026-12-14: "it's hiding itself": log every change and its reason
         static const char* text[] = {"off", "hidden (loading screen or fade)", "hidden (not first person)", "shown"};
         LOG_I("features: crosshair %s", text[why]);
         lastWhy = why;
     }
+#endif
     if (why != 3)
         return;
     float k = h / 1080.0f;  // sizes are pixels at 1080p
