@@ -88,6 +88,17 @@ void Grab(Fly& f, Handle e, Handle seated, bool noclip) {
     LOG_I("features: %s on (%s)", noclip ? "noclip" : "vehicle fly", seated || !noclip ? "vehicle" : "on foot");
 }
 
+void Landed(Fly& f) {
+    const Handle me = PlayerPed();
+    const bool god = g_god.want.load(std::memory_order_relaxed), vehGod = g_vehGod.load(std::memory_order_relaxed);
+    if (Exists(f.landEnt) && !(f.landEnt == me ? god : vehGod))
+        Invincible(f.landEnt, false);
+    if (Exists(f.landPed) && !god)
+        Invincible(f.landPed, false);
+    f.landEnt = f.landPed = {};
+    f.landUntil = 0;
+}
+
 void LetGo(Fly& f) {
     if (Exists(f.ent)) {
         if (f.noclip)
@@ -95,6 +106,8 @@ void LetGo(Fly& f) {
         Call(N_SET_HAS_GRAVITY, Args().h(f.ent).b(true));
         SetVelocity(f.ent, 0, 0, 0);
     }
+    if (f.landUntil && !(f.landEnt == f.ent && f.landPed == f.ped))
+        Landed(f);  // the one before, still falling: its protection would never be taken away
     f.landEnt = f.ent;
     f.landPed = f.ped;
     f.landUntil = g_playTime + 8.0;
@@ -104,18 +117,9 @@ void LetGo(Fly& f) {
 }
 
 void Landing(Fly& f) {
-    if (!f.landUntil)
+    if (!f.landUntil || (Exists(f.landEnt) && Is(N_IN_AIR, f.landEnt) && g_playTime < f.landUntil))
         return;
-    if (Exists(f.landEnt) && Is(N_IN_AIR, f.landEnt) && g_playTime < f.landUntil)
-        return;
-    const Handle me = PlayerPed();
-    const bool god = g_god.want.load(std::memory_order_relaxed), vehGod = g_vehGod.load(std::memory_order_relaxed);
-    if (Exists(f.landEnt) && !(f.landEnt == me ? god : vehGod))
-        Invincible(f.landEnt, false);
-    if (Exists(f.landPed) && !god)
-        Invincible(f.landPed, false);
-    f.landEnt = f.landPed = {};
-    f.landUntil = 0;
+    Landed(f);
 }
 
 void NoclipStep(Handle ped, float dt, int frame) {

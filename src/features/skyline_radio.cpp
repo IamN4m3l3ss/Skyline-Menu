@@ -371,6 +371,7 @@ void BuildRadioMenu(int page) {
     });
     int tracks = menu::AddPage("Tracks");
     menu::AddSubmenu(page, "Tracks", "", tracks).right = [] { return std::to_string(radio::Tracks().size()); };
+    menu::SetAnytime(tracks);
     menu::SetOnEnter(tracks, [](menu::Page& pg) {
         pg.items.clear();
         std::vector<std::string> full;
@@ -400,6 +401,7 @@ void BuildRadioMenu(int page) {
         std::string p = radio::Playlist();
         return p.empty() ? std::string("All Songs") : p;
     };
+    menu::SetAnytime(lists);
     menu::SetOnEnter(lists, [](menu::Page& pg) {
         pg.items.clear();
         std::string cur = radio::Playlist();
@@ -495,6 +497,7 @@ void BuildRadioMenu(int page) {
     };
     int looks = menu::AddPage("Sound Presets");
     menu::AddSubmenu(sound, "Preset", "", looks).right = lookName;
+    menu::SetAnytime(looks);
     menu::SetOnEnter(looks, [lookName](menu::Page& pg) {
         pg.items.clear();
         const std::string cur = lookName();
@@ -520,6 +523,7 @@ void BuildRadioMenu(int page) {
     menu::AddSubmenu(sound, "AutoEQ Preset", "ParametricEQ.txt in skyline/eq", presets).right = [] {
         return g_eqPreset.empty() ? std::string("None") : g_eqPreset;
     };
+    menu::SetAnytime(presets);
     menu::SetOnEnter(presets, [](menu::Page& pg) {
         pg.items.clear();
         auto add = [&](const std::string& name) {

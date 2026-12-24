@@ -293,16 +293,16 @@ void Fire(uint32_t code) {
             }
         return false;
     };
-    for (Page& p : g_pages)
-        if (fire(p))
-            return;
-    // On a page that is only filled when it is opened (vehicles, places, songs): fill it now.
+    // On a page that is only filled when it is opened (vehicles, places, songs): filled now, what it lists may have changed.
     for (Page& p : g_pages)
         if (const std::string id = (p.key.empty() ? p.title : p.key) + "/"; p.anytime && key.rfind(id, 0) == 0) {
             Rebuild(p);
             if (fire(p))
                 return;
         }
+    for (Page& p : g_pages)
+        if (fire(p))
+            return;
     Notify(key.substr(key.rfind('/') + 1) + ": not found, open its page once or set the hotkey again");
 }
 
@@ -310,7 +310,7 @@ void LoadHotkeys(const std::filesystem::path& path) {
     g_hkPath = path;
     std::vector<std::pair<std::string, uint32_t>> v;
     if (FILE* f = fopen(path.c_str(), "rb")) {
-        char line[512];
+        char line[4096];  // a song's path is in it
         while (fgets(line, sizeof line, f)) {
             std::string s = line;
             while (!s.empty() && (s.back() == '\n' || s.back() == '\r'))
