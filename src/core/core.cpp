@@ -51,9 +51,10 @@ uint32_t ThreadId() { return uint32_t(gettid()); }
 uintptr_t TitleBase() { return g_loader->pv->titleBase; }
 uint32_t TitleSize() { return g_loader->pv->titleSize; }
 
+std::filesystem::path ModFolder() { return std::filesystem::path(std::string(Pv().modDir.data, Pv().modDir.len)); }
 std::filesystem::path Home() { return std::filesystem::path(std::string(Pv().dataDir.data, Pv().dataDir.len)); }
 std::filesystem::path Db(std::string_view name) {
-    return std::filesystem::path(std::string(Pv().modDir.data, Pv().modDir.len)) / "db" / (std::string(name) + ".json");
+    return ModFolder() / "db" / (std::string(name) + ".json");
 }
 
 void Log(int level, const char* fmt, ...) {

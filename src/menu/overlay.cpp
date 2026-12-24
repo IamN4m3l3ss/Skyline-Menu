@@ -347,6 +347,7 @@ void Shutdown() {
     input::Stop();
     std::lock_guard lock(g_mutex);
     g_on = false;
+    menu::FlushValues();
     if (g_cursorShown && core::Pv().input.setCursorVisible)  // a reloaded core must not leave the pointer on screen
         core::Pv().input.setCursorVisible(core::Pv().input.ctx, false);
     g_cursorShown = false;

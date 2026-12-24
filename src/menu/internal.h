@@ -58,6 +58,7 @@ extern std::vector<std::pair<int, Icon>> g_tabs;  // page, icon
 extern int g_hotkeysPage, g_pickerPage, g_optionsPage;
 extern bool g_pad;                                // hints: pad buttons or keys
 extern std::atomic<bool> g_open;
+extern std::atomic<bool> g_inGame;                // the loading screens are over (InGame)
 extern float g_alpha;                             // open/close fade
 extern float g_selY;                              // animated highlight position (row), -1 = jump
 
@@ -86,6 +87,7 @@ int GetI(const Item& it);
 void SetI(Item& it, int v);
 std::string KeyOf(const Page& p, const Item& it);  // "<page key>/<label>": the id in menu.ini and hotkeys.ini
 int TabIndex();
+void Rebuild(Page& p);  // runs its onEnter, keeps the selection valid
 void Changed(Item& it);
 void Step(Item& it, int dir);
 std::string ValueText(const Item& it);
@@ -121,6 +123,7 @@ uint32_t HotkeyOf(const std::string& key);
 void StartBind(Page& p, Item& it);
 void FinishBind(uint32_t result);
 void Fire(uint32_t code);
+void AskOpen();
 void SaveValues(double now);
 
 // ------------------------------------------------------------------ drawing helpers (draw.cpp)

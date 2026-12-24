@@ -77,14 +77,17 @@ std::string KeyOf(const Page& p, const Item& it) {
     return !it.key.empty() ? it.key : (p.key.empty() ? p.title : p.key) + "/" + it.label;
 }
 
+void Rebuild(Page& p) {
+    if (p.onEnter) {
+        p.onEnter(p);
+        p.selected = std::clamp(p.selected, 0, std::max(Rows(p) - 1, 0));
+    }
+    FixSelection(p);
+}
+
 namespace {
 void EnterPage(int page) {
-    Page& t = g_pages[page];
-    if (t.onEnter) {
-        t.onEnter(t);
-        t.selected = std::clamp(t.selected, 0, std::max(Rows(t) - 1, 0));
-    }
-    FixSelection(t);
+    Rebuild(g_pages[page]);
     g_selY = -1;
 }
 }  // namespace
@@ -102,7 +105,7 @@ void GoTab(int dir) {
     int n = int(g_tabs.size());
     if (n < 2 || g_stack.empty())
         return;
-    g_stack = {g_tabs[(TabIndex() + dir + n) % n].first};
+    g_stack.assign(1, g_tabs[(TabIndex() + dir + n) % n].first);
     EnterPage(g_stack.back());
 }
 }  // namespace
@@ -333,6 +336,7 @@ int AddTab(const std::string& title, Icon icon, const std::string& key) {
 }
 
 void SetOnEnter(int page, std::function<void(Page&)> fn) { g_pages.at(page).onEnter = std::move(fn); }
+void SetAnytime(int page) { g_pages.at(page).anytime = true; }
 
 Item& Add(int page, Item item) {
     auto& items = g_pages.at(page).items;
@@ -473,7 +477,7 @@ void Notify(const std::string& text) {
 }
 
 static std::vector<std::string> g_later;  // under g_toastMutex
-static std::atomic<bool> g_inGame{false};
+std::atomic<bool> g_inGame{false};
 static void Stay(const std::string& text) {  // g_toastMutex held
     g_toasts.push_front(Toast{text + "\nOpen the menu to dismiss", -1, !g_open});
 }
@@ -555,13 +559,11 @@ void SyncHover() {
 
 void Update(const Input& in, double now, float dt) {
     LoadTheme();
+    AskOpen();
     UpdateInner(in, dt);
     if (g_refresh.exchange(false)) {
-        if (Page* p = Current(); p && p->onEnter) {
-            p->onEnter(*p);
-            p->selected = std::clamp(p->selected, 0, std::max(Rows(*p) - 1, 0));
-            FixSelection(*p);
-        }
+        if (Page* p = Current(); p && p->onEnter)
+            Rebuild(*p);
     }
     SyncHover();
     SaveValues(now);

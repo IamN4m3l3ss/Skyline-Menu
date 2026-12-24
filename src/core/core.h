@@ -21,6 +21,7 @@ double Now();  // seconds since the game started Skyline
 bool Stopping();
 uint32_t ThreadId();
 
+std::filesystem::path ModFolder();               // the folder skyline.so is in
 std::filesystem::path Home();                    // Skyline's data folder: settings/, music/, scripts/, themes/
 std::filesystem::path Db(std::string_view name);  // a list that comes with Skyline: <mod folder>/db/<name>.json
 uintptr_t TitleBase();

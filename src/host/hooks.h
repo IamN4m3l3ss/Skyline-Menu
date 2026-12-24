@@ -11,6 +11,7 @@ namespace host {
 struct Slot {
     uintptr_t original = 0;  // offset 0: hook_entry.S jumps here
     uintptr_t target = 0;
+    uint64_t handle = 0;  // in the host's detour chain; 0: an older host's plain detour
     std::atomic<HookFn> fn{nullptr};
     std::atomic<void*> user{nullptr};
     std::atomic<int> inside{0};

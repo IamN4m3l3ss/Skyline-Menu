@@ -116,8 +116,8 @@ int32_t Hook(uintptr_t target, const uint8_t* expected, size_t n, const char* na
             return snprintf(err, errLen, "the title's code there isn't the expected one (another game version?)"), -1;
         pengvin::DetourDesc d{};
         d.target = target, d.detour = code, d.original = &s.original;
-        uint64_t handle = 0;
-        const uint32_t r = g_pv->detours.install(g_pv->detours.ctx, &d, &handle);
+        s.handle = 0;
+        const uint32_t r = g_pv->detours.install(g_pv->detours.ctx, &d, &s.handle);
         if (r != pengvin::kHookOk || !s.original)
             return snprintf(err, errLen, "the host refused the hook (code %u: %s)", r,
                             r == pengvin::kHookTaken ? "a mod holds this function alone" : r == pengvin::kHookBytesDiffer ? "bytes differ" : r == 3 ? "its first instructions can't be moved" : "see PengVIn's log"),
@@ -138,6 +138,21 @@ int32_t Hook(uintptr_t target, const uint8_t* expected, size_t n, const char* na
     s.name = name;
     LogF(1, "hook: %s at title+0x%llx%s", name, (unsigned long long)(target - g_pv->titleBase), pengvin::Has16(g_pv) ? " (detour chain)" : "");
     return g_slotCount++;
+}
+// The title is closing: takes our jumps out again. After the core stopped and nobody is in it.
+void RemoveHooks() {
+    std::lock_guard lock(g_hookMutex);
+    int out = 0;
+    for (int i = 0; i < g_slotCount; ++i) {
+        Slot& s = g_slots[i];
+        const bool idle = SetHandler(s, nullptr, nullptr);  // else a thread is in our handler, and comes back through the jump
+        if (idle && (s.handle ? g_pv->detours.remove(g_pv->detours.ctx, s.handle) == pengvin::kHookOk
+                              : !pengvin::Has16(g_pv) && g_pv->hooks.undetour(g_pv->hooks.ctx, s.target)))
+            ++out;
+        else
+            LogF(2, "hook: %s stays", s.name);
+    }
+    LogF(1, "hook: %d of %d taken out", out, g_slotCount);
 }
 bool SetHandlerAt(int32_t slot, HookFn fn, void* user) {
     return slot >= 0 && slot < g_slotCount && SetHandler(g_slots[slot], fn, user);
@@ -396,7 +411,8 @@ void OnShutdown(uintptr_t) {
     std::lock_guard lock(g_reloadMutex);
     if (const Core* c = g_running.core) {
         Stop(c);
-        Quiesce();
+        if (Quiesce())
+            RemoveHooks();
     }
 }
 #else
@@ -410,7 +426,8 @@ bool StartCore() {
 void OnShutdown(uintptr_t) {
     if (const Core* c = g_core.load()) {
         Stop(c);
-        Quiesce();
+        if (Quiesce())
+            RemoveHooks();
     }
 }
 #endif

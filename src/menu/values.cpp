@@ -54,6 +54,11 @@ void SaveValues(double now) {
         g_savedText = text;
 }
 
+void FlushValues() {
+    g_nextSave = 0;
+    SaveValues(0);
+}
+
 void LoadValues(const std::filesystem::path& path) {
     g_valuesPath = path;
     g_savedText.clear();

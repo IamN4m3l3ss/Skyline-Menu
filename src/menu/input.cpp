@@ -67,7 +67,7 @@ void InputThread() {
     Repeat rUp, rDown, rLeft, rRight;
     bool wasSelect = false, wasBack = false, wasToggle = false, wasBind = false;
     bool wasTabL = true, wasTabR = true, padLast = false;
-    uint16_t shoulder = 0;  // LB or RB held alone so far: switches the tab when let go (RB + D-pad left closes the menu)
+    uint16_t shoulder = 0;  // LB or RB held alone so far: switches the tab when let go (RB + a d-pad button opens and closes it)
     // hotkey capture: wait until everything is let go, then the first key, or the pad buttons held together
     int capPhase = 0;
     uint16_t capChord = 0;
@@ -80,6 +80,7 @@ void InputThread() {
         std::this_thread::sleep_for(std::chrono::milliseconds(8));
         double now = core::Now();
         g_source.poll(now);
+        menu::ScanMods();
         bool focus = g_source.focused();
         auto key = [&](int vk) { return focus && g_source.key(vk); };
         uint16_t pad = 0;
@@ -228,7 +229,7 @@ void InputThread() {
         wasToggle = toggle || bound || menu::Binding(), wasSelect = select, wasBack = back, wasBind = bind, wasTabL = tabL, wasTabR = tabR;
 
         // Only moving reaches the game while the menu is open (or a hotkey is being set). What is still held when it
-        // closes stays hidden until let go, so closing with Backspace or B is not a fresh press. F4 is always ours.
+        // closes stays hidden until let go, so closing with Backspace or B is not a fresh press. The open key is always ours.
         const bool hold = open || menu::Binding();
         {
             const bool driving = features::InVehicle();

@@ -1,6 +1,8 @@
 // Hotkeys for the menu's items and for opening the menu itself.
+#include "core/core.h"
 #include "core/keys.h"
 #include "menu/internal.h"
+#include "menu/taken.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -18,12 +20,20 @@ std::vector<std::pair<std::string, uint32_t>> g_hotkeys;  // "Page/Label" -> cod
 std::filesystem::path g_hkPath;
 std::string g_bindKey;  // render thread: the item being bound
 
-constexpr const char *kOpenKeyId = "Skyline/Open Key", *kOpenPadId = "Skyline/Open Pad";
-constexpr int kOpenKeys[] = {VK_F9, VK_F10, VK_F12};
-constexpr uint16_t kOpenPads[] = {0x0208, 0x0104, 0x0108};  // RB + right, LB + left, LB + right
-std::atomic<int> g_openKey{kOpenKeys[0]};
-std::atomic<uint16_t> g_openPad{kOpenPads[0]};
+// Told: the open key the player was told about (F9 until 0.5.0), so a new one is announced once.
+constexpr const char *kOpenKeyId = "Skyline/Open Key", *kOpenPadId = "Skyline/Open Pad", *kToldId = "Skyline/Told Open Key";
+constexpr int kOpenKey = VK_F4;
+constexpr uint16_t kOpenPad = XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_DPAD_LEFT;
+std::atomic<int> g_openKey{kOpenKey};
+std::atomic<uint16_t> g_openPad{kOpenPad};
 std::atomic<bool> g_openKeyPicked{false}, g_openPadPicked{false};
+std::atomic<int> g_told{0};
+
+// Other mods' keys (taken.h), read once by the input thread; the rest is the render thread's.
+std::atomic<int> g_scan{0};  // 1: g_mods is filled, not looked at yet; 2: done
+std::vector<taken::Mod> g_mods;
+int g_askPage = -1;
+bool g_again[2] = {};  // key, pad: picked on the ask page, but used by another mod as well
 
 // "" = can open the menu
 std::string WhyNotOpen(uint32_t code) {
@@ -61,6 +71,8 @@ void SaveHotkeys() {
             snprintf(v, sizeof v, "%s=K:%X\n", kOpenKeyId, g_openKey.load()), text += v;
         if (g_openPadPicked)
             snprintf(v, sizeof v, "%s=P:%X\n", kOpenPadId, g_openPad.load()), text += v;
+        if (g_told)
+            snprintf(v, sizeof v, "%s=K:%X\n", kToldId, g_told.load()), text += v;
     }
     if (g_hkPath.empty())
         return;
@@ -82,7 +94,119 @@ void SetHotkey(const std::string& key, uint32_t code) {
     }
     SaveHotkeys();
 }
+
+uint32_t OpenCode(bool pad) { return pad ? kHotkeyPad | g_openPad.load() : kHotkeyKey | uint32_t(g_openKey.load()); }
+std::string OpenNames() { return HotkeyName(OpenCode(false)) + " or " + HotkeyName(OpenCode(true)); }
+
+// What else uses the code: "Mod A, Mod B", or empty. Render thread, once g_mods is filled.
+std::string OtherMods(uint32_t code) {
+    std::string s;
+    int n = 0;
+    if (g_scan == 2)
+        for (const taken::Mod& m : g_mods)
+            if (taken::Uses(m, code) && ++n <= 4)
+                s += (s.empty() ? "" : ", ") + m.name.substr(0, 40);
+    return n > 4 ? s + " and " + std::to_string(n - 4) + " more" : s;
+}
+std::string OwnHotkey(uint32_t code) {
+    std::lock_guard lk(g_hkMutex);
+    for (auto& [k, c] : g_hotkeys)
+        if (c == code)
+            return k;
+    return {};
+}
+// Why the player has to say what opens the menu, or empty.
+std::string AskWhy(bool pad) {
+    if (pad ? g_openPadPicked && !g_again[1] : g_openKeyPicked && !g_again[0])
+        return {};
+    const uint32_t code = OpenCode(pad);
+    if (const std::string key = OwnHotkey(code); !key.empty())
+        return HotkeyName(code) + " is also your hotkey for " + key.substr(key.rfind('/') + 1) + ". Keep takes it away there.";
+    const std::string mods = OtherMods(code);
+    return mods.empty() ? "" : HotkeyName(code) + " may also be used by " + mods + ".";
+}
+
+void SetOpenCode(uint32_t code) {
+    {
+        std::lock_guard lk(g_hkMutex);
+        std::erase_if(g_hotkeys, [&](auto& kv) { return kv.second == code; });
+    }
+    if (code & kHotkeyPad)
+        g_openPad = uint16_t(code), g_openPadPicked = true;
+    else
+        g_openKey = int(code & 0xFF), g_openKeyPicked = true;
+    SaveHotkeys();
+}
+
+// The ask page after an answer: the next question, or closed.
+void Asked() {
+    if (!AskWhy(false).empty() || !AskWhy(true).empty())
+        return Refresh();
+    if (g_stack.size() > 1 && g_stack.back() == g_askPage)
+        g_stack.pop_back();
+    SetOpen(false);
+    Notify("Skyline opens with " + OpenNames());
+}
+
+void FillAskPage(Page& pg) {
+    pg.items.clear();
+    for (const bool pad : {false, true}) {
+        const std::string why = AskWhy(pad), name = HotkeyName(OpenCode(pad));
+        if (why.empty())
+            continue;
+        Item head;
+        head.kind = Kind::Divider, head.label = pad ? "Open on Controller" : "Open Key";
+        pg.items.push_back(std::move(head));
+        Item pick;
+        pick.label = pad ? "Pick Other Buttons" : "Pick Another Key";
+        pick.desc = why, pick.noHotkey = true;
+        pick.action = [pad] { BindOpen(pad); };
+        pg.items.push_back(std::move(pick));
+        Item keep;
+        keep.label = "Keep " + name;
+        keep.desc = why, keep.noHotkey = true;
+        keep.action = [pad] {
+            g_again[pad] = false;
+            SetOpenCode(OpenCode(pad));
+            Asked();
+        };
+        pg.items.push_back(std::move(keep));
+    }
+}
 }  // namespace
+
+// Input thread: once the game is running (all mods are loaded by then) or the menu is opened.
+void ScanMods() {
+    if (g_scan || (!g_inGame && !g_open))
+        return;
+    core::Guard("other mods' keys", [] {
+        g_mods = taken::Scan(core::ModFolder(), core::Home());
+        for (const taken::Mod& m : g_mods)
+            if (taken::Uses(m, OpenCode(false)) || taken::Uses(m, OpenCode(true)))
+                LOG_I("menu: %s names %s or %s too", m.name.c_str(), HotkeyName(OpenCode(false)).c_str(), HotkeyName(OpenCode(true)).c_str());
+    });
+    g_scan = 1;
+}
+
+// Render thread, every frame: asks what opens the menu when the default is taken, else says it once.
+void AskOpen() {
+    if (g_scan != 1 || !g_inGame || g_binding || g_editing || g_wheelGrab || g_askPage < 0)
+        return;
+    g_scan = 2;
+    const bool ask = !AskWhy(false).empty() || !AskWhy(true).empty();
+    if (g_told != kOpenKey) {
+        if (!ask && !(g_openKeyPicked && g_openPadPicked))
+            NotifyInGame("Skyline opens with " + OpenNames());
+        g_told = kOpenKey;
+        SaveHotkeys();
+    }
+    if (!ask)
+        return;
+    SetOpen(true);
+    g_stack.push_back(g_askPage);
+    g_pages[g_askPage].selected = 0;
+    Refresh();
+}
 
 void StartBind(Page& p, Item& it) {
     if (it.noHotkey)
@@ -103,20 +227,19 @@ void FinishBind(uint32_t result) {
         return;
     if (open) {
         if (result == kBindClear)
-            result = g_bindKey == kOpenPadId ? kHotkeyPad | kOpenPads[0] : kHotkeyKey | uint32_t(kOpenKeys[0]);
+            result = g_bindKey == kOpenPadId ? kHotkeyPad | kOpenPad : kHotkeyKey | uint32_t(kOpenKey);
         if (std::string why = WhyNotOpen(result); !why.empty())
             return Notify(why);
-        {
-            std::lock_guard lk(g_hkMutex);
-            std::erase_if(g_hotkeys, [&](auto& kv) { return kv.second == result; });
+        SetOpenCode(result);
+        const std::string mods = OtherMods(result);
+        if (!g_stack.empty() && g_stack.back() == g_askPage) {
+            g_again[(result & kHotkeyPad) != 0] = !mods.empty();
+            return Asked();
         }
-        if (result & kHotkeyPad)
-            g_openPad = uint16_t(result), g_openPadPicked = true;
-        else
-            g_openKey = int(result & 0xFF), g_openKeyPicked = true;
-        SaveHotkeys();
-        return Notify("Skyline opens with " + HotkeyName(kHotkeyKey | uint32_t(g_openKey.load())) + " or " + HotkeyName(kHotkeyPad | g_openPad.load()));
+        return Notify(mods.empty() ? "Skyline opens with " + OpenNames() : HotkeyName(result) + " may also be used by " + mods);
     }
+    if (result == OpenCode(true) || result == OpenCode(false))
+        return Notify(HotkeyName(result) + " opens the menu");
     if (Page* p = Current(); p && g_hotkeysPage >= 0 && p == &g_pages[g_hotkeysPage])
         Refresh();
     if (result == kBindClear) {
@@ -153,7 +276,7 @@ void Fire(uint32_t code) {
                 }
         return;
     }
-    for (Page& p : g_pages)
+    const auto fire = [&](Page& p) {
         for (Item& it : p.items)
             if (!it.proxy && KeyOf(p, it) == key) {
                 if (it.kind == Kind::Toggle) {
@@ -166,8 +289,21 @@ void Fire(uint32_t code) {
                 } else if (it.kind == Kind::Action) {
                     Changed(it);
                 }
-                return;
+                return true;
             }
+        return false;
+    };
+    for (Page& p : g_pages)
+        if (fire(p))
+            return;
+    // On a page that is only filled when it is opened (vehicles, places, songs): fill it now.
+    for (Page& p : g_pages)
+        if (const std::string id = (p.key.empty() ? p.title : p.key) + "/"; p.anytime && key.rfind(id, 0) == 0) {
+            Rebuild(p);
+            if (fire(p))
+                return;
+        }
+    Notify(key.substr(key.rfind('/') + 1) + ": not found, open its page once or set the hotkey again");
 }
 
 void LoadHotkeys(const std::filesystem::path& path) {
@@ -187,6 +323,10 @@ void LoadHotkeys(const std::filesystem::path& path) {
                 continue;
             const uint32_t code = c | (s[eq + 1] == 'P' ? kHotkeyPad : kHotkeyKey);
             const std::string id = s.substr(0, eq);
+            if (id == kToldId) {
+                g_told = int(c);
+                continue;
+            }
             if (id == kOpenKeyId || id == kOpenPadId) {
                 if ((id == kOpenPadId) != bool(code & kHotkeyPad) || !WhyNotOpen(code).empty())
                     continue;
@@ -216,32 +356,14 @@ void BindOpen(bool pad) {
     g_binding = true;
 }
 
-bool MoveOpen(const std::vector<int>& takenKeys, uint16_t takenPad) {
-    bool changed = false;
-    std::lock_guard lk(g_hkMutex);
-    auto used = [](uint32_t code) { return std::any_of(g_hotkeys.begin(), g_hotkeys.end(), [&](auto& kv) { return kv.second == code; }); };
-    auto taken = [&](int k) { return std::find(takenKeys.begin(), takenKeys.end(), k) != takenKeys.end(); };
-    if (!g_openKeyPicked && taken(g_openKey))
-        for (int k : kOpenKeys)
-            if (!taken(k) && !used(kHotkeyKey | uint32_t(k))) {
-                g_openKey = k, changed = true;
-                break;
-            }
-    if (!g_openPadPicked && takenPad == g_openPad)
-        for (uint16_t p : kOpenPads)
-            if (p != takenPad && !used(kHotkeyPad | p)) {
-                g_openPad = p, changed = true;
-                break;
-            }
-    return changed;
-}
-
 int HotkeyCount() {
     std::lock_guard lk(g_hkMutex);
     return int(g_hotkeys.size());
 }
 
 int AddHotkeysPage() {
+    g_askPage = AddPage("Open Buttons Taken", "Open Buttons");
+    SetOnEnter(g_askPage, FillAskPage);
     g_hotkeysPage = AddPage("Hotkeys");
     SetOnEnter(g_hotkeysPage, [](Page& pg) {
         pg.items.clear();
