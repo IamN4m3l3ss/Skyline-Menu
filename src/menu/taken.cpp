@@ -3,8 +3,6 @@
 #include "core/keys.h"
 #include "menu/menu.h"
 
-#include <link.h>
-
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -162,17 +160,35 @@ std::string Value(const std::string& toml, const std::string& key) {
     return {};
 }
 
-// The libraries of this process: a mod whose library isn't among them is off.
-std::vector<std::string> Libraries() {
-    std::vector<std::string> out;
-    dl_iterate_phdr(
-        [](dl_phdr_info* info, size_t, void* user) {
-            if (info->dlpi_name && *info->dlpi_name)
-                static_cast<std::vector<std::string>*>(user)->push_back(info->dlpi_name);
-            return 0;
-        },
-        &out);
+// What the host loaded this time, relative to the mods folder ("kerosene/kerosene.so", or a loose "Kerosene.so"): it writes the
+// list before the game starts. Empty: an older host, or no list.
+std::vector<fs::path> Loaded(const fs::path& mods) {
+    std::vector<fs::path> out;
+    const std::string text = File(mods / ".last-load");
+    for (size_t at = 0; at < text.size();) {
+        size_t end = text.find('\n', at);
+        end = end == std::string::npos ? text.size() : end;
+        const std::string line = text.substr(at, end - at);  // loaded<TAB>time<TAB>file
+        at = end + 1;
+        const size_t a = line.find('\t'), b = a == std::string::npos ? a : line.find('\t', a + 1);
+        if (b != std::string::npos && line.compare(0, a, "loaded") == 0)
+            out.push_back(line.substr(b + 1, line.find('\t', b + 1) - b - 1));
+    }
     return out;
+}
+
+// Menus whose own files don't always name their default buttons (from the community catalog).
+void AddKnown(Mod& m) {
+    static const struct {
+        const char *name, *buttons;
+    } kKnown[] = {{"vise", "RB + D-pad left"}, {"villainwear", "F5, RB + D-pad left"}, {"kerosene", "F4, RB + D-pad up"}, {"vicehook", "F4, RB + D-pad right"}};
+    std::string name;
+    for (char c : Lower(m.name))
+        if (std::isalnum(uint8_t(c)))
+            name += c;
+    for (const auto& k : kKnown)
+        if (name == k.name)
+            Read(k.buttons, m);
 }
 
 }  // namespace
@@ -190,31 +206,35 @@ void Read(std::string_view text, Mod& m) {
 std::vector<Mod> Scan(const fs::path& own, const fs::path& data) {
     std::vector<Mod> out;
     const auto clean = [](const fs::path& p) { return p.has_filename() ? p : p.parent_path(); };  // without a / at the end
-    const fs::path mine = clean(own), dataRoot = clean(data).parent_path();
-    const std::vector<std::string> libs = Libraries();
-    const auto loaded = [&](const std::string& folder, const std::string& lib) {
-        const std::string end = "/" + folder + "/" + lib;
-        return std::any_of(libs.begin(), libs.end(), [&](const std::string& l) { return l.size() >= end.size() && l.compare(l.size() - end.size(), end.size(), end) == 0; });
+    const fs::path mine = clean(own), dataRoot = clean(data).parent_path(), mods = mine.parent_path();
+    const std::vector<fs::path> libs = Loaded(mods);
+    const auto loaded = [&](const fs::path& folder) { return std::any_of(libs.begin(), libs.end(), [&](const fs::path& l) { return l.parent_path() == folder; }); };
+    const bool known = loaded(mine.filename());  // we are on the list, so it is this start's: a mod that isn't on it is off
+    const auto add = [&](Mod m, const std::string& id) {
+        for (const char* sub : {"", "settings", "config"})
+            ReadFolder(dataRoot / id / sub, m);
+        AddKnown(m);
+        if (m.keys || m.chords)
+            out.push_back(std::move(m));
     };
-    const bool known = loaded(mine.filename().string(), "skyline.so");  // libraries are run from the mods' folders
     std::error_code ec;
-    for (auto it = fs::directory_iterator(mine.parent_path(), ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
+    for (auto it = fs::directory_iterator(mods, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
         const std::string folder = it->path().filename().string();
         if (std::error_code no; folder.empty() || folder[0] == '.' || folder == mine.filename().string() || !it->is_directory(no))
             continue;
-        const std::string toml = File(it->path() / "mod.toml"), lib = Value(toml, "library");
-        if (toml.empty() || lib == "skyline.so" || (known && !lib.empty() && !loaded(folder, lib)))
+        const std::string toml = File(it->path() / "mod.toml");
+        if (toml.empty() || Value(toml, "library") == "skyline.so" || (known && !loaded(folder)))
             continue;
         Mod m;
         m.name = Value(toml, "name");
         if (m.name.empty())
             m.name = folder;
         ReadFolder(it->path(), m);
-        for (const char* sub : {"", "settings", "config"})
-            ReadFolder(dataRoot / folder / sub, m);
-        if (m.keys || m.chords)
-            out.push_back(std::move(m));
+        add(std::move(m), folder);
     }
+    for (const fs::path& l : libs)  // a library without a folder of its own
+        if (known && !l.has_parent_path())
+            add({l.stem().string()}, l.stem().string());
     std::sort(out.begin(), out.end(), [](const Mod& a, const Mod& b) { return a.name < b.name; });
     return out;
 }

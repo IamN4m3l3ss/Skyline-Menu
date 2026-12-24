@@ -484,6 +484,8 @@ void DeletePendingStep() {
     }
     // The player can have made it his own since. A copy of a stored vehicle has that one's plate, and is found as that one.
     if (const OwnedCar o = FindOwned(d.veh); !o.why.empty() || (o.record && o.record != d.state)) {
+        if (!o.why.empty() && g_playTime - d.since < 10)
+            return;  // can't be told right now
         LOG_I("features: spawn: previous spawn kept: %s", o.why.empty() ? ("record " + mem::Hex(o.record)).c_str() : o.why.c_str());
         menu::Notify(o.why.empty() ? "Previous vehicle kept: it is yours" : "Previous vehicle kept, it may be yours: " + o.why);
         d = PendingDelete{};

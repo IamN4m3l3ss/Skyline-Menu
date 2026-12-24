@@ -21,13 +21,15 @@ std::filesystem::path g_hkPath;
 std::string g_bindKey;  // render thread: the item being bound
 
 // Told: the open key the player was told about (F9 until 0.5.0), so a new one is announced once.
-constexpr const char *kOpenKeyId = "Skyline/Open Key", *kOpenPadId = "Skyline/Open Pad", *kToldId = "Skyline/Told Open Key";
+constexpr const char *kOpenKeyId = "Skyline/Open Key", *kOpenPadId = "Skyline/Open Pad", *kToldId = "Skyline/Told Open Key",
+                     *kAskedKeyId = "Skyline/Asked Open Key", *kAskedPadId = "Skyline/Asked Open Pad";
 constexpr int kOpenKey = VK_F4;
 constexpr uint16_t kOpenPad = XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_DPAD_LEFT;
 std::atomic<int> g_openKey{kOpenKey};
 std::atomic<uint16_t> g_openPad{kOpenPad};
 std::atomic<bool> g_openKeyPicked{false}, g_openPadPicked{false};
 std::atomic<int> g_told{0};
+std::atomic<uint32_t> g_asked[2] = {};  // key, pad: the code the player was asked about, so the menu opens for it only once
 
 // Other mods' keys (taken.h), read once by the input thread; the rest is the render thread's.
 std::atomic<int> g_scan{0};  // 1: g_mods is filled, not looked at yet; 2: done
@@ -73,6 +75,9 @@ void SaveHotkeys() {
             snprintf(v, sizeof v, "%s=P:%X\n", kOpenPadId, g_openPad.load()), text += v;
         if (g_told)
             snprintf(v, sizeof v, "%s=K:%X\n", kToldId, g_told.load()), text += v;
+        for (const bool pad : {false, true})
+            if (const uint32_t c = g_asked[pad])
+                snprintf(v, sizeof v, "%s=%c:%X\n", pad ? kAskedPadId : kAskedKeyId, pad ? 'P' : 'K', c & 0xFFFF), text += v;
     }
     if (g_hkPath.empty())
         return;
@@ -202,6 +207,13 @@ void AskOpen() {
     }
     if (!ask)
         return;
+    bool news = false;
+    for (const bool pad : {false, true})
+        if (!AskWhy(pad).empty() && g_asked[pad] != OpenCode(pad))
+            g_asked[pad] = OpenCode(pad), news = true;
+    if (!news)
+        return;  // asked before and left as it is
+    SaveHotkeys();
     SetOpen(true);
     g_stack.push_back(g_askPage);
     g_pages[g_askPage].selected = 0;
@@ -323,6 +335,10 @@ void LoadHotkeys(const std::filesystem::path& path) {
                 continue;
             const uint32_t code = c | (s[eq + 1] == 'P' ? kHotkeyPad : kHotkeyKey);
             const std::string id = s.substr(0, eq);
+            if (id == kAskedKeyId || id == kAskedPadId) {
+                g_asked[id == kAskedPadId] = code;
+                continue;
+            }
             if (id == kToldId) {
                 g_told = int(c);
                 continue;

@@ -108,6 +108,11 @@ void LetGo(Fly& f) {
     }
     if (f.landUntil && !(f.landEnt == f.ent && f.landPed == f.ped))
         Landed(f);  // the one before, still falling: its protection would never be taken away
+    // Again: what is let go now can be part of what has just landed.
+    if (Exists(f.ent))
+        Invincible(f.ent, true);
+    if (Exists(f.ped))
+        Invincible(f.ped, true);
     f.landEnt = f.ent;
     f.landPed = f.ped;
     f.landUntil = g_playTime + 8.0;
