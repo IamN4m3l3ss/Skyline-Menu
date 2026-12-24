@@ -1,6 +1,6 @@
 # Builds the release zip on GitHub's machine. For a tag v*: puts it in the release when that has no zip yet (or makes a
 # draft release), else checks that the published zip is the same.
-# The zip depends on the source and the compiler only: its SHA-256 is noted on the run.
+# Its SHA-256 is noted on the run. Another compiler gives another zip, so a release takes the one built here.
 name: Build
 
 on:
