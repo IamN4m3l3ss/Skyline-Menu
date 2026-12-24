@@ -36,7 +36,3 @@
 - Themes only load files from the themes folder. Less logging.
 - Lua: a script can no longer get past the time limit with long searches, sorts and similar calls. One string can be 1 MB
   long at most. The log names the script it is loading.
-
-**For developers**
-
-- GitHub builds the zip from the source for every tag, with its SHA-256.

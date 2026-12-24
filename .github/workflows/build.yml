@@ -1,13 +1,8 @@
-# Builds the release zip on GitHub's machine. For a tag v*: puts it in the release when that has no zip yet (or makes a
-# draft release), else checks that the published zip is the same.
-# Its SHA-256 is noted on the run. Another compiler gives another zip, so a release takes the one built here.
+# Builds the zip on GitHub's machine, started by hand only. Releases take the zip built locally with ./build.sh; another
+# compiler gives another zip. Its SHA-256 is noted on the run.
 name: Build
 
 on:
-  push:
-    branches: [main]
-    tags: ["v*"]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -27,9 +22,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends g++-13 cmake ninja-build zip
-      - name: The tag is the version
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: grep -q "\"${GITHUB_REF_NAME#v}\"" src/version.h
       - name: Build
         env:
           CC: gcc-13
@@ -44,29 +36,3 @@ jobs:
           name: Skyline-PengVIn
           path: build/Skyline-PengVIn.zip
           if-no-files-found: error
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
-        with:
-          name: Skyline-PengVIn
-      - name: Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            awk -v v="${TAG#v}" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > notes.md
-            gh release create "$TAG" Skyline-PengVIn.zip --draft --title "Skyline ${TAG#v}" --notes-file notes.md
-          elif [ -z "$(gh release view "$TAG" --json assets --jq '.assets[].name')" ]; then
-            gh release upload "$TAG" Skyline-PengVIn.zip
-          else  # never replaced, only compared
-            gh release download "$TAG" -p Skyline-PengVIn.zip -O published.zip
-            cmp published.zip Skyline-PengVIn.zip
-          fi
