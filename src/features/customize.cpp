@@ -32,7 +32,7 @@
 namespace features {
 namespace {
 
-constexpr bool kUntestedSaveAgain = false;  // the game's record didn't match the car, or was refused: written a second time
+constexpr bool kUntestedSaveAgain = false;  // the game's record couldn't be written, or didn't match the car: a second time
 
 // ---- names: db/vehicle-parts.txt (Kerosene's data, MIT). Read once at the start, then only read.
 
@@ -717,6 +717,12 @@ bool Waiting(Handle veh) {
     return !ReadWaiting(veh, false, on) || !on.empty() || !ReadWaiting(veh, true, off) || !off.empty();
 }
 
+// Parts are under way for certain.
+bool Fitting(Handle veh) {
+    std::vector<uint32_t> on, off;
+    return (ReadWaiting(veh, false, on) && !on.empty()) || (ReadWaiting(veh, true, off) && !off.empty());
+}
+
 void Changed(Handle veh, double wait) {
     Known& k = Knows(veh);
     k.saveAt = g_playTime + wait;
@@ -1017,8 +1023,8 @@ void KeepStep(double now) {
             continue;
         }
         Fitted f;
-        const bool here = VehHasMods(k.veh) && ReadFitted(k.veh, f) && !f.parts.empty(), waiting = !here || Waiting(k.veh);
-        if (waiting && now < k.saveAt + 3)
+        const bool here = VehHasMods(k.veh) && ReadFitted(k.veh, f) && !f.parts.empty(), fitting = here && Fitting(k.veh);
+        if (((!here || Waiting(k.veh)) && now < k.saveAt + 3) || (fitting && now < k.saveAt + 8))
             continue;
         k.saveAt = 0;
         if (!k.record && !k.saved)
@@ -1029,23 +1035,17 @@ void KeepStep(double now) {
             menu::Notify(here ? "Not saved: parts are missing" : "Not saved: the car's parts can't be read");
             continue;
         }
-        auto later = [&] {  // once
-            if (k.again)
-                return false;
-            k.again = true;
-            k.saveAt = now + 2;
-            return true;
-        };
-        if (waiting) {
-            if (!later())
-                menu::Notify("Not saved: the game is still fitting parts");
+        if (fitting) {
+            menu::Notify("Not saved: the game is still fitting parts");
             continue;
         }
         std::string where, bad;
         if (k.record) {
             const OwnedSave s = SaveOwned(k.veh, k.record);
-            if (!s.why.empty() && (!s.asked || kUntestedSaveAgain) && later())
+            if (kUntestedSaveAgain && !s.why.empty() && !k.again) {
+                k.again = true, k.saveAt = now + 2;
                 continue;
+            }
             if (s.why.empty()) {
                 KeepOwnedSets(k.record, k.sets);
                 where = "your garage";
@@ -1153,7 +1153,8 @@ void SavedStep(Handle ped) {
             car.name += " " + std::to_string(same + 1);
         g_saved.push_back(car);
     }
-    k.saved = car.id;  // later changes go there
+    if (k.saved)
+        k.saved = car.id;  // later changes go there, no longer to the entry it came from. A car from elsewhere stays free
     menu::Notify(WriteCars() ? "Saved " + car.name : "Couldn't write cars.ini");
     menu::Refresh();
 }

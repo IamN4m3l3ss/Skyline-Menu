@@ -121,7 +121,7 @@ OwnedSave SaveOwned(Handle veh, uint32_t record) {
     const bool same = took && read && after == live.parts;
     LOG_I("features: customize: record %s: %zu parts before, %zu now, the car has %zu: %s", mem::Hex(record).c_str(), before.size(),
           after.size(), live.parts.size(), same ? "the same as the car" : took ? "NOT the same" : "refused by the game");
-    return {same ? "" : !took ? "the game refused" : read ? "the game's record doesn't match the car" : "the record can't be checked", true, took};
+    return {same ? "" : !took ? "the game refused" : read ? "the game's record doesn't match the car" : "the record can't be checked", took};
 }
 
 }  // namespace features
