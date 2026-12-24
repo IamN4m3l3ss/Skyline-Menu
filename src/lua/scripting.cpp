@@ -20,6 +20,7 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -93,10 +94,9 @@ fs::path Folder() {
 }
 
 void Fail(Script& s, std::string what) {
-    const std::string dir = Folder().string() + "/";
-    for (size_t at; (at = what.find(dir)) != std::string::npos;)  // the file's name is enough
-        what.erase(at, dir.size());
     s.stopped = true;
+    if (std::erase_if(g_styles, [&](const Style& st) { return st.script == s.id; }))
+        g_stylesDirty = true;  // nothing would draw them
     LOG_W("lua: %s stopped: %s", s.name.c_str(), what.c_str());
     menu::Notify("Script " + s.name + " stopped: " + what.substr(0, 90));
     std::lock_guard lk(g_statusMu);
@@ -107,7 +107,7 @@ void Fail(Script& s, std::string what) {
 // ------------------------------------------------------------------ limits
 constexpr double kMaxRun = 1.0, kMaxClose = 0.25;  // seconds in one frame; while closing (features::Shutdown waits 1 s)
 constexpr size_t kMaxBytes = 256u << 20;           // per script
-constexpr int kCheckEvery = 10000;                 // Lua instructions between looks at the clock
+constexpr int kCheckEvery = 1000;                  // Lua instructions between looks at the clock; loops in Lua's own functions count too
 // Script thread, or whoever closes the scripts.
 double g_deadline = 0;
 bool g_limitMemory = false;
@@ -172,13 +172,16 @@ bool Protected(Script& s, lua_State* L, int nargs, double until = Now() + kMaxRu
 }
 
 // ------------------------------------------------------------------ skyline.*
+constexpr size_t kMaxLine = 1500;  // characters; the log cuts a line at 2,000
 int Log(lua_State* L) {
     std::string out;
     const int n = lua_gettop(L);
-    for (int i = 1; i <= n; ++i) {
+    for (int i = 1; i <= n && out.size() < kMaxLine; ++i) {
         if (i > 1)
             out += "\t";
-        out += luaL_tolstring(L, i, nullptr);
+        size_t len;
+        const char* t = luaL_tolstring(L, i, &len);
+        out.append(t, std::min(len, kMaxLine));
         lua_pop(L, 1);
     }
     LOG_I("lua[%s]: %s", Self(L)->name.c_str(), out.c_str());
@@ -190,6 +193,8 @@ int TimeL(lua_State* L) {
 }
 
 // ------------------------------------------------------------------ draw.* (1920 x 1080 screen units; colour 0xRRGGBBAA)
+constexpr size_t kMaxShapes = 4000, kMaxText = 20000;  // in one frame; characters
+size_t g_drawnText = 0;
 void AddShape(lua_State* L, Shape s) {
     if (!g_inStyle)
         luaL_error(L, "draw.* only works inside a speedo.style function");
@@ -198,15 +203,17 @@ void AddShape(lua_State* L, Shape s) {
         *v = std::isfinite(*v) ? std::clamp(*v, -8000.0f, 8000.0f) : 0;
     s.size = std::isfinite(s.size) ? std::clamp(s.size, 0.0f, 400.0f) : 0;
     s.rounding = std::isfinite(s.rounding) ? std::clamp(s.rounding, 0.0f, 2000.0f) : 0;
-    if (s.text.size() > 500)
-        s.text.resize(500);
-    if (g_drawing.size() < 20000)
-        g_drawing.push_back(std::move(s));
+    if (g_drawing.size() >= kMaxShapes || g_drawnText + s.text.size() > kMaxText)
+        return;
+    g_drawnText += s.text.size();
+    g_drawing.push_back(std::move(s));
 }
 uint32_t OptCol(lua_State* L, int i) { return uint32_t(luaL_optinteger(L, i, 0xFFFFFFFF)); }
 int DText(lua_State* L) {
+    size_t len;
+    const char* text = luaL_checklstring(L, 1, &len);
     AddShape(L, {0, float(luaL_checknumber(L, 2)), float(luaL_checknumber(L, 3)), 0, 0, float(luaL_optnumber(L, 4, 20)), 0,
-                 OptCol(L, 5), luaL_checkstring(L, 1)});
+                 OptCol(L, 5), std::string(text, std::min<size_t>(len, 500))});
     return 0;
 }
 int DRect(lua_State* L) {
@@ -349,6 +356,9 @@ void GoneFields(lua_State* L, const char* name) {  // the table on the top of th
     lua_pushstring(L, name), lua_pushcclosure(L, Gone, 1), lua_setfield(L, -2, "__index");
     lua_setmetatable(L, -2);
 }
+int GoneCall(lua_State* L) {  // upvalue 1: the function's name
+    return luaL_error(L, "%s isn't part of Skyline's Lua: scripts add speedometer styles (LUA.md)", lua_tostring(L, lua_upvalueindex(1)));
+}
 
 // ------------------------------------------------------------------ loading
 void Unload(Script& s) {
@@ -374,6 +384,17 @@ void Lib(lua_State* L, const char* name, const luaL_Reg* fns) {
     lua_setglobal(L, name);
 }
 
+// Without what Lua's own file loader skips: a byte order mark, and a first line that starts with #.
+std::string ReadScript(const fs::path& p) {
+    std::ifstream f(p, std::ios::binary);
+    std::string t(std::istreambuf_iterator<char>(f), {});
+    if (t.starts_with("\xEF\xBB\xBF"))
+        t.erase(0, 3);
+    if (t.starts_with("#"))
+        t.erase(0, std::min(t.find('\n'), t.size()));
+    return t;
+}
+
 bool Load(Script& s) {
     s.id = g_nextId++, s.stopped = false;
     lua_State* L = s.L = luaL_newstate();
@@ -391,15 +412,18 @@ bool Load(Script& s) {
     Lib(L, "draw", drw);
     const luaL_Reg spd[] = {{"style", SpeedoStyle}, {nullptr, nullptr}};
     Lib(L, "speedo", spd);
-    for (const char* gone : {"native", "mem", "menu", "io"})
+    for (const char* gone : {"native", "mem", "menu", "io", "coroutine", "debug", "package"})
         Lib(L, gone, none);
+    for (const char* gone : {"require", "load", "loadfile", "dofile"})
+        lua_pushstring(L, gone), lua_pushcclosure(L, GoneCall, 1), lua_setglobal(L, gone);
     {
         std::lock_guard lk(g_statusMu);
         g_status[s.id] = {s.name, ""};
         g_dirty = true;
     }
-    const std::string file = s.path.string();
-    if (luaL_loadfilex(L, file.c_str(), "t") != LUA_OK) {
+    LOG_I("lua: loading %s", s.name.c_str());  // before it runs: a script that hangs the game is named in the log
+    const std::string text = ReadScript(s.path);
+    if (luaL_loadbufferx(L, text.data(), text.size(), ("@" + s.name).c_str(), "t") != LUA_OK) {
         Fail(s, lua_tostring(L, -1) ? lua_tostring(L, -1) : "can't load");
         return false;
     }
@@ -489,6 +513,7 @@ void Tick() {
         Scan();
     }
     g_drawing.clear();
+    g_drawnText = 0;
     if (g_stylesDirty) {
         g_stylesDirty = false;
         std::vector<std::string> names;

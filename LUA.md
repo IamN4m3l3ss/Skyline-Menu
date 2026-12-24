@@ -97,7 +97,7 @@ Colours are `0xRRGGBBAA` (`0xFF0000FF` = red, `0x00000080` = half-transparent bl
 - An error stops the script. The error and its line show on the Lua Styles page, as a notification and in the log
   (`.pengvin/logs/skyline.log`, lines starting with `lua`). Fix the file and save it to start it again.
 - A slow script slows the game down: it runs inside the game's frame. A script is stopped when loading or drawing one
-  frame takes longer than 1 second, or when it uses more than 256 MB. One long call into a library function, such as a
-  heavy `string.find` pattern, is only stopped once it returns.
+  frame takes longer than 1 second, or when it uses more than 256 MB. One string can be 1 MB long at most.
+- One frame of a style can hold 4,000 shapes and 20,000 characters of text, 500 per `draw.text`; the rest isn't drawn.
 - Of Lua's standard libraries there are `string`, `table`, `math`, `utf8`, the basic functions, and `time`, `clock`,
   `date` and `difftime` of `os`. There are no files, modules (`require`), coroutines or `load`.

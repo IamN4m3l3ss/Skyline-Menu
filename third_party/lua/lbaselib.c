@@ -204,6 +204,7 @@ static int luaB_collectgarbage (lua_State *L) {
     LUA_GCCOUNT, LUA_GCSTEP, LUA_GCSETPAUSE, LUA_GCSETSTEPMUL,
     LUA_GCISRUNNING, LUA_GCGEN, LUA_GCINC};
   int o = optsnum[luaL_checkoption(L, 1, "collect", opts)];
+  if (o != LUA_GCCOUNT) lua_charge(L, 1 << 20);  /* Skyline: a whole collection can take long */
   switch (o) {
     case LUA_GCCOUNT: {
       int k = lua_gc(L, o);

@@ -157,6 +157,25 @@ LUA_API int lua_gethookcount (lua_State *L) {
 }
 
 
+/* Skyline: see lua.h */
+LUA_API void lua_charge (lua_State *L, size_t n) {
+  if (L->hookmask & LUA_MASKCOUNT) {
+    if (n < cast_sizet(L->hookcount))
+      L->hookcount -= cast_int(n);
+    else {
+      resethookcount(L);
+      luaD_hook(L, LUA_HOOKCOUNT, -1, 0, 0);
+    }
+  }
+}
+
+
+LUA_API void lua_chargelater (lua_State *L, size_t n) {
+  if (L->hookmask & LUA_MASKCOUNT)
+    L->hookcount = (n < cast_sizet(L->hookcount)) ? L->hookcount - cast_int(n) : 1;
+}
+
+
 LUA_API int lua_getstack (lua_State *L, int level, lua_Debug *ar) {
   int status;
   CallInfo *ci;
@@ -830,6 +849,7 @@ l_noret luaG_errormsg (lua_State *L) {
     setobjs2s(L, L->top.p, L->top.p - 1);  /* move argument */
     setobjs2s(L, L->top.p - 1, errfunc);  /* push function */
     L->top.p++;  /* assume EXTRA_STACK */
+    L->allowhook = 1;  /* Skyline: the time limit also holds in the handler */
     luaD_callnoyield(L, L->top.p - 2, 1);  /* call it */
   }
   luaD_throw(L, LUA_ERRRUN);

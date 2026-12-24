@@ -739,6 +739,12 @@
 */
 
 /*
+@@ LUAI_MAXLEN (Skyline) limits the length of a string, so that nothing done with one takes long.
+*/
+#define LUAI_MAXLEN		(1 << 20)
+
+
+/*
 @@ LUAI_MAXSTACK limits the size of the Lua stack.
 ** CHANGE it if you need a different limit. This limit is arbitrary;
 ** its only purpose is to stop Lua from consuming unlimited stack
@@ -746,7 +752,7 @@
 ** (It must fit into max(size_t)/32 and max(int)/2.)
 */
 #if LUAI_IS32INT
-#define LUAI_MAXSTACK		1000000
+#define LUAI_MAXSTACK		100000  /* Skyline: was 1000000 */
 #else
 #define LUAI_MAXSTACK		15000
 #endif

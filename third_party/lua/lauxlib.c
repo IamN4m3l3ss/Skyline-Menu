@@ -536,6 +536,8 @@ static size_t newbuffsize (luaL_Buffer *B, size_t sz) {
   size_t newsize = (B->size / 2) * 3;  /* buffer size * 1.5 */
   if (l_unlikely(MAX_SIZET - sz < B->n))  /* overflow in (B->n + sz)? */
     return luaL_error(B->L, "buffer too large");
+  if (l_unlikely(B->n + sz > LUAI_MAXLEN + (1 << 16)))  /* Skyline: a longer string can't be made anyway */
+    return luaL_error(B->L, "string too long");
   if (newsize < B->n + sz)  /* not big enough? */
     newsize = B->n + sz;
   return newsize;
