@@ -1,6 +1,7 @@
 #include "features/teleport.h"
 
 #include "core/core.h"
+#include "core/save.h"
 #include "game/calls.h"
 #include "game/native_list.h"
 #include "menu/menu.h"
@@ -10,6 +11,7 @@
 #include <filesystem>
 #include <fstream>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <vector>
 #include <cmath>
@@ -49,17 +51,10 @@ static void SavePlaces() {
         std::lock_guard lock(g_placesMutex);
         copy = g_places;
     }
-    std::error_code ec;
-    std::filesystem::create_directories(PlacesFile().parent_path(), ec);
-    const std::filesystem::path tmp = PlacesFile().string() + ".tmp";
-    {
-        std::ofstream out(tmp, std::ios::trunc);
-        for (const Place& p : copy)
-            out << p.name << '|' << p.x << '|' << p.y << '|' << p.z << '|' << p.heading << '\n';
-        if (!out)
-            return;
-    }
-    std::filesystem::rename(tmp, PlacesFile(), ec);
+    std::ostringstream out;
+    for (const Place& p : copy)
+        out << p.name << '|' << p.x << '|' << p.y << '|' << p.z << '|' << p.heading << '\n';
+    core::SaveText(PlacesFile(), out.str());
 }
 
 void SavePlaceHere(Handle ped) {

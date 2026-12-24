@@ -2,6 +2,7 @@
 #include "menu/input.h"
 
 #include "core/core.h"
+#include "core/save.h"
 #include "features/skyline_radio.h"
 #include "game/addresses.h"
 #include "game/corner.h"
@@ -1349,10 +1350,7 @@ void ReadWant() {
         if (line.rfind("ScriptStyle=", 0) == 0)
             g_wantStyle = line.substr(12);
 }
-void WriteWant() {
-    std::ofstream f(StyleFile(), std::ios::trunc);
-    f << "ScriptStyle=" << g_wantStyle << "\n";
-}
+void WriteWant() { core::SaveText(StyleFile(), "ScriptStyle=" + g_wantStyle + "\n"); }
 }  // namespace
 
 std::vector<std::string> SpeedoStyleNames() {
