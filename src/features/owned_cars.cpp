@@ -53,15 +53,17 @@ static uint32_t ItemOf(uint64_t row) {
 
 OwnedCar FindOwned(Handle veh) {
     Fitted live;
-    if (!g_money || !ReadFitted(veh, live))
-        return {};
+    if (!g_money)
+        return {0, "your garage can't be read"};
+    if (!ReadFitted(veh, live))
+        return VehHasMods(veh) ? OwnedCar{0, "its parts can't be read"} : OwnedCar{};
     const int idx = VehByJoaat(live.model);
     if (idx < 0)
         return {};
     const uint32_t item = Joaat("vehiclespec_" + g_vehs[size_t(idx)].model + "_base_spec_item");
     std::vector<uint64_t> rows;
     if (!Rows(PlayerInventory(), rows))
-        return {};
+        return {0, "your garage can't be read"};
     const std::vector<PvEntry> records = ReadStoredStates();
     // A car in a garage isn't the one being driven: a copy of it can carry its plate.
     static const uint32_t out[] = {Joaat("vehicle_storage_personal"), Joaat("vehicle_storage_pool"),
@@ -74,6 +76,8 @@ OwnedCar FindOwned(Handle veh) {
             continue;
         if (const uint32_t in = ItemOf(parent); std::find(std::begin(out), std::end(out), in) == std::end(out))
             continue;
+        if (records.empty())
+            return {0, "your stored vehicles can't be read"};
         for (const PvEntry& e : records)
             if (e.id == id && e.model == live.model && std::find(mine.begin(), mine.end(), &e) == mine.end())
                 mine.push_back(&e);
@@ -96,23 +100,28 @@ OwnedCar FindOwned(Handle veh) {
     return found ? OwnedCar{found->id, {}} : OwnedCar{};
 }
 
-std::string SaveOwned(Handle veh, uint32_t record) {
+OwnedSave SaveOwned(Handle veh, uint32_t record) {
     if (!N_UPDATE_KEPT_STATE.n || !N_STATE_DETAILED.n)
-        return "this game version can't do it";
-    if (FindOwned(veh).record != record)  // again: minutes can have passed
-        return "it isn't the same car any more";
-    const std::vector<uint32_t> before = StoredParts(record);
-    const bool detailed = CallInt(N_STATE_DETAILED, Args().i(int64_t(record))) & 0xFF;
-    const bool took = CallInt(N_UPDATE_KEPT_STATE, Args().h(veh).i(int64_t(record)).b(detailed)) & 0xFF;
+        return {"this game version can't do it"};
+    if (const OwnedCar o = FindOwned(veh); o.record != record)  // again: minutes can have passed
+        return {o.why.empty() ? "it isn't the same car any more" : o.why};
     Fitted live;
+    if (!ReadFitted(veh, live) || live.parts.empty())
+        return {"the car's parts can't be read"};
+    const std::vector<uint32_t> before = StoredParts(record);
+    uint64_t r[natives::kResults] = {};
+    if (!Call(N_STATE_DETAILED, Args().i(int64_t(record)), r))
+        return {"the game's record can't be read"};
+    const bool detailed = r[0] & 0xFF;
+    const bool took = CallInt(N_UPDATE_KEPT_STATE, Args().h(veh).i(int64_t(record)).b(detailed)) & 0xFF;
     std::vector<uint32_t> after = StoredParts(record);
-    const bool read = ReadFitted(veh, live);
+    const bool read = ReadFitted(veh, live) && !after.empty();
     std::sort(after.begin(), after.end());
     std::sort(live.parts.begin(), live.parts.end());
-    const bool same = took && read && !after.empty() && after == live.parts;
+    const bool same = took && read && after == live.parts;
     LOG_I("features: customize: record %s: %zu parts before, %zu now, the car has %zu: %s", mem::Hex(record).c_str(), before.size(),
           after.size(), live.parts.size(), same ? "the same as the car" : took ? "NOT the same" : "refused by the game");
-    return same ? "" : took ? "the game's record doesn't match the car" : "the game refused";
+    return {same ? "" : !took ? "the game refused" : read ? "the game's record doesn't match the car" : "the record can't be checked", took};
 }
 
 }  // namespace features

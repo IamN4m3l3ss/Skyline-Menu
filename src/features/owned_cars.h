@@ -13,7 +13,11 @@ struct OwnedCar {
 };
 OwnedCar FindOwned(Handle veh);  // script thread
 
-// Script thread. Makes the game record the vehicle again under `record`, then reads the record back. Empty = done.
-std::string SaveOwned(Handle veh, uint32_t record);
+// Script thread. Makes the game record the vehicle again under `record`, then reads the record back.
+struct OwnedSave {
+    std::string why;       // empty = done
+    bool changed = false;  // the game wrote it, even when it isn't what the car has
+};
+OwnedSave SaveOwned(Handle veh, uint32_t record);
 
 }  // namespace features

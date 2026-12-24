@@ -16,7 +16,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cerrno>
 #include <climits>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -25,8 +27,12 @@
 #include <unordered_map>
 #include <vector>
 
+#include <fcntl.h>
+
 namespace features {
 namespace {
+
+constexpr bool kUntestedSaveAgain = false;  // the game's record couldn't be written, or didn't match the car: a second time
 
 // ---- names: db/vehicle-parts.txt (Kerosene's data, MIT). Read once at the start, then only read.
 
@@ -283,7 +289,8 @@ std::vector<uint32_t> FromHexes(const std::string& s, char between) {
 std::string SetsText(const Sets& sets) {
     std::string s;
     for (const auto& [slot, x] : sets)
-        s += (s.empty() ? "" : ";") + mem::Hex(slot) + ':' + mem::Hex(x.part) + ':' + Hexes(x.on, '.') + ':' + Hexes(x.off, '.');
+        if (!x.on.empty())  // a set of nothing is none
+            s += (s.empty() ? "" : ";") + mem::Hex(slot) + ':' + mem::Hex(x.part) + ':' + Hexes(x.on, '.') + ':' + Hexes(x.off, '.');
     return s;
 }
 Sets SetsFrom(const std::string& text) {
@@ -294,28 +301,76 @@ Sets SetsFrom(const std::string& text) {
     return sets;
 }
 
-// Written beside the file first, so a failed write leaves the old one.
-bool WriteText(const std::filesystem::path& file, const std::string& text) {
+// False: it is there but can't be read, so it must not be written over. No file: true, and no text.
+bool ReadFile(const std::string& file, std::string& text) {
+    text.clear();
+    FILE* f = std::fopen(file.c_str(), "rb");
+    if (!f)
+        return errno == ENOENT;
+    char b[4096];
+    for (size_t n; (n = std::fread(b, 1, sizeof b, f)) > 0;)
+        text.append(b, n);
+    const bool ok = !std::ferror(f);
+    std::fclose(f);
+    return ok;
+}
+// What a power cut can leave of a file: nothing, or zeros.
+bool Damaged(const std::string& text) { return text.empty() || text.find('\0') != std::string::npos; }
+
+// Written beside the file first, so a failed write leaves the old one; that one stays as .bak.
+// On the script thread: waiting for the disk (fsync) would stop the game, so the writing is only started before the rename.
+bool WriteText(const std::filesystem::path& file, std::string text) {
+    if (text.empty())
+        text = "\n";  // an empty file is a damaged one
     std::error_code ec;
     std::filesystem::create_directories(file.parent_path(), ec);
-    const std::filesystem::path tmp = file.string() + ".tmp";
-    {
-        std::ofstream out(tmp, std::ios::trunc);
-        out << text;
-        out.flush();
-        if (!out)
-            return false;
+    const std::string tmp = file.string() + ".tmp", bak = file.string() + ".bak";
+    FILE* f = std::fopen(tmp.c_str(), "wb");
+    if (!f)
+        return false;
+    bool ok = std::fwrite(text.data(), 1, text.size(), f) == text.size() && std::fflush(f) == 0;
+    if (ok)
+        sync_file_range(fileno(f), 0, 0, SYNC_FILE_RANGE_WRITE);
+    ok = std::fclose(f) == 0 && ok;
+    if (!ok)
+        return false;
+    if (std::string old; ReadFile(file.string(), old) && !Damaged(old)) {
+        std::filesystem::remove(bak, ec);
+        std::filesystem::create_hard_link(file, bak, ec);
+        if (ec)  // not every file system has them
+            std::filesystem::copy_file(file, bak, std::filesystem::copy_options::overwrite_existing, ec);
+        if (ec)
+            LOG_W("features: customize: couldn't keep %s: %s", bak.c_str(), ec.message().c_str());
     }
     std::filesystem::rename(tmp, file, ec);
     return !ec;
 }
 
+// The same; for a damaged file the one before it is read, if that is whole.
+bool ReadText(const std::filesystem::path& file, std::string& text) {
+    if (!ReadFile(file.string(), text))
+        return false;
+    std::error_code ec;
+    std::string bak;
+    if (!Damaged(text) || !std::filesystem::exists(file, ec) || !ReadFile(file.string() + ".bak", bak) || Damaged(bak))
+        return true;
+    LOG_W("features: customize: %s is damaged: read from its .bak", file.c_str());
+    if (!text.empty())
+        std::filesystem::copy_file(file, file.string() + ".bad", std::filesystem::copy_options::overwrite_existing, ec);
+    text = std::move(bak);
+    return true;
+}
+
 std::unordered_map<uint32_t, Sets> g_ownedSets;  // script thread: by record; "record|sets" per line
+bool g_setsUnread = false;                       // as g_savedUnread
 std::filesystem::path SetsFile() { return core::Home() / "settings" / "sets.ini"; }
 
 void LoadOwnedSets() {
-    std::ifstream in(SetsFile());
-    for (std::string l; std::getline(in, l);)
+    std::string text;
+    g_setsUnread = !ReadText(SetsFile(), text);
+    if (g_setsUnread)
+        LOG_W("features: customize: sets.ini can't be read: left as it is");
+    for (const std::string& l : Split(text, '\n'))
         if (const std::vector<std::string> f = Split(l, '|'); f.size() == 2 && FromHex(f[0]))
             g_ownedSets[FromHex(f[0])] = SetsFrom(f[1]);
 }
@@ -323,14 +378,14 @@ void KeepOwnedSets(uint32_t record, const Sets& sets) {
     const auto it = g_ownedSets.find(record);
     if (SetsText(it == g_ownedSets.end() ? Sets{} : it->second) == SetsText(sets))
         return;
-    if (sets.empty())
+    if (SetsText(sets).empty())
         g_ownedSets.erase(record);
     else
         g_ownedSets[record] = sets;
     std::string text;
     for (const auto& [r, x] : g_ownedSets)
         text += mem::Hex(r) + '|' + SetsText(x) + '\n';
-    if (!WriteText(SetsFile(), text))
+    if (g_setsUnread || !WriteText(SetsFile(), text))
         LOG_W("features: customize: couldn't write sets.ini");
 }
 
@@ -351,12 +406,14 @@ enum { kReqNone, kReqSave, kReqSpawn, kReqPutOn, kReqReplace, kReqDelete };
 std::filesystem::path CarsFile() { return core::Home() / "settings" / "cars.ini"; }
 
 void LoadCars() {
-    std::ifstream in(CarsFile());
+    std::string text;
     std::error_code ec;
     std::lock_guard lock(g_mu);
-    g_savedUnread = !in && std::filesystem::exists(CarsFile(), ec);
+    g_savedUnread = !ReadText(CarsFile(), text);
+    if (g_savedUnread)
+        LOG_W("features: customize: cars.ini can't be read: left as it is");
     int skipped = 0;
-    for (std::string l; std::getline(in, l);) {
+    for (const std::string& l : Split(text, '\n')) {
         const std::vector<std::string> f = Split(l, '|');
         SavedCar c;
         if (f.size() < 4 || (c.id = std::atoi(f[0].c_str())) <= 0 || !(c.model = FromHex(f[2]))) {
@@ -370,8 +427,8 @@ void LoadCars() {
         g_saved.push_back(std::move(c));
     }
     if (skipped) {  // the next write would drop them
-        std::filesystem::copy_file(CarsFile(), CarsFile().string() + ".bak", std::filesystem::copy_options::overwrite_existing, ec);
-        LOG_W("features: customize: %d lines of cars.ini can't be read; the file is kept as cars.ini.bak", skipped);
+        std::filesystem::copy_file(CarsFile(), CarsFile().string() + ".bad", std::filesystem::copy_options::overwrite_existing, ec);
+        LOG_W("features: customize: %d lines of cars.ini can't be read; the file is kept as cars.ini.bad", skipped);
     }
 }
 
@@ -404,16 +461,20 @@ struct Known {
     int saved = 0;        // its My Cars entry
     uint32_t record = 0;  // the game's record of it
     double saveAt = 0;    // changed: when to keep it
-    bool partial = false; // a restore left it without some of its parts: not kept until one works out
+    bool again = false;   // that is the second try
+    bool partial = false; // some of its parts are missing, or it couldn't be read: not kept until a restore works out
 };
 std::vector<Known> g_known;
+
+// The game says it is no longer there. A call that failed says nothing.
+bool Gone(Handle veh) { return !(CallInt(N_DOES_ENTITY_EXIST, Args().h(veh), 1) & 0xFF); }
 
 Known& Knows(Handle veh) {
     for (Known& k : g_known)
         if (k.veh == veh)
             return k;
     if (g_known.size() >= 32)
-        std::erase_if(g_known, [](const Known& x) { return !Exists(x.veh); });  // a car that is still there stays known
+        std::erase_if(g_known, [](const Known& x) { return Gone(x.veh); });  // a car that is still there stays known
     g_known.emplace_back().veh = veh;
     return g_known.back();
 }
@@ -650,12 +711,23 @@ bool Restoring() {
 // A car is being changed: nothing is read from it, or kept, until that is done.
 bool Busy() { return g_check || !g_queue.empty() || Restoring(); }
 
+// Parts are under way, or it can't be told.
 bool Waiting(Handle veh) {
+    std::vector<uint32_t> on, off;
+    return !ReadWaiting(veh, false, on) || !on.empty() || !ReadWaiting(veh, true, off) || !off.empty();
+}
+
+// Parts are under way for certain.
+bool Fitting(Handle veh) {
     std::vector<uint32_t> on, off;
     return (ReadWaiting(veh, false, on) && !on.empty()) || (ReadWaiting(veh, true, off) && !off.empty());
 }
 
-void Changed(Handle veh, double wait) { Knows(veh).saveAt = g_playTime + wait; }
+void Changed(Handle veh, double wait) {
+    Known& k = Knows(veh);
+    k.saveAt = g_playTime + wait;
+    k.again = false;
+}
 
 // False: that is what it has.
 bool FitPart(Handle veh, uint32_t slot, uint32_t part, int batch) {
@@ -728,7 +800,11 @@ void CheckStep(double now) {
     bool ok = false;
     uint32_t cur = 0;
     Fitted f;
-    const bool here = Exists(g_check->veh) && VehHasMods(g_check->veh) && ReadFitted(g_check->veh, f);
+    const bool gone = Gone(g_check->veh), here = !gone && VehHasMods(g_check->veh) && ReadFitted(g_check->veh, f);
+    if (!here && !gone && now < g_check->last) {
+        g_check->at = now + 0.1;
+        return;
+    }
     if (here) {
         const Check& c = *g_check;
         cur = InSlot(c.veh, c.slot);
@@ -768,6 +844,11 @@ void CheckStep(double now) {
         g_restores.push_back({c.veh, c.was, c.sets, SlotLabel(c.slot), Why::Refused, now, now + 1.5});
         if (!c.batch)
             menu::Notify(c.brings.empty() && !cur && f.parts == c.was ? "Already on, or not for this car" : "This car doesn't take it");
+    } else if (!gone) {
+        LOG_W("features: customize: %s: the car can't be read: back to what it had", SlotLabel(c.slot).c_str());
+        g_restores.push_back({c.veh, c.was, c.sets, SlotLabel(c.slot), Why::Refused, now, now + 1.5});
+        if (!c.batch)
+            menu::Notify("The car's parts can't be read");
     }
     BatchCount(c.batch, ok);
     menu::Refresh();
@@ -818,11 +899,15 @@ void RestoreStep(double now) {
             ++i;
             continue;
         }
+        if (Gone(r.veh)) {
+            g_restores.erase(g_restores.begin() + long(i));
+            continue;
+        }
         Fitted f;
-        const bool here = Exists(r.veh) && VehHasMods(r.veh) && ReadFitted(r.veh, f);
+        const bool here = VehHasMods(r.veh) && ReadFitted(r.veh, f);
         size_t off = 0, on = 0;
         const bool last = r.pass >= 4;
-        if (here && now < r.limit && Waiting(r.veh)) {
+        if (now < r.limit && (!here || Waiting(r.veh))) {
             r.at = now + 0.1;
             ++i;
             continue;
@@ -848,29 +933,30 @@ void RestoreStep(double now) {
             ++i;
             continue;
         }
-        if (here) {
+        if (here)
             LOG_I("features: customize: %s: %zu parts wanted, %zu too many, %zu missing after %d rounds",
                   r.what.c_str(), r.want.size(), off, on, r.pass);
-            const bool done = !off && !on;
-            if (r.why != Why::Preview) {
-                Known& k = Knows(r.veh);
-                k.sets = ValidSets(r.veh, f, r.sets);
-                if (!done) {
-                    k.saveAt = 0;
-                    k.partial = true;
-                    if (r.why == Why::Spawn)
-                        k.first = r.want, k.firstSets = r.sets;  // Undo tries again
-                    std::erase_if(g_queue, [&](const Fit& q) { return q.veh == r.veh; });
-                    menu::Notify(r.what + ": " + std::to_string(off + on) + " parts differ, not saved");
-                } else if (r.why != Why::Refused)
-                    menu::Notify(r.what + ": done");
-                if (done && r.why == Why::Change) {
-                    if (r.pass || r.owed || k.partial)
-                        Changed(r.veh, 0.5);
-                    k.partial = false;
-                }
-                g_read = true;
+        else
+            LOG_W("features: customize: %s: the car can't be read after %d rounds", r.what.c_str(), r.pass);
+        const bool done = here && !off && !on;
+        if (r.why != Why::Preview) {
+            Known& k = Knows(r.veh);
+            k.sets = here ? ValidSets(r.veh, f, r.sets) : r.sets;
+            if (!done) {
+                k.saveAt = 0;
+                k.partial = true;
+                if (r.why == Why::Spawn)
+                    k.first = r.want, k.firstSets = r.sets;  // Undo tries again
+                std::erase_if(g_queue, [&](const Fit& q) { return q.veh == r.veh; });
+                menu::Notify(r.what + ": " + (here ? std::to_string(off + on) + " parts differ" : "the car can't be read") + ", not saved");
+            } else if (r.why != Why::Refused)
+                menu::Notify(r.what + ": done");
+            if (done && r.why == Why::Change) {
+                if (r.pass || r.owed || k.partial)
+                    Changed(r.veh, 0.5);
+                k.partial = false;
             }
+            g_read = true;
         }
         g_restores.erase(g_restores.begin() + long(i));
     }
@@ -932,24 +1018,39 @@ void KeepStep(double now) {
     for (Known& k : g_known) {
         if (!k.saveAt || now < k.saveAt)
             continue;
+        if (Gone(k.veh)) {
+            k.saveAt = 0;
+            continue;
+        }
         Fitted f;
-        const bool here = Exists(k.veh) && VehHasMods(k.veh) && ReadFitted(k.veh, f);
-        if (here && now < k.saveAt + 3 && Waiting(k.veh))
+        const bool here = VehHasMods(k.veh) && ReadFitted(k.veh, f) && !f.parts.empty(), fitting = here && Fitting(k.veh);
+        if (((!here || Waiting(k.veh)) && now < k.saveAt + 3) || (fitting && now < k.saveAt + 8))
             continue;
         k.saveAt = 0;
-        if (!here)
+        if (!k.record && !k.saved)
             continue;
-        if (k.partial && (k.record || k.saved)) {
-            menu::Notify("Not saved: parts are missing");
+        if (!here)
+            k.partial = true;  // what is saved stays
+        if (k.partial) {
+            menu::Notify(here ? "Not saved: parts are missing" : "Not saved: the car's parts can't be read");
+            continue;
+        }
+        if (fitting) {
+            menu::Notify("Not saved: the game is still fitting parts");
             continue;
         }
         std::string where, bad;
         if (k.record) {
-            if (const std::string why = SaveOwned(k.veh, k.record); why.empty()) {
+            const OwnedSave s = SaveOwned(k.veh, k.record);
+            if (kUntestedSaveAgain && !s.why.empty() && !k.again) {
+                k.again = true, k.saveAt = now + 2;
+                continue;
+            }
+            if (s.why.empty()) {
                 KeepOwnedSets(k.record, k.sets);
                 where = "your garage";
             } else
-                bad = "Not saved to your garage: " + why;
+                bad = (s.changed ? "Saved to your garage, but " : "Not saved to your garage: ") + s.why;
         }
         if (k.saved) {
             std::lock_guard lock(g_mu);
@@ -1008,19 +1109,31 @@ void SavedStep(Handle ped) {
     Fitted f;
     if (!veh || !ReadFitted(veh, f) || VehByJoaat(f.model) < 0)
         return menu::Notify("Get in a vehicle");
+    if (const Known& k = Knows(veh); k.saved && k.saved != id && k.saveAt) {  // its own entry gets the last change first
+        std::lock_guard lock(g_fitMu);
+        g_asked.insert(g_asked.begin(), {req, id});
+        return;
+    }
     if (req == kReqPutOn) {
         if (f.model != car.model)
             return menu::Notify("This is another model");
         if (!VehHasMods(veh))
             return menu::Notify("This vehicle takes no parts");
+        if (car.parts.empty())
+            return menu::Notify(car.name + " has no parts saved");
         std::vector<uint32_t> slots;
         if (SlotsOf(veh, slots)) {
             FindRecord(veh, f);
             Meet(veh, f, slots);
         }
+        if (Known& k = Knows(veh); k.saved != id)
+            k.saved = 0;  // another entry's parts: neither of the two changes with this car from here on
         return QueueRestore(veh, car.parts, car.sets, car.name, Why::Change, 0);
     }
-    const Sets sets = ValidSets(veh, f, Knows(veh).sets);
+    if (f.parts.empty())
+        return menu::Notify("Not saved: the car's parts can't be read");
+    Known& k = Knows(veh);
+    const Sets sets = ValidSets(veh, f, k.sets);
     std::lock_guard lock(g_mu);
     if (req == kReqReplace) {
         if (SavedCar* c = FindSaved(id)) {
@@ -1040,6 +1153,8 @@ void SavedStep(Handle ped) {
             car.name += " " + std::to_string(same + 1);
         g_saved.push_back(car);
     }
+    if (k.saved)
+        k.saved = car.id;  // later changes go there, no longer to the entry it came from. A car from elsewhere stays free
     menu::Notify(WriteCars() ? "Saved " + car.name : "Couldn't write cars.ini");
     menu::Refresh();
 }

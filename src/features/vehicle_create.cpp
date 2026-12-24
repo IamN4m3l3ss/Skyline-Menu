@@ -1,12 +1,14 @@
 #include "features/vehicle_create.h"
 
 #include "core/core.h"
+#include "features/owned_cars.h"
 #include "game/addresses.h"
 #include "game/calls.h"
 #include "game/native_list.h"
 #include "game/mem.h"
 #include "game/script.h"
 #include "game/title.h"
+#include "menu/menu.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -478,6 +480,13 @@ void DeletePendingStep() {
             LOG_I("features: spawn: previous spawn kept (you are still in it)");
             d = PendingDelete{};
         }
+        return;
+    }
+    // The player can have made it his own since. A copy of a stored vehicle has that one's plate, and is found as that one.
+    if (const OwnedCar o = FindOwned(d.veh); !o.why.empty() || (o.record && o.record != d.state)) {
+        LOG_I("features: spawn: previous spawn kept: %s", o.why.empty() ? ("record " + mem::Hex(o.record)).c_str() : o.why.c_str());
+        menu::Notify(o.why.empty() ? "Previous vehicle kept: it is yours" : "Previous vehicle kept, it may be yours: " + o.why);
+        d = PendingDelete{};
         return;
     }
     bool gone = DeleteVehicle(d.veh);

@@ -16,6 +16,7 @@ inline std::atomic<int> g_reqSpawn{-1};
 void AirStep();
 
 inline Handle g_lastSpawned;
+inline uint32_t g_lastState = 0;  // the stored vehicle it is a copy of, 0 = none
 
 inline struct Spawn {
     int stage = 0;  // 0 idle, 1 model loading, 2 waiting for the vehicle
