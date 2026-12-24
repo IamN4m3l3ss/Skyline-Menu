@@ -202,11 +202,6 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float size, ImU32 col) {
         circle(6.5f, 18, 2.5f);
         circle(16.5f, 16, 2.5f);
         break;
-    case Icon::Scripts:  // </>
-        line({P(8, 7), P(3, 12), P(8, 17)});
-        line({P(16, 7), P(21, 12), P(16, 17)});
-        line({P(14, 5), P(10, 19)});
-        break;
     case Icon::Settings:
         line({P(4, 7), P(13, 7)});
         circle(15.5f, 7, 2.5f);

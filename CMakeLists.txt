@@ -21,12 +21,13 @@ endforeach()
 list(APPEND CORE ${TP}/imgui/imgui.cpp ${TP}/imgui/imgui_draw.cpp ${TP}/imgui/imgui_tables.cpp ${TP}/imgui/imgui_widgets.cpp)
 set_source_files_properties(${S}/radio/miniaudio_impl.cpp PROPERTIES COMPILE_OPTIONS "-w")
 
-# Lua 5.4 (MIT): the library only, built as C++ so its errors unwind our objects
+# Lua 5.4 (MIT): the library only, built as C++ so its errors unwind our objects. Without the parts scripts don't get
+# (sandbox.cpp): files, modules, debug, coroutines.
 file(GLOB LUA_SRC ${TP}/lua/*.c)
-list(FILTER LUA_SRC EXCLUDE REGEX "/(lua|luac|onelua)\\.c$")
+list(FILTER LUA_SRC EXCLUDE REGEX "/(lua|luac|onelua|linit|liolib|loadlib|ldblib|lcorolib)\\.c$")
 set_source_files_properties(${LUA_SRC} PROPERTIES LANGUAGE CXX)
 add_library(lualib STATIC ${LUA_SRC})
-# No programs and no native libraries, not even as unused code (the sandbox takes these functions away as well)
+# No programs, not even as unused code (the sandbox takes os.execute away as well)
 target_compile_definitions(lualib PRIVATE LUA_USE_POSIX)
 target_compile_options(lualib PRIVATE -w -include ${S}/lua/no_programs.h)
 

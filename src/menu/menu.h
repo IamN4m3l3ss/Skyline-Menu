@@ -68,15 +68,17 @@ struct Page {
     int top = 0;             // first row shown
     float scroll = 0;        // slides after top
     std::function<void(Page&)> onEnter;  // render thread, before the page is shown (pages built from game data)
+    bool anytime = false;    // onEnter needs nothing picked on another page first: a hotkey for one of its items may run it
 };
 
 // Building (before the overlay starts drawing)
 int AddPage(const std::string& title, const std::string& key = {});
-enum class Icon { Player, Vehicle, Combat, View, World, Story, Radio, Scripts, Settings };
+enum class Icon { Player, Vehicle, Combat, View, World, Story, Radio, Settings };
 int AddTab(const std::string& title, Icon icon, const std::string& key = {});
 int AddHotkeysPage();  // lists every hotkey; Enter changes one
 int HotkeyCount();
 void SetOnEnter(int page, std::function<void(Page&)> fn);
+void SetAnytime(int page);  // Page::anytime
 Item& Add(int page, Item item);
 Item& Last(int page);  // the item added last
 Item& AddAction(int page, std::string label, std::string desc, std::function<void()> fn);
@@ -114,6 +116,7 @@ void ShowOnly(Page& p, const std::function<bool(const Item&)>& show);
 // Saved values: toggles, numbers and lists ("Page/Label=value"). Load sets the values without running their
 // actions; Update writes the file (at most once a second) when a value changed.
 void LoadValues(const std::filesystem::path& path);
+void FlushValues();  // at the end: writes what changed since the last time, nothing is drawn any more
 
 // Hotkeys for toggles and actions (saved in hotkeys.ini as "Page/Label=K:<vk hex>" or "P:<XInput buttons hex>").
 // A code is kHotkeyKey | virtual key, or kHotkeyPad | a chord of XInput buttons.
@@ -127,7 +130,7 @@ bool BindingOpen();                   // ... for opening the menu itself
 int OpenKey();
 uint16_t OpenPad();
 void BindOpen(bool pad);              // from the Settings items: wait for a new one
-bool MoveOpen(const std::vector<int>& takenKeys, uint16_t takenPad);  // another menu uses these: use free ones, unless picked by the player. True: changed
+void ScanMods();                      // input thread, every round: looks once which keys other mods use
 std::vector<uint32_t> HotkeyCodes();  // any thread: the codes in use
 std::string HotkeyName(uint32_t code);
 
@@ -140,7 +143,7 @@ void InGame();                               // they are (features)
 struct Input {
     bool toggle, up, down, left, right, select, back;  // edges / repeats this frame
     std::string text;  // while Editing(): typed digits, '\b' = delete
-    bool bind = false;             // Y / F3 on the selected item: wait for a hotkey
+    bool bind = false;             // Y / F8 on the selected item: wait for a hotkey
     uint32_t bound = 0;            // while Binding(): the captured code, kBindCancel or kBindClear
     std::vector<uint32_t> fired;   // hotkeys pressed since the last frame
     bool tabLeft = false, tabRight = false;  // Q / E, LB / RB

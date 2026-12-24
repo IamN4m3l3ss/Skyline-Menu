@@ -241,6 +241,9 @@ static void BuildVehicleTab(int vehicle) {
     menu::AddToggle(speedo, "Speedometer", std::string() + Missing({&N_GET_ENTITY_SPEED}), &g_speedo);
     menu::AddList(speedo, "Style", "", &g_speedoStyle, SpeedoStyleNames(), SpeedoStylePicked).key =
         "Vehicle/Speedometer Style";
+    int scripts = menu::AddPage("Lua Styles", "Scripts");
+    lua::BuildMenu(scripts);
+    menu::AddSubmenu(speedo, "Lua Styles", "Styles from the scripts folder", scripts);
     menu::AddList(speedo, "Units", "", &g_speedoUnits, {"mph", "km/h"}).key = "Vehicle/Speed Units";
     menu::AddInt(speedo, "Size", "", &g_speedoSize, 50, 200, 10).fmt = "%d%%";
     menu::Last(speedo).key = "Vehicle/Speedometer Size";
@@ -465,6 +468,7 @@ static void BuildWorldTab(int world) {
         return std::to_string(g_places.size());
     };
     menu::AddAction(world, "Back to Last Spot", "Before the last teleport", [] { g_reqBack = true; });
+    menu::SetAnytime(places);
     menu::SetOnEnter(places, [](menu::Page& p) {
         p.items.clear();
         auto add = [&p](menu::Item it) {
@@ -525,6 +529,7 @@ static void BuildWorldTab(int world) {
     }
     menu::AddToggle(world, "Freeze Time", std::string() + Missing({&N_PAUSE_CLOCK}), &g_freezeTime);
     menu::AddSubmenu(world, "Weather", "", weather);
+    menu::SetAnytime(weather);
     menu::SetOnEnter(weather, [](menu::Page& p) {
         p.items.clear();
         std::string why;
@@ -693,7 +698,6 @@ void BuildMenu() {
     int world = menu::AddTab("World", menu::Icon::World);
     int story = menu::AddTab("Story", menu::Icon::Story);
     int radioPage = menu::AddTab("Radio", menu::Icon::Radio);
-    int scripts = menu::AddTab("Scripts", menu::Icon::Scripts);
     int settings = menu::AddTab("Settings", menu::Icon::Settings);
 
     BuildPlayerTab(player);
@@ -703,7 +707,6 @@ void BuildMenu() {
     BuildWorldTab(world);
     BuildStoryTab(story);
     BuildRadioMenu(radioPage);
-    lua::BuildMenu(scripts);
     BuildSettingsTab(settings);
 }
 
