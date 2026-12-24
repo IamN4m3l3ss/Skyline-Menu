@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds Skyline for PengVIn with the system's compiler (gcc 13+ or clang 17+, cmake, ninja).
+# Builds Skyline for PengVIn with the system's compiler (gcc 13+ or clang 17+, cmake, ninja, python3).
 #   ./build.sh       release: build/Skyline-PengVIn.zip (the skyline folder for PengVIn's mods folder)
 #   ./build.sh dev   hot reload + dev tools: build-dev/out/skyline.so + skyline.core.so
 set -e
@@ -31,5 +31,6 @@ cp db/*.json db/vehicle-parts.txt $M/db/; cp LICENSE db/NOTICE.md db/LICENSE-* $
 for l in imgui/LICENSE.txt miniaudio/LICENSE stb/LICENSE nlohmann/LICENSE.MIT; do cp third_party/$l $M/licenses/$(basename $(dirname $l)).txt; done
 cp pkg/lua-license.txt $M/licenses/lua.txt
 cp third_party/fonts/OFL-Barlow.txt $M/licenses/
-(cd $B/zip && cmake -E tar cf ../Skyline-PengVIn.zip --format=zip skyline)
-ls -l $B/*.zip
+python3 pkg/zip.py $B/zip $B/Skyline-PengVIn.zip
+ls -l $B/Skyline-PengVIn.zip
+sha256sum $B/Skyline-PengVIn.zip

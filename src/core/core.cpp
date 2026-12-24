@@ -184,7 +184,11 @@ uint32_t Pad(uint32_t slot, bool connected, pengvin::Pad* pad) {
 }
 
 const host::Core kCore = {host::kVersion,
+#if SKYLINE_DEV
                           SKYLINE_VERSION ", built " __DATE__ " " __TIME__,
+#else
+                          SKYLINE_VERSION,  // no time: the same source gives the same file
+#endif
                           Start,
                           Stop,
                           Tick,

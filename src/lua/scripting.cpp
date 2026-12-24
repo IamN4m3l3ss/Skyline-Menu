@@ -92,7 +92,10 @@ fs::path Folder() {
     return core::Home() / "scripts";
 }
 
-void Fail(Script& s, const std::string& what) {
+void Fail(Script& s, std::string what) {
+    const std::string dir = Folder().string() + "/";
+    for (size_t at; (at = what.find(dir)) != std::string::npos;)  // the file's name is enough
+        what.erase(at, dir.size());
     s.stopped = true;
     LOG_W("lua: %s stopped: %s", s.name.c_str(), what.c_str());
     menu::Notify("Script " + s.name + " stopped: " + what.substr(0, 90));

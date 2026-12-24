@@ -313,6 +313,7 @@ void BuildSpawnerMenu(int page) {
                 c += g_vehState[i].load(std::memory_order_relaxed) >= 0 && VehClass(i) == cls;
             return std::to_string(c);
         };
+        menu::SetAnytime(cp);
         menu::SetOnEnter(cp, [cls](menu::Page& p) { FillVehiclePage(p, cls, false); });
     }
     menu::AddToggle(opts, "Preview", "", &g_previewOn);
