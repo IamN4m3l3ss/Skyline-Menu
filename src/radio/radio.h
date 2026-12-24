@@ -32,7 +32,7 @@ void SetGamePausedProbe(bool (*probe)());
 
 bool Playing();           // started by the user (true while auto-paused too)
 int Current();            // track index, -1 none
-std::vector<std::string> Tracks();  // display names
+std::vector<std::string> Tracks(std::vector<std::string>* full = nullptr);  // display names; full: the same in any playlist
 // The current track's cover (cover.h) if it is not number `have`; false = nothing new. Empty pixels = it has none.
 bool Cover(uint32_t& have, std::vector<uint8_t>& pixels);
 std::string Title();                // the current track's display name, "" = none
