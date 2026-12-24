@@ -805,12 +805,15 @@ void SetGamePausedProbe(bool (*probe)()) { g_pauseProbe = probe; }
 bool Playing() { return g_playing.load(); }
 int Current() { return g_current.load(); }
 
-std::vector<std::string> Tracks() {
+std::vector<std::string> Tracks(std::vector<std::string>* full) {
     std::lock_guard lk(g_mu);
     std::vector<std::string> v;
     v.reserve(g_tracks.size());
-    for (auto& t : g_tracks)
+    for (auto& t : g_tracks) {
         v.push_back(t.name);
+        if (full)
+            full->push_back(t.full);
+    }
     return v;
 }
 

@@ -1,6 +1,7 @@
 #include "menu/pages.h"
 
 #include "core/core.h"
+#include "core/save.h"
 #include "features/speedo.h"
 #include "features/aim.h"
 #include "features/chams.h"
@@ -633,7 +634,7 @@ static void BuildSettingsTab(int settings) {
             if (i < 0 || i >= int(names->size()))
                 return;
             menu::SetTheme((*names)[size_t(i)]);
-            std::ofstream(ini, std::ios::trunc) << "Theme=" << (*names)[size_t(i)] << "\n";
+            core::SaveText(ini, "Theme=" + (*names)[size_t(i)] + "\n");
         };
         menu::Add(look, std::move(it));
         menu::AddAction(look, "Reload Theme", "", [] { menu::SetTheme(menu::ThemeName()); });

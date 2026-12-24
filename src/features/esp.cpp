@@ -104,6 +104,7 @@ static void EspScan(Handle me, const V3& at, double now) {
             if (CallInt(N_IS_ANIMAL, Args().h(h)) & 0xFF) {
                 bool pred = CallInt(N_IS_PREDATOR, Args().h(h)) & 0xFF, dang = CallInt(N_IS_DANGEROUS, Args().h(h)) & 0xFF;
                 t.animal = pred || dang ? 2 : 1;
+#if SKYLINE_DEV
                 static std::vector<uint32_t> seen;
                 uint32_t g = uint32_t(CallInt(N_REL_GROUP, Args().h(h)));
                 uint32_t k = g * 4 + pred * 2 + dang;
@@ -112,6 +113,7 @@ static void EspScan(Handle me, const V3& at, double now) {
                     LOG_I("features: animal, group 0x%08X, %.0f m: predator %d, dangerous %d", g, double(Dist(p, at)),
                           int(pred), int(dang));
                 }
+#endif
             }
         }
         if (t.animal == 1 && !t.hostile) {
@@ -130,6 +132,7 @@ static void EspScan(Handle me, const V3& at, double now) {
         float susp = CallFloat(N_SUSPICION, Args().h(h));
         t.suspicious = std::isfinite(susp) && susp > 0.01f;
         t.threat = t.hostile || fighting || stance >= 4 || armed || t.alerted || t.suspicious;
+#if SKYLINE_DEV
         {
             static std::vector<uint32_t> seen;  // which relationship groups are around, once each
             if (seen.size() < 64 && std::find(seen.begin(), seen.end(), t.group) == seen.end()) {
@@ -139,14 +142,16 @@ static void EspScan(Handle me, const V3& at, double now) {
                       double(susp), int(t.hostile));
             }
         }
-        int incap = CallInt(N_INCAPACITATED, Args().h(h).b(false).b(false)) & 0xFF;
-        int motion = CallInt(N_DOWNED_MOTION, Args().h(h)) & 0xFF;
+#endif
         int hs = CallInt(N_HEALTH_STATE, Args().h(h)) & 0xFF;
         // Downed = won't get up again: _GET_PED_HEALTH_STATE (byte per entity, title+0x7C331D8) 3 or 4. Measured
         // 2026-12-14 (head height above the feet as ground truth, ~65 peds): every ped that stayed down 12 s+
         // reached 3/4 (health 1-36); every ped that got up again only had 0/1, one of them WITH downed motion and
         // the incapacitated task (stumble), so those two signals are not used.
         t.downed = hs == 3 || hs == 4;
+#if SKYLINE_DEV
+        int incap = CallInt(N_INCAPACITATED, Args().h(h).b(false).b(false)) & 0xFF;
+        int motion = CallInt(N_DOWNED_MOTION, Args().h(h)) & 0xFF;
         if (t.dist < 40 && (hs != t.healthState || motion != t.motion || incap != t.incap)) {
             static int budget = 0;
             static double budgetAt = 0;
@@ -157,6 +162,7 @@ static void EspScan(Handle me, const V3& at, double now) {
                       double(t.dist), t.hostile ? " (hostile)" : "", t.healthState, hs, t.motion, motion, t.incap, incap);
             t.healthState = hs, t.motion = motion, t.incap = incap;
         }
+#endif
         t.dist = Dist(p, at);
         next.push_back(t);
     }

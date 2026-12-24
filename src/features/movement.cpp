@@ -67,7 +67,7 @@ struct Fly {
     int frames = 0;
     bool logged = false;
     Handle landEnt, landPed;
-    double landUntil = 0;
+    double landUntil = 0;  // g_playTime
 };
 Fly g_nc, g_vf;
 
@@ -97,16 +97,16 @@ void LetGo(Fly& f) {
     }
     f.landEnt = f.ent;
     f.landPed = f.ped;
-    f.landUntil = core::Now() + 8.0;
+    f.landUntil = g_playTime + 8.0;
     LOG_I("features: %s off", f.noclip ? "noclip" : "vehicle fly");
     f.on = false;
     f.ent = f.ped = {};
 }
 
-void Landing(Fly& f, double now) {
+void Landing(Fly& f) {
     if (!f.landUntil)
         return;
-    if (Exists(f.landEnt) && Is(N_IN_AIR, f.landEnt) && now < f.landUntil)
+    if (Exists(f.landEnt) && Is(N_IN_AIR, f.landEnt) && g_playTime < f.landUntil)
         return;
     const Handle me = PlayerPed();
     const bool god = g_god.want.load(std::memory_order_relaxed), vehGod = g_vehGod.load(std::memory_order_relaxed);
@@ -118,9 +118,9 @@ void Landing(Fly& f, double now) {
     f.landUntil = 0;
 }
 
-void NoclipStep(Handle ped, double now, float dt, int frame) {
+void NoclipStep(Handle ped, float dt, int frame) {
     Fly& f = g_nc;
-    Landing(f, now);
+    Landing(f);
     if (!g_noclip.load(std::memory_order_relaxed)) {
         if (f.on)
             LetGo(f);
@@ -171,9 +171,9 @@ void NoclipStep(Handle ped, double now, float dt, int frame) {
 
 // Vehicle fly: the vehicle you're in keeps its collision, has no gravity, faces where the camera looks and goes
 // at the speed asked; with nothing pressed it hovers in place.
-void VehicleFlyStep(Handle ped, double now) {
+void VehicleFlyStep(Handle ped) {
     Fly& f = g_vf;
-    Landing(f, now);
+    Landing(f);
     const Handle veh = g_vehFly.load(std::memory_order_relaxed) && !g_noclip.load(std::memory_order_relaxed)
                            ? PlayerVehicle(ped)
                            : Handle{};
@@ -562,8 +562,8 @@ void MovementStep(Handle ped, int frame) {
     const double now = core::Now();
     const float dt = g_last > 0 ? float(std::clamp(now - g_last, 0.0, 0.1)) : 1.0f / 30;
     g_last = now;
-    NoclipStep(ped, now, dt, frame);
-    VehicleFlyStep(ped, now);
+    NoclipStep(ped, dt, frame);
+    VehicleFlyStep(ped);
     overlay::HoldMovement(g_nc.on || g_vf.on);
     RunStep(ped, dt);
     SwimStep(ped, now);

@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <utility>
 
 namespace menu {
 
@@ -53,8 +54,18 @@ std::string g_themeName = "Default", g_themeWant;  // g_themeWant: picked, not l
 std::mutex g_themeMu;
 std::filesystem::path g_themeDir;
 int g_colourIdx = 0;
-std::map<std::string, Picture> g_pictures;  // by file
-std::map<std::string, ImFont*> g_fontFiles;
+using Stamp = std::pair<uintmax_t, std::filesystem::file_time_type>;  // size and time: another file under the same name
+struct ThemePic {
+    Stamp stamp;
+    Picture pic;
+};
+struct ThemeTtf {
+    Stamp stamp;
+    ImFont* font = nullptr;
+};
+std::map<std::string, ThemePic> g_pictures;  // by file, only ones that loaded: the others are tried again
+std::map<std::string, ThemeTtf> g_fontFiles;
+std::vector<ImTextureData*> g_oldPictures;   // replaced: ImGui and the overlay let go of them in the next drawn frame
 ImFont *g_defBody = nullptr, *g_defBold = nullptr, *g_defTitle = nullptr, *g_defHeading = nullptr;
 
 std::filesystem::path U8(const std::string& v) { return std::filesystem::path(reinterpret_cast<const char8_t*>(v.c_str())); }
@@ -71,6 +82,13 @@ std::string Lower(std::string v) {
 std::string Trim(const std::string& v) {
     const size_t a = v.find_first_not_of(" \t\r"), b = v.find_last_not_of(" \t\r");
     return a == std::string::npos ? "" : v.substr(a, b - a + 1);
+}
+// The line without its comment: ";" at the start or after a space ("#" starts a colour).
+std::string Uncomment(const std::string& v) {
+    for (size_t i = v.find(';'); i != std::string::npos; i = v.find(';', i + 1))
+        if (i == 0 || v[i - 1] == ' ' || v[i - 1] == '\t')
+            return v.substr(0, i);
+    return v;
 }
 const std::string* Key(const char* k) {
     auto it = g_themeKeys.find(k);
@@ -118,46 +136,53 @@ void ApplyLook() {
     T.right = g_sideRight;  // the user's, not the theme's
 }
 // A file of the theme, only inside the themes folder.
-bool ThemeFile(const std::string& name, std::filesystem::path& out) {
-    if (name.empty() || name.find("..") != std::string::npos)
+bool ThemeFile(const std::string& name, std::filesystem::path& out, Stamp& stamp) {
+    if (name.empty() || name.find("..") != std::string::npos || U8(name).is_absolute())
         return false;
     out = g_themeDir / U8(name);
     std::error_code ec;
-    return std::filesystem::is_regular_file(out, ec);
+    if (!std::filesystem::is_regular_file(out, ec))
+        return false;
+    stamp.first = std::filesystem::file_size(out, ec), stamp.second = std::filesystem::last_write_time(out, ec);
+    return true;
 }
 ImFont* ThemeFont(const char* k, ImFont* dflt) {
     const std::string* v = Key(k);
     std::filesystem::path f;
+    Stamp stamp;
     if (!v || v->empty())
         return dflt;
-    if (!ThemeFile(*v, f)) {
+    if (!ThemeFile(*v, f, stamp)) {
         LOG_W("menu: theme %s: font %s not found in the themes folder", g_themeName.c_str(), v->c_str());
         return dflt;
     }
     const std::string key = Str(f);
-    if (auto it = g_fontFiles.find(key); it != g_fontFiles.end())
-        return it->second ? it->second : dflt;
+    if (auto it = g_fontFiles.find(key); it != g_fontFiles.end() && it->second.stamp == stamp)
+        return it->second.font;
     ImFontConfig cfg;
     cfg.OversampleH = 2;
     ImFont* font = ImGui::GetIO().Fonts->AddFontFromFileTTF(key.c_str(), 20.0f, &cfg);
-    g_fontFiles[key] = font;
-    if (!font)
+    if (!font) {
         LOG_W("menu: theme %s: could not load the font %s", g_themeName.c_str(), v->c_str());
-    return font ? font : dflt;
+        return dflt;
+    }
+    g_fontFiles[key] = {stamp, font};  // an older one stays in the atlas: glow.cpp keeps its glyphs by font
+    return font;
 }
 Picture* ThemePicture(const char* k) {
     const std::string* v = Key(k);
     std::filesystem::path f;
+    Stamp stamp;
     if (!v || v->empty())
         return nullptr;
-    if (!ThemeFile(*v, f)) {
+    if (!ThemeFile(*v, f, stamp)) {
         LOG_W("menu: theme %s: picture %s not found in the themes folder", g_themeName.c_str(), v->c_str());
         return nullptr;
     }
     const std::string key = Str(f);
-    if (auto it = g_pictures.find(key); it != g_pictures.end())
-        return it->second.tex ? &it->second : nullptr;
-    Picture& p = g_pictures[key];
+    if (auto it = g_pictures.find(key); it != g_pictures.end() && it->second.stamp == stamp)
+        return &it->second.pic;
+    Picture p;
     std::vector<uint8_t> px;
     if (!radio::DecodeImage(f, px, p.w, p.h)) {
         LOG_W("menu: theme %s: could not read the picture %s (PNG / JPG, up to 4096 x 4096)", g_themeName.c_str(), v->c_str());
@@ -167,12 +192,27 @@ Picture* ThemePicture(const char* k) {
     p.tex->Create(ImTextureFormat_RGBA32, p.w, p.h);
     std::memcpy(p.tex->GetPixels(), px.data(), px.size());
     ImGui::RegisterUserTexture(p.tex);
-    return &p;
+    ThemePic& kept = g_pictures[key];
+    if (kept.pic.tex)
+        kept.pic.tex->WantDestroyNextFrame = true, g_oldPictures.push_back(kept.pic.tex);
+    kept = {stamp, p};
+    return &kept.pic;
+}
+void FreeOldPictures() {
+    std::erase_if(g_oldPictures, [](ImTextureData* t) {
+        if (t->Status != ImTextureStatus_Destroyed)
+            return false;
+        ImGui::UnregisterUserTexture(t);
+        ImGui::GetPlatformIO().Textures.find_erase(t);  // the last frame's list, which overlay::Canvases reads
+        IM_DELETE(t);
+        return true;
+    });
 }
 }  // namespace
 
 // Render thread, before the frame: load the picked theme.
 void LoadTheme() {
+    FreeOldPictures();
     std::string want;
     {
         std::lock_guard lk(g_themeMu);
@@ -191,8 +231,8 @@ void LoadTheme() {
             LOG_W("menu: theme %s.ini not found, using the default look", want.c_str());
         std::string line, section;
         while (std::getline(f, line)) {
-            line = Trim(line);
-            if (line.empty() || line[0] == ';' || line[0] == '#')
+            line = Trim(Uncomment(line));
+            if (line.empty() || line[0] == '#')
                 continue;
             if (line.front() == '[' && line.back() == ']') {
                 section = Lower(Trim(line.substr(1, line.size() - 2)));

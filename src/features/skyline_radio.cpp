@@ -340,6 +340,19 @@ static void BuildFolderPage(menu::Page& pg) {
     pg.selected = 1;
 }
 
+// Item::key from a file or folder name, without the "> " and counts of the label. "#" starts a list's choice in
+// hotkeys.ini and a line ends an entry: both (and "%") are written as %XX.
+static std::string KeyFor(const char* page, const std::string& name) {
+    std::string key = std::string(page) + "/";
+    for (char c : name) {
+        char b[4] = {c, 0};
+        if (c == '%' || c == '#' || uint8_t(c) < 0x20)
+            snprintf(b, sizeof b, "%%%02X", unsigned(uint8_t(c)));
+        key += b;
+    }
+    return key;
+}
+
 void BuildRadioMenu(int page) {
     menu::AddDivider(page, "Music");
     menu::AddToggle(page, "Skyline Radio", "", &g_radioOn, [] {
@@ -360,7 +373,8 @@ void BuildRadioMenu(int page) {
     menu::AddSubmenu(page, "Tracks", "", tracks).right = [] { return std::to_string(radio::Tracks().size()); };
     menu::SetOnEnter(tracks, [](menu::Page& pg) {
         pg.items.clear();
-        auto names = radio::Tracks();
+        std::vector<std::string> full;
+        auto names = radio::Tracks(&full);
         int cur = radio::Current();
         if (names.empty()) {
             menu::Item it;
@@ -372,6 +386,7 @@ void BuildRadioMenu(int page) {
         for (size_t i = 0; i < names.size(); i++) {
             menu::Item it;
             it.label = (int(i) == cur && radio::Playing() ? "> " : "") + names[i];
+            it.key = KeyFor("Tracks", full[i]);
             it.action = [i] {
                 radio::Play(int(i));
                 g_radioOn = true;
@@ -391,6 +406,7 @@ void BuildRadioMenu(int page) {
         auto add = [&](const std::string& name, const std::string& label, int count) {
             menu::Item it;
             it.label = (name == cur ? "> " : "") + label + "  (" + std::to_string(count) + ")";
+            it.key = KeyFor("Playlists", name.empty() ? "All Songs" : name);
             it.action = [name] {
                 radio::SetPlaylist(name);
                 menu::Refresh();
@@ -485,6 +501,7 @@ void BuildRadioMenu(int page) {
         for (const Look& l : kLooks) {
             menu::Item it;
             it.label = (cur == l.name ? "> " : "") + std::string(l.name);
+            it.key = KeyFor("Sound Presets", l.name);
             it.action = [&l] {
                 for (int b = 0; b < 10; b++)
                     g_eqBand[b] = l.b[b];
@@ -508,6 +525,7 @@ void BuildRadioMenu(int page) {
         auto add = [&](const std::string& name) {
             menu::Item it;
             it.label = (name == g_eqPreset ? "> " : "") + (name.empty() ? std::string("None") : name);
+            it.key = KeyFor("EQ Preset", name.empty() ? "None" : name);
             it.action = [name] {
                 std::string why;
                 if (!SetEqPreset(name, why))

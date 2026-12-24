@@ -2,12 +2,12 @@
 
 A theme changes how the menu looks: colours, the banner (your own picture or the built-in night sky), fonts and
 layout. Themes are `.ini` files in the `themes` folder inside Skyline's folder (the one that holds `settings` and
-`logs`). Pick one under **Settings → Theme**. **Reload Theme** applies changes you saved to the file.
+`logs`). Pick one under **Settings → Appearance → Theme**. **Reload Theme** applies changes you saved to the file.
 
 The file name is the theme's name. Every value is optional: what a theme leaves out comes from the built-in look and the
 Colour picked in Settings > Appearance.
 
-Everything is optional: whatever a theme leaves out stays as in the default look and the chosen **Colour**.
+Text after a space and a `;` is a comment.
 
 ## Colours
 
